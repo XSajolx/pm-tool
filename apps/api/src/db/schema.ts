@@ -3605,3 +3605,32 @@ export const invoiceReminders = pgTable(
   },
   (t) => [uniqueIndex("invoice_reminders_step_uq").on(t.invoiceId, t.step, t.sentAt), index("invoice_reminders_invoice_idx").on(t.invoiceId)],
 );
+
+/**
+ * Generic integration API (trial, 2026-11): per-workspace bearer tokens for
+ * outside tools (FollowThrough first). Only the sha256 of the token is kept;
+ * the plaintext is shown once at creation. `projectIds` null = every project.
+ */
+export const integrationTokens = pgTable(
+  "integration_tokens",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    name: varchar("name", { length: 120 }).notNull(),
+    tokenHash: varchar("token_hash", { length: 64 }).notNull(),
+    scopes: text("scopes").array().notNull(),
+    projectIds: uuid("project_ids").array(),
+    createdById: uuid("created_by_id")
+      .notNull()
+      .references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("integration_tokens_hash_uq").on(t.tokenHash),
+    index("integration_tokens_org_idx").on(t.organizationId),
+  ],
+);
