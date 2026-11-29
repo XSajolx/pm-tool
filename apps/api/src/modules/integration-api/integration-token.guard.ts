@@ -9,6 +9,8 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
+import { getIntegrationContext } from "../../common/integration-context.js";
+import { routeTemplate } from "./integration-request-context.js";
 import type { Request, Response } from "express";
 import { IntegrationTokensService } from "./integration-tokens.service.js";
 import { REQUIRED_SCOPES, type IntegrationScope } from "./integration-api.types.js";
@@ -30,9 +32,15 @@ export class IntegrationTokenGuard implements CanActivate {
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     const req = ctx.switchToHttp().getRequest<Request>();
+    const audit = getIntegrationContext();
+    if (audit && audit.transport === "rest") {
+      const path = (req.route as { path?: string } | undefined)?.path ?? req.path ?? "";
+      audit.route = `${req.method} ${routeTemplate(path)}`;
+    }
     const header = req.headers.authorization;
     if (!header?.startsWith("Bearer ")) throw new UnauthorizedException("Missing bearer token");
-    const integration = await this.tokens.resolve(header.slice("Bearer ".length).trim());
+    const { row, context: integration } = await this.tokens.inspect(header.slice("Bearer ".length).trim());
+    if (audit && row) Object.assign(audit, { tokenId: row.id, orgId: row.organizationId });
     // Same answer for unknown, revoked and orphaned tokens.
     if (!integration) throw new UnauthorizedException("Invalid or revoked token");
 

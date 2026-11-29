@@ -1,4 +1,8 @@
-import { Module } from "@nestjs/common";
+import { MiddlewareConsumer, Module, NestModule } from "@nestjs/common";
+import { IntegrationAuditService } from "./integration-audit.service.js";
+import { IntegrationAuditFilter } from "./integration-audit.filter.js";
+import { IntegrationAuditInterceptor } from "./integration-audit.interceptor.js";
+import { IntegrationContextMiddleware } from "./integration-request-context.js";
 import { TasksModule } from "../tasks/tasks.module.js";
 import { CommentsModule } from "../comments/comments.module.js";
 import { LinkedFilesModule } from "../linked-files/linked-files.module.js";
@@ -19,6 +23,9 @@ import { FixedWindowRateLimiter, INTEGRATION_RATE_LIMIT, INTEGRATION_RATE_LIMITE
     IntegrationApiService,
     IntegrationTokensService,
     IntegrationTokenGuard,
+    IntegrationAuditService,
+    IntegrationAuditFilter,
+    IntegrationAuditInterceptor,
     { provide: INTEGRATION_STORE, useClass: DrizzleIntegrationStore },
     {
       provide: INTEGRATION_RATE_LIMITER,
@@ -26,4 +33,9 @@ import { FixedWindowRateLimiter, INTEGRATION_RATE_LIMIT, INTEGRATION_RATE_LIMITE
     },
   ],
 })
-export class IntegrationApiModule {}
+export class IntegrationApiModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    // Every gateway call (REST and MCP) runs inside an audit context.
+    consumer.apply(IntegrationContextMiddleware).forRoutes(IntegrationApiController);
+  }
+}

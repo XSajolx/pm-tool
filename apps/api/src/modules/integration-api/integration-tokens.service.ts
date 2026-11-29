@@ -73,20 +73,33 @@ export class IntegrationTokensService {
    * unknown, revoked, or its creator no longer has admin access to the org.
    */
   async resolve(plaintext: string, now = new Date()): Promise<IntegrationContext | null> {
-    if (!plaintext.startsWith(TOKEN_PREFIX)) return null;
+    return (await this.inspect(plaintext, now)).context;
+  }
+
+  /**
+   * Like resolve(), but also reports which stored token (if any) the plaintext
+   * matched, so a revoked or orphaned token's rejection is audited against it.
+   */
+  async inspect(plaintext: string, now = new Date()): Promise<{ row: IntegrationTokenRow | null; context: IntegrationContext | null }> {
+    if (!plaintext.startsWith(TOKEN_PREFIX)) return { row: null, context: null };
     const row = await this.store.findTokenByHash(hashToken(plaintext));
-    if (!row || row.revokedAt) return null;
-    if (!(await this.store.creatorActive(row.organizationId, row.createdById))) return null;
+    if (!row) return { row: null, context: null };
+    if (row.revokedAt) return { row, context: null };
+    if (!(await this.store.creatorActive(row.organizationId, row.createdById))) return { row, context: null };
     if (!row.lastUsedAt || now.getTime() - row.lastUsedAt.getTime() >= TOUCH_INTERVAL_MS) {
       // Bookkeeping only: a failed write must not fail the call.
       await this.store.touchToken(row.id, now).catch(() => undefined);
     }
     return {
-      tokenId: row.id,
-      orgId: row.organizationId,
-      actorId: row.createdById,
-      scopes: row.scopes.filter((s): s is IntegrationScope => (INTEGRATION_SCOPES as readonly string[]).includes(s)),
-      projectIds: row.projectIds,
+      row,
+      context: {
+        tokenId: row.id,
+        orgId: row.organizationId,
+        actorId: row.createdById,
+        tokenName: row.name,
+        scopes: row.scopes.filter((s): s is IntegrationScope => (INTEGRATION_SCOPES as readonly string[]).includes(s)),
+        projectIds: row.projectIds,
+      },
     };
   }
 }

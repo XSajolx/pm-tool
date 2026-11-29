@@ -21,6 +21,7 @@ export interface IntegrationContext {
   orgId: string;
   /** The token's creator; writes are recorded as this user (no bot-user pattern exists yet). */
   actorId: string;
+  tokenName: string;
   scopes: IntegrationScope[];
   /** null = every project in the workspace. */
   projectIds: string[] | null;

@@ -3,6 +3,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { DRIZZLE } from "../../db/drizzle.module.js";
 import type { DB } from "../../db/index.js";
+import { getIntegrationContext } from "../../common/integration-context.js";
 import { activityLog, documents, milestones, projectStages, projects, statuses, tasks, users, automationRules } from "../../db/schema.js";
 import { desc as descOrder, gte, ilike, lt, lte } from "drizzle-orm";
 
@@ -80,6 +81,8 @@ export class ActivityService {
 
   async record(input: RecordActivity) {
     const ruleId = ruleContext.getStore()?.ruleId ?? null;
+    // Changes made through the integration gateway carry the token and request (joins to integration_audit_log).
+    const integration = getIntegrationContext();
     const [row] = await this.db
       .insert(activityLog)
       .values({
@@ -90,6 +93,8 @@ export class ActivityService {
         action: input.action,
         changes: input.changes?.length ? { fields: input.changes } : null,
         ruleId,
+        integrationTokenId: integration?.tokenId ?? null,
+        requestId: integration?.tokenId ? integration.requestId : null,
       })
       .returning();
     // Rows made by a rule do not feed rules again — no chains, no loops.

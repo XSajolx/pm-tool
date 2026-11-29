@@ -12,6 +12,12 @@ import { IntegrationTokenGuard } from "./integration-token.guard.js";
 import { IntegrationTokensService } from "./integration-tokens.service.js";
 import type { AuditRow, IdempotentRow, IntegrationStore, IntegrationTokenRow, ListAuditQuery, ListTasksQuery, StatusCategory, TaskRow } from "./integration-api.types.js";
 import { FixedWindowRateLimiter } from "./rate-limiter.js";
+import { HTTP_CODE_METADATA } from "@nestjs/common/constants.js";
+import { from, lastValueFrom } from "rxjs";
+import { IntegrationAuditService } from "./integration-audit.service.js";
+import { IntegrationAuditFilter } from "./integration-audit.filter.js";
+import { IntegrationAuditInterceptor } from "./integration-audit.interceptor.js";
+import { IntegrationContextMiddleware } from "./integration-request-context.js";
 
 export const ORG_A = "aaaaaaaa-0000-4000-8000-000000000001";
 export const ORG_B = "bbbbbbbb-0000-4000-8000-000000000002";
@@ -223,5 +229,62 @@ export function harness(opts: { limit?: number } = {}) {
     return r.token;
   }
 
-  return { store, svc, tokens, limiter, guard, api, controller, call, mint };
+  const audit = new IntegrationAuditService(store);
+  const middleware = new IntegrationContextMiddleware();
+  const auditFilter = new IntegrationAuditFilter(audit);
+  const auditInterceptor = new IntegrationAuditInterceptor(audit);
+
+  /**
+   * Full request path as Nest runs it for a gateway controller:
+   * context middleware → guard → audit interceptor → handler, any throw → audit filter.
+   * `path` is the route template under /integrations/v1, e.g. "/tasks/:id".
+   */
+  async function request(
+    handler: string,
+    token: string | null,
+    o: { method: string; path: string; args?: unknown[]; headers?: Record<string, string>; target?: { instance: object; cls: Function } },
+  ) {
+    const target = o.target ?? { instance: controller, cls: IntegrationApiController };
+    const headers: Record<string, string> = {};
+    let status = 0;
+    let body: unknown;
+    const full = `/api/integrations/v1${o.path}`;
+    const req = {
+      method: o.method,
+      path: full,
+      url: full,
+      originalUrl: full,
+      route: { path: full },
+      headers: { ...(token === null ? {} : { authorization: `Bearer ${token}` }), ...(o.headers ?? {}) },
+      socket: { remoteAddress: "127.0.0.1" },
+    } as unknown as Request;
+    const res = {
+      setHeader: (k: string, v: unknown) => void (headers[k.toLowerCase()] = String(v)),
+      status(s: number) { status = s; return res; },
+      json(b: unknown) { body = b; return res; },
+    };
+    const fn = (target.instance as Record<string, (...a: unknown[]) => Promise<unknown>>)[handler]!;
+    const ctx = {
+      getHandler: () => fn,
+      getClass: () => target.cls,
+      getType: () => "http",
+      switchToHttp: () => ({ getRequest: () => req, getResponse: () => res }),
+    } as unknown as ExecutionContext;
+    await new Promise<void>((resolve) =>
+      middleware.use(req, res as never, async () => {
+        try {
+          await guard.canActivate(ctx);
+          const out = await lastValueFrom(auditInterceptor.intercept(ctx, { handle: () => from(fn.call(target.instance, req, ...(o.args ?? []))) }));
+          status = (Reflect.getMetadata(HTTP_CODE_METADATA, fn) as number | undefined) ?? (o.method === "POST" ? 201 : 200);
+          body = out;
+        } catch (e) {
+          await auditFilter.catch(e, ctx as never);
+        }
+        resolve();
+      }),
+    );
+    return { status, body, headers, integration: req.integration };
+  }
+
+  return { store, svc, tokens, limiter, guard, api, controller, call, mint, audit, request };
 }

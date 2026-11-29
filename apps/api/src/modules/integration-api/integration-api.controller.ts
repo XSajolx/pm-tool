@@ -1,4 +1,6 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseFilters, UseGuards, UseInterceptors } from "@nestjs/common";
+import { IntegrationAuditFilter } from "./integration-audit.filter.js";
+import { IntegrationAuditInterceptor } from "./integration-audit.interceptor.js";
 import type { Request } from "express";
 import type { z, ZodTypeAny } from "zod";
 import { Public } from "../auth/auth.decorators.js";
@@ -23,6 +25,8 @@ const ctxOf = (req: Request): IntegrationContext => req.integration!;
  * user-session guards; IntegrationTokenGuard is the only door.
  */
 @Public()
+@UseFilters(IntegrationAuditFilter)
+@UseInterceptors(IntegrationAuditInterceptor)
 @UseGuards(IntegrationTokenGuard)
 @Controller("integrations/v1")
 export class IntegrationApiController {
