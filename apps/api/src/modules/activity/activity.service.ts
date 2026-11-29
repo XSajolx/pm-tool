@@ -3,7 +3,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { DRIZZLE } from "../../db/drizzle.module.js";
 import type { DB } from "../../db/index.js";
-import { activityLog, documents, milestones, projectStages, projects, statuses, tasks, users, automationRules } from "../../db/schema.js";
+import { getIntegrationContext } from "../../common/integration-context.js";
+import { activityLog, documents, milestones, projectStages, projects, statuses, tasks, users, automationRules, integrationTokens } from "../../db/schema.js";
 import { desc as descOrder, gte, ilike, lt, lte } from "drizzle-orm";
 
 /** One field-level change. Stored as an array in `activity_log.changes`. */
@@ -80,6 +81,9 @@ export class ActivityService {
 
   async record(input: RecordActivity) {
     const ruleId = ruleContext.getStore()?.ruleId ?? null;
+    // Changes made through the integration gateway carry the token and request (joins to integration_audit_log).
+    // A rule acting inside that call is the rule's change, not the token's.
+    const integration = ruleId ? undefined : getIntegrationContext();
     const [row] = await this.db
       .insert(activityLog)
       .values({
@@ -90,6 +94,8 @@ export class ActivityService {
         action: input.action,
         changes: input.changes?.length ? { fields: input.changes } : null,
         ruleId,
+        integrationTokenId: integration?.tokenId ?? null,
+        requestId: integration?.tokenId ? integration.requestId : null,
       })
       .returning();
     // Rows made by a rule do not feed rules again — no chains, no loops.
@@ -282,12 +288,15 @@ export class ActivityService {
   private async withActors(rows: (typeof activityLog.$inferSelect)[]) {
     const actorIds = [...new Set(rows.map((r) => r.actorId).filter(Boolean))] as string[];
     const ruleIds = [...new Set(rows.map((r) => r.ruleId).filter(Boolean))] as string[];
-    const [actors, rules] = await Promise.all([
+    const tokenIds = [...new Set(rows.map((r) => r.integrationTokenId).filter(Boolean))] as string[];
+    const [actors, rules, tokens] = await Promise.all([
       actorIds.length ? this.db.select().from(users).where(inArray(users.id, actorIds)) : [],
       ruleIds.length ? this.db.select({ id: automationRules.id, name: automationRules.name }).from(automationRules).where(inArray(automationRules.id, ruleIds)) : [],
+      tokenIds.length ? this.db.select({ id: integrationTokens.id, name: integrationTokens.name }).from(integrationTokens).where(inArray(integrationTokens.id, tokenIds)) : [],
     ]);
     const byId = new Map(actors.map((a) => [a.id, a]));
     const ruleBy = new Map(rules.map((r) => [r.id, r]));
+    const tokenBy = new Map(tokens.map((t) => [t.id, t]));
 
     return rows.map((r) => {
       const actor = r.actorId ? byId.get(r.actorId) : undefined;
@@ -304,6 +313,9 @@ export class ActivityService {
           : null,
         /** Row 155: which automation rule did this, if any. */
         rule: rule ? { id: rule.id, name: rule.name } : null,
+        /** Made through the integration gateway with this token; requestId joins integration_audit_log. */
+        integration: r.integrationTokenId ? { id: r.integrationTokenId, name: tokenBy.get(r.integrationTokenId)?.name ?? "Integration" } : null,
+        requestId: r.requestId,
       };
     });
   }

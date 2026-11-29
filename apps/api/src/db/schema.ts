@@ -12,7 +12,7 @@
  * primary handles writes, read-replicas serve reads, and if a single org grows huge you
  * shard by `organization_id`.
  */
-import { AnyPgColumn, boolean, doublePrecision, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
+import { AnyPgColumn, boolean, doublePrecision, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
 
 /* ------------------------------------------------------------------ *
@@ -432,6 +432,10 @@ export const activityLog = pgTable(
     changes: jsonb("changes").$type<Record<string, unknown>>(),
     /** Row 155: set when an automation rule made this change. */
     ruleId: uuid("rule_id").references((): AnyPgColumn => automationRules.id, { onDelete: "set null" }),
+    /** Set when an integration-gateway call made this change (shown as "via <token name>"). */
+    integrationTokenId: uuid("integration_token_id").references((): AnyPgColumn => integrationTokens.id, { onDelete: "set null" }),
+    /** The gateway request that made this change; joins to integration_audit_log.request_id. */
+    requestId: uuid("request_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
@@ -3604,4 +3608,85 @@ export const invoiceReminders = pgTable(
     sentAt: timestamp("sent_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [uniqueIndex("invoice_reminders_step_uq").on(t.invoiceId, t.step, t.sentAt), index("invoice_reminders_invoice_idx").on(t.invoiceId)],
+);
+
+/**
+ * Generic integration API (trial, 2026-11): per-workspace bearer tokens for
+ * outside tools (FollowThrough first). Only the sha256 of the token is kept;
+ * the plaintext is shown once at creation. `projectIds` null = every project.
+ */
+export const integrationTokens = pgTable(
+  "integration_tokens",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    name: varchar("name", { length: 120 }).notNull(),
+    tokenHash: varchar("token_hash", { length: 64 }).notNull(),
+    scopes: text("scopes").array().notNull(),
+    projectIds: uuid("project_ids").array(),
+    createdById: uuid("created_by_id")
+      .notNull()
+      .references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("integration_tokens_hash_uq").on(t.tokenHash),
+    index("integration_tokens_org_idx").on(t.organizationId),
+  ],
+);
+
+/** Idempotency-Key replay store for gateway POSTs: 2xx responses only, honoured for 24 h. */
+export const integrationIdempotency = pgTable(
+  "integration_idempotency",
+  {
+    tokenId: uuid("token_id")
+      .notNull()
+      .references(() => integrationTokens.id, { onDelete: "cascade" }),
+    key: varchar("key", { length: 255 }).notNull(),
+    requestHash: varchar("request_hash", { length: 64 }).notNull(),
+    status: integer("status").notNull(),
+    response: jsonb("response").$type<unknown>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tokenId, t.key] })],
+);
+
+/**
+ * One row per integration-gateway call (REST or MCP), success or failure.
+ * Never holds request/response bodies, tokens or field values. Purged after 90 days.
+ * organization_id is null only when the presented token was unknown.
+ */
+export const integrationAuditLog = pgTable(
+  "integration_audit_log",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    organizationId: uuid("organization_id").references(() => organizations.id, { onDelete: "cascade" }),
+    tokenId: uuid("token_id").references(() => integrationTokens.id, { onDelete: "set null" }),
+    requestId: uuid("request_id").notNull(),
+    transport: varchar("transport", { length: 8 }).notNull(),
+    method: varchar("method", { length: 8 }).notNull(),
+    route: varchar("route", { length: 128 }).notNull(),
+    tool: varchar("tool", { length: 64 }),
+    status: integer("status").notNull(),
+    outcome: varchar("outcome", { length: 16 }).notNull(),
+    errorCode: varchar("error_code", { length: 64 }),
+    errorMessage: varchar("error_message", { length: 500 }),
+    entityType: varchar("entity_type", { length: 32 }),
+    entityId: uuid("entity_id"),
+    idempotencyKey: varchar("idempotency_key", { length: 255 }),
+    replayed: boolean("replayed").notNull().default(false),
+    durationMs: integer("duration_ms").notNull(),
+    ip: varchar("ip", { length: 64 }),
+    userAgent: varchar("user_agent", { length: 255 }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("integration_audit_org_created_idx").on(t.organizationId, t.createdAt.desc()),
+    index("integration_audit_token_created_idx").on(t.tokenId, t.createdAt.desc()),
+    index("integration_audit_issues_idx").on(t.organizationId, t.createdAt.desc()).where(sql`${t.outcome} <> 'ok'`),
+  ],
 );

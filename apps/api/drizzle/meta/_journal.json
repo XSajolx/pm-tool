@@ -652,6 +652,13 @@
       "when": 1793054493497,
       "tag": "0092_chat_message_soft_delete",
       "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1795940468155,
+      "tag": "0093_integration_gateway",
+      "breakpoints": true
     }
   ]
 }

@@ -15,6 +15,7 @@ import { NotificationDefaultsSettings } from "../components/NotificationDefaults
 import { ConnectionsSettings } from "../components/ConnectionsSettings.js";
 import { CustomFieldSettings } from "../components/CustomFieldSettings.js";
 import { AuditLogSettings } from "../components/AuditLogSettings.js";
+import { IntegrationSettings } from "../components/IntegrationSettings.js";
 import { DataExportSettings } from "../components/DataExportSettings.js";
 import { ClickUpImportSettings } from "../components/ClickUpImportSettings.js";
 import { ExpenseCategorySettings } from "../components/ExpenseCategorySettings.js";
@@ -27,7 +28,7 @@ import type { Priority } from "../lib/api.js";
  * Workspace settings. Sections are added as the roadmap lands; each one is a
  * self-contained panel that owns its own queries.
  */
-type Section = "automations" | "rates" | "invoicing" | "expensecats" | "people" | "workhours" | "notifications" | "connections" | "fields" | "audit" | "export" | "import" | "timecodes" | "statuses" | "priorities" | "stages" | "tags" | "templates" | "dealstages" | "proposals" | "snippets" | "branding" | "dockit" | "sso" | "security";
+type Section = "integrations" | "automations" | "rates" | "invoicing" | "expensecats" | "people" | "workhours" | "notifications" | "connections" | "fields" | "audit" | "export" | "import" | "timecodes" | "statuses" | "priorities" | "stages" | "tags" | "templates" | "dealstages" | "proposals" | "snippets" | "branding" | "dockit" | "sso" | "security";
 
 const SECTIONS: { id: Section; label: string; hint: string }[] = [
   { id: "people", label: "People & roles", hint: "Who's in the workspace and what each role can do" },
@@ -53,6 +54,7 @@ const SECTIONS: { id: Section; label: string; hint: string }[] = [
   { id: "security", label: "Security & 2FA", hint: "Authenticator app, backup codes, who must use it" },
   { id: "dockit", label: "Doc starter kit", hint: "Docs every new project starts with" },
   { id: "audit", label: "Audit log", hint: "Who changed what and when" },
+  { id: "integrations", label: "Integrations", hint: "Tokens for AI tools and their calls" },
   { id: "export", label: "Data export", hint: "Whole workspace or one project as JSON + CSV" },
   { id: "import", label: "Import from ClickUp", hint: "Upload a CSV export, map lists and statuses, preview, import" },
 ];
@@ -113,6 +115,7 @@ export function SettingsPage() {
           {section === "security" && <SecuritySettings canEdit={canEdit} />}
           {section === "dockit" && <DocKitSettings canEdit={canEdit} />}
           {section === "audit" && (canEdit ? <AuditLogSettings /> : <p className="text-sm text-muted-foreground">Only owners and admins can read the audit log.</p>)}
+          {section === "integrations" && (canEdit ? <IntegrationSettings /> : <p className="text-sm text-muted-foreground">Only owners and admins can manage integration tokens.</p>)}
           {section === "export" && (canEdit ? <DataExportSettings /> : <p className="text-sm text-muted-foreground">Only owners and admins can export data.</p>)}
           {section === "import" && (canEdit ? <ClickUpImportSettings /> : <p className="text-sm text-muted-foreground">Only owners and admins can import data.</p>)}
         </div>
