@@ -12,7 +12,7 @@ const post = (body: unknown, key?: string) => ({
   path: "/tasks/:id/comments",
   args: [T1, body],
   body,
-  headers: key ? { "idempotency-key": key } : {},
+  headers: (key ? { "idempotency-key": key } : {}) as Record<string, string>,
 });
 
 describe("Idempotency-Key", () => {
