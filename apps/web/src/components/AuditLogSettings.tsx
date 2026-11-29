@@ -99,6 +99,7 @@ export function AuditLogSettings() {
                       <span className="inline-flex items-center gap-1.5 text-slate-800">
                         <Avatar user={{ id: e.actor.id, name: e.actor.name, avatarUrl: e.actor.avatarUrl, email: "", role: "member" }} size={18} />
                         {e.actor.name}
+                        {e.integration && <span className="ml-1 rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-700" title={e.requestId ? `Integration request ${e.requestId}` : "Made through an integration token"}>via {e.integration.name}</span>}
                       </span>
                     ) : (
                       <span className="text-muted-foreground">System</span>

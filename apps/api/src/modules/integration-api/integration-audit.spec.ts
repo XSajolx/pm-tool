@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ActivityService } from "../activity/activity.service.js";
+import { activityLog, integrationTokens, users } from "../../db/schema.js";
 import { runWithIntegrationContext } from "../../common/integration-context.js";
 import { ADMIN_A, ORG_A, SPACE_A1, harness, makeTask, uuid } from "./integration-api.fakes.js";
 import { IntegrationAuditService, outcomeFor } from "./integration-audit.service.js";
@@ -98,6 +99,24 @@ describe("integration audit trail", () => {
     expect(values).toMatchObject({ integrationTokenId: TOKEN, requestId: REQ });
     await activity.record({ orgId: ORG_A, actorId: ADMIN_A, entityType: "task", entityId: T1, action: "updated" });
     expect(values).toMatchObject({ integrationTokenId: null, requestId: null });
+  });
+
+  it("activity feeds name the integration token that made a change", async () => {
+    const TOKEN = uuid(57);
+    const row = { id: uuid(58), organizationId: ORG_A, actorId: ADMIN_A, entityType: "task", entityId: T1, action: "updated", changes: null, ruleId: null, integrationTokenId: TOKEN, requestId: uuid(59), createdAt: new Date() };
+    const tables = new Map<unknown, unknown[]>([
+      [activityLog, [row]],
+      [users, [{ id: ADMIN_A, name: "Admin A", avatarUrl: null }]],
+      [integrationTokens, [{ id: TOKEN, name: "Claude (MCP)" }]],
+    ]);
+    const chain = (rows: unknown[]) => {
+      const p = Promise.resolve(rows) as Promise<unknown[]> & Record<string, unknown>;
+      for (const m of ["where", "orderBy", "limit"]) p[m] = () => chain(rows);
+      return p;
+    };
+    const db = { select: () => ({ from: (t: unknown) => chain(tables.get(t) ?? []) }) };
+    const page = await new ActivityService(db as never).listAudit(ORG_A, {});
+    expect(page.entries[0]).toMatchObject({ integration: { id: TOKEN, name: "Claude (MCP)" }, requestId: uuid(59) });
   });
 
   it("purge deletes rows older than 90 days only", async () => {

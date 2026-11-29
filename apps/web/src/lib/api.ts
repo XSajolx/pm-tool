@@ -405,6 +405,48 @@ export interface ActivityEntry {
   actor: { id: string; name: string; avatarUrl: string | null } | null;
   /** Row 155: the automation rule that made this change, if any. */
   rule?: { id: string; name: string } | null;
+  /** Made through the integration gateway with this token (an AI tool or script). */
+  integration?: { id: string; name: string } | null;
+  /** The gateway request id; matches a row in Settings → Integrations. */
+  requestId?: string | null;
+}
+
+// ---- Integration gateway (tokens for AI tools and scripts) ----
+export const INTEGRATION_SCOPES = ["members:read", "projects:read", "projects:write", "tasks:read", "tasks:write", "comments:write", "audit:read"] as const;
+export type IntegrationScope = (typeof INTEGRATION_SCOPES)[number];
+export interface IntegrationToken {
+  id: string;
+  name: string;
+  scopes: IntegrationScope[];
+  project_ids: string[] | null;
+  created_by: string;
+  created_at: string;
+  last_used_at: string | null;
+  revoked_at: string | null;
+}
+export interface IntegrationAuditRow {
+  id: string;
+  request_id: string;
+  created_at: string;
+  token_id: string | null;
+  transport: "rest" | "mcp";
+  method: string;
+  route: string;
+  tool: string | null;
+  status: number;
+  outcome: string;
+  error_code: string | null;
+  error_message: string | null;
+  entity_type: string | null;
+  entity_id: string | null;
+  idempotency_key: string | null;
+  replayed: boolean;
+  duration_ms: number;
+}
+export interface IntegrationAuditPage {
+  data: IntegrationAuditRow[];
+  has_more: boolean;
+  next_cursor: string | null;
 }
 
 // ---- Rows 153-155: automations ----
@@ -3062,6 +3104,16 @@ export const api = {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
     return name;
+  },
+  listIntegrationTokens: () => request<IntegrationToken[]>(`/integration-tokens`),
+  /** The response's `token` is shown once and never again. */
+  createIntegrationToken: (body: { name: string; scopes: IntegrationScope[]; project_ids?: string[] | null }) =>
+    request<IntegrationToken & { token: string }>(`/integration-tokens`, { method: "POST", body: JSON.stringify(body) }),
+  revokeIntegrationToken: (id: string) => request<{ ok: boolean }>(`/integration-tokens/${id}`, { method: "DELETE" }),
+  getIntegrationAudit: (f: { outcome?: string; token_id?: string; since?: string; cursor?: string; limit?: number }) => {
+    const q = new URLSearchParams();
+    for (const [k, v] of Object.entries(f)) if (v !== undefined && v !== "") q.set(k, String(v));
+    return request<IntegrationAuditPage>(`/integration-tokens/audit?${q.toString()}`);
   },
   /** Row 115 */
   getAuditLog: (f: { q?: string; entityType?: string; actorId?: string; from?: string; to?: string; cursor?: string; limit?: number }) => {
