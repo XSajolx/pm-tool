@@ -67,6 +67,8 @@ export class IntegrationMcpService {
 
   /** One server + transport per HTTP request (stateless; fits serverless). */
   async serve(ctx: IntegrationContext, req: Request, res: Response) {
+    // MCP 2025-06-18 dropped JSON-RPC batching; one HTTP call is one audited, rate-limited call.
+    if (Array.isArray(req.body)) throw new BadRequestException({ code: "batch_not_supported", message: "JSON-RPC batches are not supported; send one request per call" });
     const server = new Server({ name: "orbit", version: "1.0.0" }, { capabilities: { tools: {} } });
     server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: this.listTools() }));
     server.setRequestHandler(CallToolRequestSchema, async (r) => this.callTool(ctx, r.params.name, r.params.arguments ?? {}));

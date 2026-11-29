@@ -121,6 +121,8 @@ export interface IntegrationStore {
   /** Newest first: created_at desc, id desc. */
   listAudit(q: ListAuditQuery): Promise<(AuditRow & { id: string; createdAt: Date; createdAtText: string })[]>;
   purgeAudit(before: Date): Promise<number>;
+  /** Deletes idempotency records created before `before`. */
+  purgeIdempotent(before: Date): Promise<void>;
 }
 
 /** How a gateway call ended, as the audit log records it. */

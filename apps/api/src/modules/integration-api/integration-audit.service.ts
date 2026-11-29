@@ -45,7 +45,8 @@ export function toGatewayError(exception: unknown): GatewayError {
     const body = (typeof raw === "string" ? { message: raw } : raw) as { code?: unknown; message?: unknown; errors?: unknown };
     const errors = body.errors && typeof body.errors === "object" ? (body.errors as Record<string, string[]>) : undefined;
     const message = Array.isArray(body.message) ? body.message.join("; ") : typeof body.message === "string" ? body.message : exception.message;
-    const code = typeof body.code === "string" ? body.code : (DEFAULT_CODES[status] ?? (status >= 500 ? "internal_error" : "error"));
+    if (status >= 500) return { status, code: "internal_error", message: "Internal error" };
+    const code = typeof body.code === "string" ? body.code : (DEFAULT_CODES[status] ?? "error");
     return { status, code, message, ...(errors ? { errors } : {}) };
   }
   return { status: 500, code: "internal_error", message: "Internal error" };
@@ -62,10 +63,12 @@ export class IntegrationAuditService implements OnModuleInit {
   /**
    * Writes the audit row for the current gateway call. Never throws: a failed
    * audit write is logged with the request id and the caller's response stands.
+   * Calls with an unknown token are not stored: no workspace could read the row,
+   * and anyone could flood the table with them.
    */
   async record(status: number, err?: Pick<GatewayError, "code" | "message" | "errors">) {
     const ctx = getIntegrationContext();
-    if (!ctx) return;
+    if (!ctx?.orgId) return;
     try {
       const fields = err?.errors ? Object.keys(err.errors).filter((k) => k !== "_") : [];
       const message = err ? (fields.length ? `${err.message}: ${fields.join(", ")}` : err.message).slice(0, 500) : null;
@@ -94,8 +97,9 @@ export class IntegrationAuditService implements OnModuleInit {
     }
   }
 
-  /** Daily: drop audit rows past retention. */
+  /** Daily: drop audit rows past retention and idempotency records past their window. */
   async purge(now = new Date()) {
+    await this.store.purgeIdempotent(new Date(now.getTime() - IDEMPOTENCY_TTL_MS));
     return this.store.purgeAudit(new Date(now.getTime() - AUDIT_RETENTION_DAYS * 24 * 60 * 60 * 1000));
   }
 }

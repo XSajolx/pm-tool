@@ -5,7 +5,7 @@ Data model: [data-model.md](data-model.md).
 
 ## Authentication
 
-`Authorization: Bearer orbit_it_…` on every call. No `x-org-id`: the token decides the workspace.
+`Authorization: Bearer orbit_it_…` on every call (the scheme is case-insensitive). No `x-org-id`: the token decides the workspace.
 Create, list and revoke tokens in **Settings → Integrations** (owners/admins), or with a signed-in session:
 `POST /integration-tokens` `{ name, scopes, project_ids? }` → token shown **once** · `GET /integration-tokens` · `DELETE /integration-tokens/:id`.
 A token dies when revoked or when its creator stops being an active owner/admin.
@@ -20,7 +20,7 @@ A token dies when revoked or when its creator stops being an active owner/admin.
 | Rate limit | 120 calls / token / minute, per API instance (not shared yet). 429 with `Retry-After`. |
 | Project limits | A project-limited token sees and touches only its projects; anything else is **404**. |
 | Attribution | Writes are recorded as the token's creator; activity feeds return `integration: { id, name }` and `requestId`, and the app shows "via <token name>". |
-| Audit | Every call — success or failure, REST or MCP — writes one `integration_audit_log` row. |
+| Audit | Every call made with a known token — success or failure, REST or MCP — writes one `integration_audit_log` row. Calls with a missing or unknown token answer 401 and are not stored (no workspace could read the row). |
 
 ### Errors
 
@@ -39,7 +39,8 @@ A token dies when revoked or when its creator stops being an active owner/admin.
 | 409 | `idempotency_in_progress` | the first request with this key has not finished |
 | 422 | `idempotency_key_reused` | key reused with a different path or body |
 | 429 | `rate_limited` | see `Retry-After` |
-| 500 | `internal_error` | recorded in the audit log with `outcome = error` |
+| 400 | `batch_not_supported` | MCP: the body is a JSON-RPC batch (array); send one request per call |
+| 5xx | `internal_error` | message is always "Internal error"; recorded in the audit log with `outcome = error` |
 
 ## REST routes — `/integrations/v1`
 
@@ -88,7 +89,7 @@ Inputs mirror the REST bodies, with path ids as arguments (`project_id`, `task_i
 | `add_link` | `POST /tasks/:id/links` | `tasks:write` |
 | `list_my_audit` | `GET /audit` | `audit:read` |
 
-Tool errors come back as `isError: true` with text `<status> <code>: <message> [fields] (request_id …)`; an unknown tool is `404 unknown_tool`. `GET`/`DELETE` on the MCP URL answer 405 (stateless server). Each `tools/call` writes one audit row (`transport = mcp`, `tool = <name>`); `initialize` and `tools/list` are not audited unless they fail at the HTTP layer.
+Tool errors come back as `isError: true` with text `<status> <code>: <message> [fields] (request_id …)`; an unknown tool is `404 unknown_tool`. `GET`/`DELETE` on the MCP URL answer 405 (stateless server). Each `tools/call` writes one audit row (`transport = mcp`, `tool = <name>`). The HTTP layer audits only what fails before the MCP SDK runs: 401, 429 and `batch_not_supported`. `initialize`, `tools/list` and errors the SDK answers itself (406/415, malformed JSON-RPC) are not audited.
 
 ## Not in this version
 

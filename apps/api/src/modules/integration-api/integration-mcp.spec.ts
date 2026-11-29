@@ -41,6 +41,18 @@ describe("MCP endpoint", () => {
     expect(h.store.audit[0]).toMatchObject({ outcome: "unauthorized", tokenId: h.store.tokens[0]!.id });
   });
 
+  it("a JSON-RPC batch is refused with 400 batch_not_supported before any tool runs", async () => {
+    const h = harness();
+    const token = await h.mint(ORG_A, ADMIN_A, ["tasks:write"]);
+    const ctl = new IntegrationMcpController(h.mcp);
+    const call = { jsonrpc: "2.0", method: "tools/call", params: { name: "create_task", arguments: { list_id: LIST_A1, title: "x" } } };
+    const r = await h.request("handle", token, { method: "POST", path: "/../mcp", url: "/api/integrations/mcp", body: [{ ...call, id: 1 }, { ...call, id: 2 }], target: { instance: ctl, cls: IntegrationMcpController } });
+    expect(r.status).toBe(400);
+    expect(r.body).toMatchObject({ code: "batch_not_supported" });
+    expect(h.svc.calls.createTask).toHaveLength(0);
+    expect(h.store.audit[0]).toMatchObject({ outcome: "invalid", errorCode: "batch_not_supported", route: "POST /mcp" });
+  });
+
   it("create_task calls the same write service as POST /tasks", async () => {
     const h = harness();
     h.store.statuses.push({ id: uuid(300), orgId: ORG_A, spaceId: SPACE_A1, name: "To Do", category: "not_started", position: 1 });

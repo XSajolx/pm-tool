@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
+import { HttpException } from "@nestjs/common";
 import { ActivityService } from "../activity/activity.service.js";
 import { activityLog, integrationTokens, users } from "../../db/schema.js";
 import { runWithIntegrationContext } from "../../common/integration-context.js";
 import { ADMIN_A, ORG_A, SPACE_A1, harness, makeTask, uuid } from "./integration-api.fakes.js";
-import { IntegrationAuditService, outcomeFor } from "./integration-audit.service.js";
+import { IntegrationAuditFilter } from "./integration-audit.filter.js";
+import { IntegrationAuditService, outcomeFor, toGatewayError } from "./integration-audit.service.js";
 
 const T1 = uuid(1);
 function seeded() {
@@ -25,12 +27,48 @@ describe("integration audit trail", () => {
     expect(row.tokenId).toBe(h.store.tokens[0]!.id);
   });
 
-  it("an unknown token writes outcome unauthorized with organization_id null", async () => {
+  it("an unknown token answers 401 and writes no audit row (no workspace could read it)", async () => {
     const h = seeded();
     const r = await h.request("get", "orbit_it_nope", { method: "GET", path: "/tasks/:id", args: [T1] });
     expect(r.status).toBe(401);
     expect(r.body).toMatchObject({ statusCode: 401, code: "unauthorized" });
-    expect(h.store.audit[0]).toMatchObject({ outcome: "unauthorized", organizationId: null, tokenId: null, status: 401 });
+    expect(h.store.audit).toHaveLength(0);
+  });
+
+  it("a 5xx HttpException answers \"Internal error\", never its own message", () => {
+    expect(toGatewayError(new HttpException("pool timeout at db.internal:5432", 503))).toEqual({ status: 503, code: "internal_error", message: "Internal error" });
+  });
+
+  it("the filter audits but writes nothing when headers were already sent", async () => {
+    const h = seeded();
+    const res = { headersSent: true, status: vi.fn(), json: vi.fn() };
+    const host = { switchToHttp: () => ({ getResponse: () => res }) };
+    const ctx = { requestId: uuid(70), startedAt: Date.now(), transport: "mcp" as const, route: "POST /mcp", tokenId: uuid(71), orgId: ORG_A };
+    await runWithIntegrationContext(ctx, () => new IntegrationAuditFilter(h.audit).catch(new Error("stream broke"), host as never));
+    expect(res.status).not.toHaveBeenCalled();
+    expect(h.store.audit[0]).toMatchObject({ status: 500, outcome: "error" });
+  });
+
+  it("purge also drops idempotency records past their 24 h window", async () => {
+    const h = seeded();
+    const now = new Date("2026-11-29T00:00:00Z");
+    h.store.idempotent.push(
+      { tokenId: uuid(81), key: "old", requestHash: "h", status: 201, response: null, createdAt: new Date("2026-11-27T23:00:00Z") },
+      { tokenId: uuid(81), key: "new", requestHash: "h", status: 201, response: null, createdAt: new Date("2026-11-28T12:00:00Z") },
+    );
+    await h.audit.purge(now);
+    expect(h.store.idempotent.map((r) => r.key)).toEqual(["new"]);
+  });
+
+  it("activity written by an automation inside a gateway call carries the rule, not the token", async () => {
+    let values: Record<string, unknown> = {};
+    const db = { insert: () => ({ values: (v: Record<string, unknown>) => ((values = v), { returning: async () => [{ ...v, id: "a" }] }) }) };
+    const activity = new ActivityService(db as never);
+    const RULE = uuid(60);
+    await runWithIntegrationContext({ requestId: uuid(61), startedAt: Date.now(), transport: "rest", tokenId: uuid(62), orgId: ORG_A }, () =>
+      activity.runAsRule(RULE, () => activity.record({ orgId: ORG_A, actorId: null, entityType: "task", entityId: T1, action: "updated" })),
+    );
+    expect(values).toMatchObject({ ruleId: RULE, integrationTokenId: null, requestId: null });
   });
 
   it("a revoked token writes outcome unauthorized with token_id set", async () => {
@@ -81,7 +119,7 @@ describe("integration audit trail", () => {
     const h = seeded();
     const token = await h.mint(ORG_A, ADMIN_A, ["tasks:read"]);
     const ok = await h.request("get", token, { method: "GET", path: "/tasks/:id", args: [T1] });
-    const bad = await h.request("get", null, { method: "GET", path: "/tasks/:id", args: [T1] });
+    const bad = await h.request("comment", token, { method: "POST", path: "/tasks/:id/comments", args: [T1, { body: "hi" }] });
     expect(ok.headers["x-request-id"]).toBe(h.store.audit[0]!.requestId);
     expect(bad.headers["x-request-id"]).toBe(h.store.audit[1]!.requestId);
     expect((bad.body as { request_id: string }).request_id).toBe(h.store.audit[1]!.requestId);

@@ -56,4 +56,4 @@ CREATE INDEX "integration_audit_token_created_idx" ON "integration_audit_log" US
 CREATE INDEX "integration_audit_issues_idx" ON "integration_audit_log" USING btree ("organization_id","created_at" DESC NULLS LAST) WHERE "integration_audit_log"."outcome" <> 'ok';--> statement-breakpoint
 CREATE UNIQUE INDEX "integration_tokens_hash_uq" ON "integration_tokens" USING btree ("token_hash");--> statement-breakpoint
 CREATE INDEX "integration_tokens_org_idx" ON "integration_tokens" USING btree ("organization_id");--> statement-breakpoint
-ALTER TABLE "activity_log" ADD CONSTRAINT "activity_log_integration_token_id_integration_tokens_id_fk" FOREIGN KEY ("integration_token_id") REFERENCES "public"."integration_tokens"("id") ON DELETE set null ON UPDATE no action;
+ALTER TABLE "activity_log" ADD CONSTRAINT "activity_log_integration_token_id_integration_tokens_id_fk" FOREIGN KEY ("integration_token_id") REFERENCES "public"."integration_tokens"("id") ON DELETE set null ON UPDATE no action NOT VALID;

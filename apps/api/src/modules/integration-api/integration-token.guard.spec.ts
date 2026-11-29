@@ -30,6 +30,14 @@ describe("IntegrationTokenGuard", () => {
     await expect(h.call("list", token, {})).rejects.toBeInstanceOf(UnauthorizedException);
   });
 
+  it("accepts the bearer scheme in any case", async () => {
+    const h = harness();
+    const token = await h.mint(ORG_A, ADMIN_A, ["tasks:read"]);
+    h.store.tasks.push(makeTask({ id: uuid(1), organizationId: ORG_A, spaceId: SPACE_A1 }));
+    const r = await h.request("get", null, { method: "GET", path: "/tasks/:id", args: [uuid(1)], headers: { authorization: `bearer ${token}` } });
+    expect(r.status).toBe(200);
+  });
+
   it("stores only the sha256 of the token", async () => {
     const h = harness();
     const token = await h.mint(ORG_A, ADMIN_A, ["tasks:read"]);

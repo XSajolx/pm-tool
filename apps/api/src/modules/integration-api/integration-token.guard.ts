@@ -37,9 +37,9 @@ export class IntegrationTokenGuard implements CanActivate {
       const path = (req.route as { path?: string } | undefined)?.path ?? req.path ?? "";
       audit.route = audit.transport === "mcp" ? `${req.method} /mcp` : `${req.method} ${routeTemplate(path)}`;
     }
-    const header = req.headers.authorization;
-    if (!header?.startsWith("Bearer ")) throw new UnauthorizedException("Missing bearer token");
-    const { row, context: integration } = await this.tokens.inspect(header.slice("Bearer ".length).trim());
+    const bearer = /^bearer\s+(\S+)\s*$/i.exec(req.headers.authorization ?? "")?.[1];
+    if (!bearer) throw new UnauthorizedException("Missing bearer token");
+    const { row, context: integration } = await this.tokens.inspect(bearer);
     if (audit && row) Object.assign(audit, { tokenId: row.id, orgId: row.organizationId });
     // Same answer for unknown, revoked and orphaned tokens.
     if (!integration) throw new UnauthorizedException("Invalid or revoked token");

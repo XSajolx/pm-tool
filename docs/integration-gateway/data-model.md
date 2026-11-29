@@ -9,7 +9,7 @@ erDiagram
   users ||--o{ integration_tokens : "created_by (writes act as this user)"
   integration_tokens ||--o{ integration_idempotency : "token_id (cascade)"
   integration_tokens ||--o{ integration_audit_log : "token_id (set null)"
-  organizations ||--o{ integration_audit_log : "organization_id (nullable)"
+  organizations ||--o{ integration_audit_log : "organization_id"
   integration_tokens ||--o{ activity_log : "integration_token_id (new, set null)"
   integration_audit_log ||--o{ activity_log : "request_id (logical join)"
 ```
@@ -39,14 +39,14 @@ erDiagram
 | request_hash | varchar(64) | sha256(method + concrete path + canonical JSON body) |
 | status | integer | 0 = first request still running (placeholder); then its 2xx status. Failed requests delete the row |
 | response | jsonb | replayed verbatim |
-| created_at | timestamptz | a row older than 24 h is ignored and deleted when its key is next used |
+| created_at | timestamptz | a row older than 24 h is ignored; the daily job deletes it |
 
 ## `integration_audit_log` (new) — one row per gateway call, success *or* failure
 
 | Column | Type | Notes |
 |---|---|---|
 | id | uuid pk | |
-| organization_id | uuid null fk → organizations, cascade | null only when the token was unknown (401) |
+| organization_id | uuid null fk → organizations, cascade | always set: calls with an unknown token are not stored |
 | token_id | uuid null fk → integration_tokens, set null | |
 | request_id | uuid not null | also returned as the `x-request-id` header |
 | transport | varchar(8) | `rest` \| `mcp` |
@@ -74,7 +74,9 @@ Indexes: `(organization_id, created_at desc)`, `(token_id, created_at desc)`, pa
 
 | Column | Type | Notes |
 |---|---|---|
-| integration_token_id | uuid null fk → integration_tokens, set null | set when a gateway call caused the change; the app shows "via <token name>" |
+| integration_token_id | uuid null fk → integration_tokens, set null | set when a gateway call made the change (not when an automation it triggered did: those carry `rule_id`); the app shows "via <token name>" |
 | request_id | uuid null | joins an activity row to its `integration_audit_log` row |
+
+The FK is added `NOT VALID`: every existing row is null, so the migration skips a full-table scan of `activity_log`; new rows are still checked. No index on the column — it would only speed up deleting a workspace, which removes these rows by `organization_id` anyway.
 
 Set automatically: `ActivityService.record` reads the per-request context (AsyncLocalStorage in `apps/api/src/common/integration-context.ts`) that the gateway opens, so no write service changes its signature. Activity feeds return it as `integration: { id, name }` + `requestId`.

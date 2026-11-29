@@ -157,6 +157,9 @@ export class FakeStore implements IntegrationStore {
       .slice(0, q.limit)
       .map((r) => ({ ...r, createdAtText: r.createdAt.toISOString() }));
   }
+  async purgeIdempotent(before: Date) {
+    this.idempotent = this.idempotent.filter((r) => !r.createdAt || r.createdAt >= before);
+  }
   async purgeAudit(before: Date) {
     const n = this.audit.length;
     this.audit = this.audit.filter((r) => r.createdAt >= before);

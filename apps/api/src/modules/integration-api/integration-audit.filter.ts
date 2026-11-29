@@ -18,6 +18,8 @@ export class IntegrationAuditFilter implements ExceptionFilter {
     const err = toGatewayError(exception);
     if (err.status >= 500) console.error("integration gateway error", exception);
     await this.audit.record(err.status, err);
+    // A streamed response (MCP) may have started already; the client sees the broken stream.
+    if (res.headersSent) return;
     const requestId = getIntegrationContext()?.requestId ?? null;
     res.status(err.status).json({
       statusCode: err.status,

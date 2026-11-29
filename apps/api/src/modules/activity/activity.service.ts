@@ -82,7 +82,8 @@ export class ActivityService {
   async record(input: RecordActivity) {
     const ruleId = ruleContext.getStore()?.ruleId ?? null;
     // Changes made through the integration gateway carry the token and request (joins to integration_audit_log).
-    const integration = getIntegrationContext();
+    // A rule acting inside that call is the rule's change, not the token's.
+    const integration = ruleId ? undefined : getIntegrationContext();
     const [row] = await this.db
       .insert(activityLog)
       .values({

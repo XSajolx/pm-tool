@@ -236,6 +236,10 @@ export class DrizzleIntegrationStore implements IntegrationStore {
     }));
   }
 
+  async purgeIdempotent(before: Date) {
+    await this.db.delete(integrationIdempotency).where(lt(integrationIdempotency.createdAt, before));
+  }
+
   async purgeAudit(before: Date) {
     const gone = await this.db.delete(integrationAuditLog).where(lt(integrationAuditLog.createdAt, before)).returning({ id: integrationAuditLog.id });
     return gone.length;
