@@ -1,9 +1,9 @@
-import { BadRequestException, CallHandler, ExecutionContext, Inject, Injectable, NestInterceptor, UnprocessableEntityException } from "@nestjs/common";
+import { BadRequestException, CallHandler, ConflictException, ExecutionContext, Inject, Injectable, NestInterceptor, UnprocessableEntityException } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { createHash } from "node:crypto";
-import { from, mergeMap, of, type Observable } from "rxjs";
+import { catchError, from, mergeMap, of, throwError, type Observable } from "rxjs";
 import { getIntegrationContext } from "../../common/integration-context.js";
-import { INTEGRATION_STORE, type IntegrationStore } from "./integration-api.types.js";
+import { INTEGRATION_STORE, type IdempotentRow, type IntegrationStore } from "./integration-api.types.js";
 import { IDEMPOTENCY_TTL_MS } from "./integration-audit.service.js";
 import { successStatus } from "./integration-audit.interceptor.js";
 
@@ -20,10 +20,11 @@ export function canonicalJson(v: unknown): string {
 }
 
 /**
- * POST + `Idempotency-Key`: a retry with the same body replays the first 2xx
- * response; the same key with a different body is 422. Keys are per token and
- * honoured for 24 h. Runs inside the audit interceptor, so replays are audited
- * with replayed = true.
+ * POST + `Idempotency-Key`: the first request claims the key with a pending row;
+ * a retry while it runs is 409, a retry after it succeeded replays its 2xx
+ * response, and the same key with a different request (path or body) is 422.
+ * A failed request frees the key. Keys are per token and honoured for 24 h.
+ * Runs inside the audit interceptor, so replays are audited with replayed = true.
  */
 @Injectable()
 export class IdempotencyInterceptor implements NestInterceptor {
@@ -39,34 +40,55 @@ export class IdempotencyInterceptor implements NestInterceptor {
     const audit = getIntegrationContext();
     if (audit) audit.idempotencyKey = key;
     const tokenId = req.integration.tokenId;
-    const requestHash = createHash("sha256")
-      .update(`${req.method} ${audit?.route ?? req.path}\n${canonicalJson(req.body ?? null)}`)
-      .digest("hex");
+    // The concrete path, so one key reused on another task is a conflict, not a replay.
+    const path = (req.originalUrl ?? req.url ?? req.path).split("?")[0];
+    const requestHash = createHash("sha256").update(`${req.method} ${path}\n${canonicalJson(req.body ?? null)}`).digest("hex");
     const status = successStatus(ctx);
+    const res = ctx.switchToHttp().getResponse<Response>();
+
+    const replayOrRefuse = (hit: IdempotentRow): Observable<unknown> => {
+      if (hit.requestHash !== requestHash) {
+        throw new UnprocessableEntityException({ code: "idempotency_key_reused", message: "Idempotency-Key was already used with a different request" });
+      }
+      if (hit.status === 0) throw new ConflictException({ code: "idempotency_in_progress", message: "A request with this Idempotency-Key is still running; retry shortly" });
+      if (audit) audit.replayed = true;
+      res.setHeader("Idempotent-Replayed", "true");
+      res.status(hit.status);
+      return of(hit.response);
+    };
+
+    const run = (): Observable<unknown> =>
+      from(this.store.claimIdempotent({ tokenId, key, requestHash })).pipe(
+        mergeMap((claimed) => {
+          if (!claimed) {
+            // Lost the race to a request that arrived at the same moment.
+            return from(this.store.findIdempotent(tokenId, key)).pipe(mergeMap((hit) => (hit ? replayOrRefuse(hit) : run())));
+          }
+          return next.handle().pipe(
+            mergeMap((value) =>
+              from(
+                this.store.completeIdempotent(tokenId, key, status, value ?? null).then(
+                  () => value,
+                  (e: Error) => {
+                    // The write succeeded; a lost replay record must not turn it into an error the client retries.
+                    console.error(`idempotency save failed (request_id ${audit?.requestId ?? "-"}): ${e.message}`);
+                    return value;
+                  },
+                ),
+              ),
+            ),
+            catchError((e) => from(this.store.deleteIdempotent(tokenId, key).catch(() => undefined)).pipe(mergeMap(() => throwError(() => e)))),
+          );
+        }),
+      );
 
     return from(this.store.findIdempotent(tokenId, key)).pipe(
       mergeMap((hit) => {
         if (hit && hit.createdAt && Date.now() - hit.createdAt.getTime() > IDEMPOTENCY_TTL_MS) {
-          return from(this.store.deleteIdempotent(tokenId, key)).pipe(mergeMap(() => this.run(next, tokenId, key, requestHash, status)));
+          return from(this.store.deleteIdempotent(tokenId, key)).pipe(mergeMap(() => run()));
         }
-        if (hit) {
-          if (hit.requestHash !== requestHash) {
-            throw new UnprocessableEntityException({ code: "idempotency_key_reused", message: "Idempotency-Key was already used with a different request" });
-          }
-          if (audit) audit.replayed = true;
-          const res = ctx.switchToHttp().getResponse<Response>();
-          res.setHeader("Idempotent-Replayed", "true");
-          res.status(hit.status);
-          return of(hit.response);
-        }
-        return this.run(next, tokenId, key, requestHash, status);
+        return hit ? replayOrRefuse(hit) : run();
       }),
-    );
-  }
-
-  private run(next: CallHandler, tokenId: string, key: string, requestHash: string, status: number) {
-    return next.handle().pipe(
-      mergeMap((value) => from(this.store.saveIdempotent({ tokenId, key, requestHash, status, response: value ?? null }).then(() => value))),
     );
   }
 }

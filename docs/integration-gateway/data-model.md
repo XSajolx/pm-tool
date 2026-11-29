@@ -36,8 +36,8 @@ erDiagram
 |---|---|---|
 | token_id | uuid fk → integration_tokens, cascade | pk part 1 |
 | key | varchar(255) | `Idempotency-Key` header; pk part 2 |
-| request_hash | varchar(64) | sha256(method + route template + canonical JSON body) |
-| status | smallint | stored only for 2xx |
+| request_hash | varchar(64) | sha256(method + concrete path + canonical JSON body) |
+| status | integer | 0 = first request still running (placeholder); then its 2xx status. Failed requests delete the row |
 | response | jsonb | replayed verbatim |
 | created_at | timestamptz | a row older than 24 h is ignored and deleted when its key is next used |
 
@@ -53,7 +53,7 @@ erDiagram
 | method | varchar(8) | HTTP method (`POST` for every MCP call) |
 | route | varchar(128) | route **template**, e.g. `POST /tasks`, `PATCH /tasks/:id` |
 | tool | varchar(64) null | MCP tool name, e.g. `create_task` |
-| status | smallint | HTTP status, or the HTTP-equivalent for an MCP tool error |
+| status | integer | HTTP status, or the HTTP-equivalent for an MCP tool error |
 | outcome | varchar(16) | `ok` \| `invalid` \| `unauthorized` \| `denied` \| `not_found` \| `conflict` \| `rate_limited` \| `error` |
 | error_code | varchar(64) null | e.g. `missing_scope`, `subtask_depth`, `idempotency_key_reused` |
 | error_message | varchar(500) null | truncated; validation field names only, never values |

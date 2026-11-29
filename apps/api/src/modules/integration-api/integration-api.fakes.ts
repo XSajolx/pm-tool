@@ -128,8 +128,16 @@ export class FakeStore implements IntegrationStore {
   async findIdempotent(tokenId: string, key: string) {
     return this.idempotent.find((r) => r.tokenId === tokenId && r.key === key) ?? null;
   }
-  async saveIdempotent(row: IdempotentRow) {
-    if (!(await this.findIdempotent(row.tokenId, row.key))) this.idempotent.push({ createdAt: new Date(), ...row });
+  /** Set to make completeIdempotent throw (a failed save must not fail the call). */
+  failIdempotentSave = false;
+  async claimIdempotent(row: { tokenId: string; key: string; requestHash: string }) {
+    if (await this.findIdempotent(row.tokenId, row.key)) return false;
+    this.idempotent.push({ ...row, status: 0, response: null, createdAt: new Date() });
+    return true;
+  }
+  async completeIdempotent(tokenId: string, key: string, status: number, response: unknown) {
+    if (this.failIdempotentSave) throw new Error("idempotency save failed");
+    Object.assign((await this.findIdempotent(tokenId, key))!, { status, response });
   }
   async deleteIdempotent(tokenId: string, key: string) {
     this.idempotent = this.idempotent.filter((r) => !(r.tokenId === tokenId && r.key === key));
@@ -347,7 +355,7 @@ export function harness(opts: { limit?: number } = {}) {
   async function request(
     handler: string,
     token: string | null,
-    o: { method: string; path: string; args?: unknown[]; body?: unknown; headers?: Record<string, string>; target?: { instance: object; cls: Function } },
+    o: { method: string; path: string; url?: string; args?: unknown[]; body?: unknown; headers?: Record<string, string>; target?: { instance: object; cls: Function } },
   ) {
     const target = o.target ?? { instance: controller, cls: IntegrationApiController };
     const headers: Record<string, string> = {};
@@ -356,9 +364,9 @@ export function harness(opts: { limit?: number } = {}) {
     const full = `/api/integrations/v1${o.path}`;
     const req = {
       method: o.method,
-      path: full,
-      url: full,
-      originalUrl: full,
+      path: o.url ?? full,
+      url: o.url ?? full,
+      originalUrl: o.url ?? full,
       route: { path: full },
       headers: { ...(token === null ? {} : { authorization: `Bearer ${token}` }), ...(o.headers ?? {}) },
       socket: { remoteAddress: "127.0.0.1" },

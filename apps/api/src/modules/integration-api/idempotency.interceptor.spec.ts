@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ADMIN_A, ORG_A, SPACE_A1, harness, makeTask, uuid } from "./integration-api.fakes.js";
 
 const T1 = uuid(1);
@@ -7,10 +7,11 @@ function seeded() {
   h.store.tasks.push(makeTask({ id: T1, organizationId: ORG_A, spaceId: SPACE_A1 }));
   return h;
 }
-const post = (body: unknown, key?: string) => ({
+const post = (body: unknown, key?: string, task = T1) => ({
   method: "POST",
   path: "/tasks/:id/comments",
-  args: [T1, body],
+  url: `/api/integrations/v1/tasks/${task}/comments`,
+  args: [task, body],
   body,
   headers: (key ? { "idempotency-key": key } : {}) as Record<string, string>,
 });
@@ -75,5 +76,45 @@ describe("Idempotency-Key", () => {
     const r = await h.request("comment", token, post({ body: "hi" }, "x".repeat(256)));
     expect(r.status).toBe(400);
     expect(h.svc.calls.comment).toHaveLength(0);
+  });
+
+  it("a retry while the first request is still running is 409 idempotency_in_progress and the handler runs once", async () => {
+    const h = seeded();
+    const token = await h.mint(ORG_A, ADMIN_A, ["comments:write"]);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const create = h.svc.comments.create.bind(h.svc.comments);
+    h.svc.comments.create = async (...a: Parameters<typeof create>) => { await gate; return create(...a); };
+    const first = h.request("comment", token, post({ body: "hi" }, "slow"));
+    await new Promise((r) => setTimeout(r, 10));
+    const second = await h.request("comment", token, post({ body: "hi" }, "slow"));
+    expect(second.status).toBe(409);
+    expect(second.body).toMatchObject({ code: "idempotency_in_progress" });
+    release();
+    expect((await first).status).toBe(201);
+    expect(h.svc.calls.comment).toHaveLength(1);
+    const third = await h.request("comment", token, post({ body: "hi" }, "slow"));
+    expect(third.headers["idempotent-replayed"]).toBe("true");
+  });
+
+  it("a failed save of the idempotent response does not fail the call", async () => {
+    const h = seeded();
+    const token = await h.mint(ORG_A, ADMIN_A, ["comments:write"]);
+    h.store.failIdempotentSave = true;
+    const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const r = await h.request("comment", token, post({ body: "hi" }, "k-save"));
+    expect(r.status).toBe(201);
+    expect(err.mock.calls.some((c) => String(c[0]).includes(r.headers["x-request-id"]!))).toBe(true);
+    err.mockRestore();
+  });
+
+  it("the same key on a different task is 422, not a replay of the first task's comment", async () => {
+    const h = seeded();
+    h.store.tasks.push(makeTask({ id: uuid(2), organizationId: ORG_A, spaceId: SPACE_A1 }));
+    const token = await h.mint(ORG_A, ADMIN_A, ["comments:write"]);
+    await h.request("comment", token, post({ body: "hi" }, "k-task", T1));
+    const r = await h.request("comment", token, post({ body: "hi" }, "k-task", uuid(2)));
+    expect(r.status).toBe(422);
+    expect(h.svc.calls.comment).toHaveLength(1);
   });
 });

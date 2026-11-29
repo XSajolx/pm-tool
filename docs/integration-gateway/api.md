@@ -16,7 +16,7 @@ A token dies when revoked or when its creator stops being an active owner/admin.
 |---|---|
 | Format | JSON, snake_case. Times ISO 8601 with offset. |
 | Request id | Every response carries `x-request-id`; quote it when reporting an issue — it is the audit row's `request_id`. |
-| Idempotency | Any REST `POST` may send `Idempotency-Key` (1–255 chars, else 400). Same key + same body within 24 h → the first 2xx response is replayed (`Idempotent-Replayed: true`). Same key + different body → 422 `idempotency_key_reused`. Keys are per token. MCP tools do not take keys yet. |
+| Idempotency | Any REST `POST` may send `Idempotency-Key` (1–255 chars, else 400). Same key + same request (path and body) within 24 h → the first 2xx response is replayed (`Idempotent-Replayed: true`). While the first request is still running → 409 `idempotency_in_progress` (retry shortly). Same key + different path or body → 422 `idempotency_key_reused`. A failed request frees the key. Keys are per token. MCP tools do not take keys yet. |
 | Rate limit | 120 calls / token / minute, per API instance (not shared yet). 429 with `Retry-After`. |
 | Project limits | A project-limited token sees and touches only its projects; anything else is **404**. |
 | Attribution | Writes are recorded as the token's creator; activity feeds return `integration: { id, name }` and `requestId`, and the app shows "via <token name>". |
@@ -36,7 +36,8 @@ A token dies when revoked or when its creator stops being an active owner/admin.
 | 403 | `missing_scope` | token lacks a required scope |
 | 403 | `project_not_allowed` | `GET /tasks?project_ids=` names a project outside the token's limits |
 | 404 | `not_found` | id absent, in another workspace, or outside the token's projects |
-| 422 | `idempotency_key_reused` | key reused with a different body |
+| 409 | `idempotency_in_progress` | the first request with this key has not finished |
+| 422 | `idempotency_key_reused` | key reused with a different path or body |
 | 429 | `rate_limited` | see `Retry-After` |
 | 500 | `internal_error` | recorded in the audit log with `outcome = error` |
 
@@ -91,4 +92,4 @@ Tool errors come back as `isError: true` with text `<status> <code>: <message> [
 
 ## Not in this version
 
-Shared rate limiter (Postgres/Redis), outgoing webhooks / outbox, a bot user for attribution, an OpenAPI document, deleting projects or lists, `Idempotency-Key` on MCP tools, a lock for two *simultaneous* first requests with the same key (both run).
+Shared rate limiter (Postgres/Redis), outgoing webhooks / outbox, a bot user for attribution, an OpenAPI document, deleting projects or lists, `Idempotency-Key` on MCP tools.

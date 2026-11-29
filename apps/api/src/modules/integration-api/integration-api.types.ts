@@ -112,7 +112,10 @@ export interface IntegrationStore {
   /** Is the creator still an active owner/admin here? Tokens die with their creator's admin access. */
   creatorActive(orgId: string, userId: string): Promise<boolean>;
   findIdempotent(tokenId: string, key: string): Promise<IdempotentRow | null>;
-  saveIdempotent(row: IdempotentRow): Promise<void>;
+  /** Insert a pending placeholder (status 0); false when the key already exists. */
+  claimIdempotent(row: { tokenId: string; key: string; requestHash: string }): Promise<boolean>;
+  /** Fill the placeholder with the 2xx status and response. */
+  completeIdempotent(tokenId: string, key: string, status: number, response: unknown): Promise<void>;
   deleteIdempotent(tokenId: string, key: string): Promise<void>;
   insertAudit(row: AuditRow): Promise<void>;
   /** Newest first: created_at desc, id desc. */
@@ -158,7 +161,7 @@ export interface ListAuditQuery {
   limit: number;
 }
 
-/** A stored idempotent response (2xx only). */
+/** A stored idempotent response (2xx only); status 0 = the first request is still running. */
 export interface IdempotentRow {
   tokenId: string;
   key: string;

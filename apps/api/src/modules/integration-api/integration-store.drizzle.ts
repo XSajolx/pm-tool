@@ -182,11 +182,20 @@ export class DrizzleIntegrationStore implements IntegrationStore {
     return row ?? null;
   }
 
-  async saveIdempotent(row: IdempotentRow) {
-    await this.db
+  async claimIdempotent(row: { tokenId: string; key: string; requestHash: string }) {
+    const won = await this.db
       .insert(integrationIdempotency)
-      .values({ tokenId: row.tokenId, key: row.key, requestHash: row.requestHash, status: row.status, response: row.response })
-      .onConflictDoNothing();
+      .values({ tokenId: row.tokenId, key: row.key, requestHash: row.requestHash, status: 0, response: null })
+      .onConflictDoNothing()
+      .returning({ key: integrationIdempotency.key });
+    return won.length > 0;
+  }
+
+  async completeIdempotent(tokenId: string, key: string, status: number, response: unknown) {
+    await this.db
+      .update(integrationIdempotency)
+      .set({ status, response })
+      .where(and(eq(integrationIdempotency.tokenId, tokenId), eq(integrationIdempotency.key, key)));
   }
 
   async deleteIdempotent(tokenId: string, key: string) {

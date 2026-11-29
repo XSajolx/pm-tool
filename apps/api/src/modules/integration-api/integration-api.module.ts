@@ -22,7 +22,7 @@ import { DrizzleIntegrationStore } from "./integration-store.drizzle.js";
 import { INTEGRATION_STORE } from "./integration-api.types.js";
 import { FixedWindowRateLimiter, INTEGRATION_RATE_LIMIT, INTEGRATION_RATE_LIMITER } from "./rate-limiter.js";
 
-/** Trial: a generic, polled integration API. Webhooks, outbox and MCP are deferred (see README). */
+/** Integration gateway: token-guarded REST v1 + MCP, audited per call (see README). Webhooks and outbox are deferred. */
 @Module({
   imports: [TasksModule, CommentsModule, LinkedFilesModule, WorkspaceModule, ProjectsModule],
   controllers: [IntegrationApiController, IntegrationMcpController, IntegrationTokensController],
