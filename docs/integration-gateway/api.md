@@ -1,6 +1,6 @@
 # Integration gateway — API reference
 
-Status: **planned**. Base URL: `https://pm-tool-api-beta.vercel.app/api` (local: `http://localhost:3333/api`).
+Status: **built on `feat/integration-api-trial` (PR #2), not deployed**. Base URL: `https://pm-tool-api-beta.vercel.app/api` (local: `http://localhost:3333/api`).
 Data model: [data-model.md](data-model.md).
 
 ## Authentication
@@ -16,10 +16,10 @@ A token dies when revoked or when its creator stops being an active owner/admin.
 |---|---|
 | Format | JSON, snake_case. Times ISO 8601 with offset. |
 | Request id | Every response carries `x-request-id`; quote it when reporting an issue — it is the audit row's `request_id`. |
-| Idempotency | Any `POST` may send `Idempotency-Key` (1–255 chars). Same key + same body within 24 h → the first response is replayed (`Idempotent-Replayed: true`). Same key + different body → 422 `idempotency_key_reused`. |
+| Idempotency | Any REST `POST` may send `Idempotency-Key` (1–255 chars, else 400). Same key + same body within 24 h → the first 2xx response is replayed (`Idempotent-Replayed: true`). Same key + different body → 422 `idempotency_key_reused`. Keys are per token. MCP tools do not take keys yet. |
 | Rate limit | 120 calls / token / minute, per API instance (not shared yet). 429 with `Retry-After`. |
 | Project limits | A project-limited token sees and touches only its projects; anything else is **404**. |
-| Attribution | Writes are recorded as the token's creator, marked "via <token name>" in activity. |
+| Attribution | Writes are recorded as the token's creator; activity feeds return `integration: { id, name }` and `requestId`, and the app shows "via <token name>". |
 | Audit | Every call — success or failure, REST or MCP — writes one `integration_audit_log` row. |
 
 ### Errors
@@ -29,10 +29,12 @@ A token dies when revoked or when its creator stops being an active owner/admin.
 | Status | code | When |
 |---|---|---|
 | 400 | `validation_failed` | body/query fails the schema (`errors` lists field names) |
+| 400 | `unknown_status` | `status_id` not in the list's space, or no status of that `status_category` |
 | 400 | `subtask_depth` | `parent_task_id` is itself a subtask (Orbit allows one level) |
 | 400 | `unknown_assignees` | an `assignee_ids` entry is not an active member |
 | 401 | `unauthorized` | missing, unknown, revoked or orphaned token |
 | 403 | `missing_scope` | token lacks a required scope |
+| 403 | `project_not_allowed` | `GET /tasks?project_ids=` names a project outside the token's limits |
 | 404 | `not_found` | id absent, in another workspace, or outside the token's projects |
 | 422 | `idempotency_key_reused` | key reused with a different body |
 | 429 | `rate_limited` | see `Retry-After` |
@@ -47,8 +49,8 @@ A token dies when revoked or when its creator stops being an active owner/admin.
 | `GET /projects` | `projects:read` | — | `[{ id, name, status, client_name, space_id }]` |
 | `GET /projects/:id` | `projects:read` | — | project + `lists[{id,name}]` + `statuses[{id,name,category,position}]` |
 | `POST /projects` | `projects:write` | `{ name, client_name?, description?, color?, start_date?, end_date? }` | 201 project (as `GET /projects/:id`) |
-| `POST /projects/:id/lists` | `projects:write` | `{ name }` | 201 `{ id, name }` |
-| `POST /projects/:id/statuses` | `projects:write` | `{ name, category, color?, position? }` | 201 status; `position: 0` = first |
+| `POST /projects/:id/lists` | `projects:write` | `{ name }` | 201 `{ id, name, project_id }` |
+| `POST /projects/:id/statuses` | `projects:write` | `{ name, category, color?, position? }` | 201 `{ id, name, category, position, project_id }`; `position: 0` = first (positions are 1-based after) |
 | `GET /tasks` | `tasks:read` | `updated_since?, project_ids?, cursor?, limit?` (1–200) | `{ data, has_more, next_cursor }` |
 | `GET /tasks/:id` | `tasks:read` | — | task |
 | `POST /tasks` | `tasks:write` | `{ list_id, title, description?, status_id? \| status_category?, parent_task_id?, assignee_ids?, estimate_minutes?, priority?, start_at?, due_at? }` | 201 task |
@@ -56,7 +58,7 @@ A token dies when revoked or when its creator stops being an active owner/admin.
 | `DELETE /tasks/:id` | `tasks:write` | — | `{ id, trashed: true }` (restorable from Trash for 30 days) |
 | `POST /tasks/:id/comments` | `comments:write` | `{ body }` | 201 comment |
 | `POST /tasks/:id/links` | `tasks:write` | `{ url, title? }` (http/https) | 201 link |
-| `GET /audit` | `audit:read` | `since?, outcome?` (`ok`\|`issues`\|an outcome), `cursor?, limit?` | this token's own audit rows, newest first |
+| `GET /audit` | `audit:read` | `since?, outcome?` (`issues` or one outcome), `cursor?, limit?` (1–200, default 50) | `{ data, has_more, next_cursor }` — this token's own rows, newest first |
 
 Task fields: `id, reference, title, description, url, project_id, list_id, parent_task_id, status {id,name,category}, status_category, assignees [{id,name}], estimate_minutes, priority, due_at, completed_at, archived_at, tags, created_at, updated_at`.
 
@@ -79,12 +81,14 @@ claude mcp add --transport http orbit https://pm-tool-api-beta.vercel.app/api/in
 | `create_project` / `create_list` / `create_status` | `POST /projects…` | `projects:write` |
 | `list_tasks` / `get_task` | `GET /tasks…` | `tasks:read` |
 | `create_task` / `update_task` / `trash_task` | `POST/PATCH/DELETE /tasks…` | `tasks:write` |
+
+Inputs mirror the REST bodies, with path ids as arguments (`project_id`, `task_id`). Exception: `update_task` takes `{ task_id, changes: { …PATCH body… } }`. `list_tasks` takes `project_ids` as an array.
 | `add_comment` | `POST /tasks/:id/comments` | `comments:write` |
 | `add_link` | `POST /tasks/:id/links` | `tasks:write` |
 | `list_my_audit` | `GET /audit` | `audit:read` |
 
-Tool errors come back as `isError: true` with text `<status> <code>: <message> (request_id …)`. Each `tools/call` writes one audit row (`transport = mcp`, `tool = <name>`); `initialize` and `tools/list` are not audited unless they fail at the HTTP layer.
+Tool errors come back as `isError: true` with text `<status> <code>: <message> [fields] (request_id …)`; an unknown tool is `404 unknown_tool`. `GET`/`DELETE` on the MCP URL answer 405 (stateless server). Each `tools/call` writes one audit row (`transport = mcp`, `tool = <name>`); `initialize` and `tools/list` are not audited unless they fail at the HTTP layer.
 
 ## Not in this version
 
-Shared rate limiter (Postgres/Redis), outgoing webhooks / outbox, a bot user for attribution, an OpenAPI document, deleting projects or lists.
+Shared rate limiter (Postgres/Redis), outgoing webhooks / outbox, a bot user for attribution, an OpenAPI document, deleting projects or lists, `Idempotency-Key` on MCP tools, a lock for two *simultaneous* first requests with the same key (both run).

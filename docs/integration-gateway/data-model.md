@@ -1,6 +1,6 @@
 # Integration gateway — data model
 
-Status: **planned** (plan `docs/superpowers/plans/2026-11-29-ai-gateway.md`). One migration: `apps/api/drizzle/0093_integration_gateway.sql`.
+Status: **built** on `feat/integration-api-trial` (PR #2), applied to a local DB only (plan `docs/superpowers/plans/2026-11-29-ai-gateway.md`). One migration: `apps/api/drizzle/0093_integration_gateway.sql`.
 `0092` is taken in production by `0092_chat_message_soft_delete`.
 
 ```mermaid
@@ -21,7 +21,7 @@ erDiagram
 | id | uuid pk | |
 | organization_id | uuid fk → organizations, cascade | tenant boundary |
 | name | varchar(120) | shown in Settings and in activity ("via …") |
-| token_hash | char(64) unique | sha256 of `orbit_it_…`; the token itself is never stored |
+| token_hash | varchar(64) unique | sha256 of `orbit_it_…`; the token itself is never stored |
 | scopes | text[] | subset of the 7 scopes below |
 | project_ids | uuid[] null | null = whole workspace |
 | created_by_id | uuid fk → users | writes are recorded as this user |
@@ -36,10 +36,10 @@ erDiagram
 |---|---|---|
 | token_id | uuid fk → integration_tokens, cascade | pk part 1 |
 | key | varchar(255) | `Idempotency-Key` header; pk part 2 |
-| request_hash | char(64) | sha256(method + route + canonical JSON body) |
+| request_hash | varchar(64) | sha256(method + route template + canonical JSON body) |
 | status | smallint | stored only for 2xx |
 | response | jsonb | replayed verbatim |
-| created_at | timestamptz | ignored and deleted after 24 h |
+| created_at | timestamptz | a row older than 24 h is ignored and deleted when its key is next used |
 
 ## `integration_audit_log` (new) — one row per gateway call, success *or* failure
 
@@ -77,4 +77,4 @@ Indexes: `(organization_id, created_at desc)`, `(token_id, created_at desc)`, pa
 | integration_token_id | uuid null fk → integration_tokens, set null | set when a gateway call caused the change; the app shows "via <token name>" |
 | request_id | uuid null | joins an activity row to its `integration_audit_log` row |
 
-Set automatically: `ActivityService.record` reads the per-request context (AsyncLocalStorage) that the gateway opens, so no write service changes its signature.
+Set automatically: `ActivityService.record` reads the per-request context (AsyncLocalStorage in `apps/api/src/common/integration-context.ts`) that the gateway opens, so no write service changes its signature. Activity feeds return it as `integration: { id, name }` + `requestId`.
