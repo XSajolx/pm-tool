@@ -1,0 +1,80 @@
+# Integration gateway — data model
+
+Status: **planned** (plan `docs/superpowers/plans/2026-11-29-ai-gateway.md`). One migration: `apps/api/drizzle/0093_integration_gateway.sql`.
+`0092` is taken in production by `0092_chat_message_soft_delete`.
+
+```mermaid
+erDiagram
+  organizations ||--o{ integration_tokens : "owns"
+  users ||--o{ integration_tokens : "created_by (writes act as this user)"
+  integration_tokens ||--o{ integration_idempotency : "token_id (cascade)"
+  integration_tokens ||--o{ integration_audit_log : "token_id (set null)"
+  organizations ||--o{ integration_audit_log : "organization_id (nullable)"
+  integration_tokens ||--o{ activity_log : "integration_token_id (new, set null)"
+  integration_audit_log ||--o{ activity_log : "request_id (logical join)"
+```
+
+## `integration_tokens` (from the trial, unchanged shape)
+
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid pk | |
+| organization_id | uuid fk → organizations, cascade | tenant boundary |
+| name | varchar(120) | shown in Settings and in activity ("via …") |
+| token_hash | char(64) unique | sha256 of `orbit_it_…`; the token itself is never stored |
+| scopes | text[] | subset of the 7 scopes below |
+| project_ids | uuid[] null | null = whole workspace |
+| created_by_id | uuid fk → users | writes are recorded as this user |
+| created_at, last_used_at, revoked_at | timestamptz | |
+
+**Scopes:** `members:read`, `projects:read`, `projects:write`, `tasks:read`, `tasks:write`, `comments:write`, `audit:read`.
+**Rule:** `projects:write` is refused on a project-limited token.
+
+## `integration_idempotency` (new)
+
+| Column | Type | Notes |
+|---|---|---|
+| token_id | uuid fk → integration_tokens, cascade | pk part 1 |
+| key | varchar(255) | `Idempotency-Key` header; pk part 2 |
+| request_hash | char(64) | sha256(method + route + canonical JSON body) |
+| status | smallint | stored only for 2xx |
+| response | jsonb | replayed verbatim |
+| created_at | timestamptz | ignored and deleted after 24 h |
+
+## `integration_audit_log` (new) — one row per gateway call, success *or* failure
+
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid pk | |
+| organization_id | uuid null fk → organizations, cascade | null only when the token was unknown (401) |
+| token_id | uuid null fk → integration_tokens, set null | |
+| request_id | uuid not null | also returned as the `x-request-id` header |
+| transport | varchar(8) | `rest` \| `mcp` |
+| method | varchar(8) | HTTP method (`POST` for every MCP call) |
+| route | varchar(128) | route **template**, e.g. `POST /tasks`, `PATCH /tasks/:id` |
+| tool | varchar(64) null | MCP tool name, e.g. `create_task` |
+| status | smallint | HTTP status, or the HTTP-equivalent for an MCP tool error |
+| outcome | varchar(16) | `ok` \| `invalid` \| `unauthorized` \| `denied` \| `not_found` \| `conflict` \| `rate_limited` \| `error` |
+| error_code | varchar(64) null | e.g. `missing_scope`, `subtask_depth`, `idempotency_key_reused` |
+| error_message | varchar(500) null | truncated; validation field names only, never values |
+| entity_type / entity_id | varchar(32) / uuid null | what the call touched (`task`, `project`, `list`, `status`, `comment`) |
+| idempotency_key | varchar(255) null | |
+| replayed | boolean default false | true when the response came from `integration_idempotency` |
+| duration_ms | integer | |
+| ip | varchar(64) null | first `x-forwarded-for` hop |
+| user_agent | varchar(255) null | |
+| created_at | timestamptz default now() | |
+
+Indexes: `(organization_id, created_at desc)`, `(token_id, created_at desc)`, partial `(organization_id, created_at desc) where outcome <> 'ok'` (the "issues" view).
+
+**Never stored:** request or response bodies, the token, the `Authorization` header, field values from failed validation.
+**Retention:** rows older than 90 days are purged by the existing daily job (`/api/jobs/run`, 03:00 UTC).
+
+## `activity_log` (existing) — two new nullable columns
+
+| Column | Type | Notes |
+|---|---|---|
+| integration_token_id | uuid null fk → integration_tokens, set null | set when a gateway call caused the change; the app shows "via <token name>" |
+| request_id | uuid null | joins an activity row to its `integration_audit_log` row |
+
+Set automatically: `ActivityService.record` reads the per-request context (AsyncLocalStorage) that the gateway opens, so no write service changes its signature.
