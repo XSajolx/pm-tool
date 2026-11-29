@@ -33,9 +33,9 @@ export class IntegrationTokenGuard implements CanActivate {
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     const req = ctx.switchToHttp().getRequest<Request>();
     const audit = getIntegrationContext();
-    if (audit && audit.transport === "rest") {
+    if (audit) {
       const path = (req.route as { path?: string } | undefined)?.path ?? req.path ?? "";
-      audit.route = `${req.method} ${routeTemplate(path)}`;
+      audit.route = audit.transport === "mcp" ? `${req.method} /mcp` : `${req.method} ${routeTemplate(path)}`;
     }
     const header = req.headers.authorization;
     if (!header?.startsWith("Bearer ")) throw new UnauthorizedException("Missing bearer token");

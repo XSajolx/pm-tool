@@ -12,6 +12,7 @@ import { IntegrationTokenGuard } from "./integration-token.guard.js";
 import { IntegrationTokensService } from "./integration-tokens.service.js";
 import { IntegrationReadService } from "./integration-read.service.js";
 import { IntegrationWriteService } from "./integration-write.service.js";
+import { IntegrationMcpService } from "./integration-mcp.service.js";
 import type { AuditRow, IdempotentRow, IntegrationStore, IntegrationTokenRow, ListAuditQuery, ListTasksQuery, StatusCategory, TaskRow } from "./integration-api.types.js";
 import { FixedWindowRateLimiter } from "./rate-limiter.js";
 import { HTTP_CODE_METADATA } from "@nestjs/common/constants.js";
@@ -393,5 +394,7 @@ export function harness(opts: { limit?: number } = {}) {
     return { status, body, headers, integration: req.integration };
   }
 
-  return { store, svc, tokens, limiter, guard, api, read, controller, call, mint, audit, request };
+  const mcp = new IntegrationMcpService(api, read, write, audit);
+
+  return { store, svc, tokens, limiter, guard, api, read, controller, call, mint, audit, request, mcp };
 }
