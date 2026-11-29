@@ -5,6 +5,7 @@ import { IntegrationReadService } from "./integration-read.service.js";
 import { IntegrationAuditService } from "./integration-audit.service.js";
 import { IntegrationAuditFilter } from "./integration-audit.filter.js";
 import { IntegrationAuditInterceptor } from "./integration-audit.interceptor.js";
+import { IdempotencyInterceptor } from "./idempotency.interceptor.js";
 import { IntegrationContextMiddleware } from "./integration-request-context.js";
 import { TasksModule } from "../tasks/tasks.module.js";
 import { CommentsModule } from "../comments/comments.module.js";
@@ -30,6 +31,7 @@ import { FixedWindowRateLimiter, INTEGRATION_RATE_LIMIT, INTEGRATION_RATE_LIMITE
     IntegrationAuditService,
     IntegrationAuditFilter,
     IntegrationAuditInterceptor,
+    IdempotencyInterceptor,
     { provide: INTEGRATION_STORE, useClass: DrizzleIntegrationStore },
     {
       provide: INTEGRATION_RATE_LIMITER,

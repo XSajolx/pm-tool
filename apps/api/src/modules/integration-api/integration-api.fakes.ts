@@ -18,6 +18,7 @@ import { from, lastValueFrom } from "rxjs";
 import { IntegrationAuditService } from "./integration-audit.service.js";
 import { IntegrationAuditFilter } from "./integration-audit.filter.js";
 import { IntegrationAuditInterceptor } from "./integration-audit.interceptor.js";
+import { IdempotencyInterceptor } from "./idempotency.interceptor.js";
 import { IntegrationContextMiddleware } from "./integration-request-context.js";
 
 export const ORG_A = "aaaaaaaa-0000-4000-8000-000000000001";
@@ -272,6 +273,7 @@ export function harness(opts: { limit?: number } = {}) {
   const middleware = new IntegrationContextMiddleware();
   const auditFilter = new IntegrationAuditFilter(audit);
   const auditInterceptor = new IntegrationAuditInterceptor(audit);
+  const idempotency = new IdempotencyInterceptor(store);
 
   /**
    * Full request path as Nest runs it for a gateway controller:
@@ -281,7 +283,7 @@ export function harness(opts: { limit?: number } = {}) {
   async function request(
     handler: string,
     token: string | null,
-    o: { method: string; path: string; args?: unknown[]; headers?: Record<string, string>; target?: { instance: object; cls: Function } },
+    o: { method: string; path: string; args?: unknown[]; body?: unknown; headers?: Record<string, string>; target?: { instance: object; cls: Function } },
   ) {
     const target = o.target ?? { instance: controller, cls: IntegrationApiController };
     const headers: Record<string, string> = {};
@@ -296,9 +298,11 @@ export function harness(opts: { limit?: number } = {}) {
       route: { path: full },
       headers: { ...(token === null ? {} : { authorization: `Bearer ${token}` }), ...(o.headers ?? {}) },
       socket: { remoteAddress: "127.0.0.1" },
+      body: o.body,
     } as unknown as Request;
     const res = {
       setHeader: (k: string, v: unknown) => void (headers[k.toLowerCase()] = String(v)),
+      get statusCode() { return status || 200; },
       status(s: number) { status = s; return res; },
       json(b: unknown) { body = b; return res; },
     };
@@ -313,7 +317,8 @@ export function harness(opts: { limit?: number } = {}) {
       middleware.use(req, res as never, async () => {
         try {
           await guard.canActivate(ctx);
-          const out = await lastValueFrom(auditInterceptor.intercept(ctx, { handle: () => from(Promise.resolve().then(() => fn.call(target.instance, req, ...(o.args ?? [])))) }));
+          const handler = { handle: () => from(Promise.resolve().then(() => fn.call(target.instance, req, ...(o.args ?? [])))) };
+          const out = await lastValueFrom(auditInterceptor.intercept(ctx, { handle: () => idempotency.intercept(ctx, handler) }));
           status = (Reflect.getMetadata(HTTP_CODE_METADATA, fn) as number | undefined) ?? (o.method === "POST" ? 201 : 200);
           body = out;
         } catch (e) {

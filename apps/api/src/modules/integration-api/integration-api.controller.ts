@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseFilters, UseGuards, UseInterceptors } from "@nestjs/common";
 import { IntegrationAuditFilter } from "./integration-audit.filter.js";
 import { IntegrationAuditInterceptor } from "./integration-audit.interceptor.js";
+import { IdempotencyInterceptor } from "./idempotency.interceptor.js";
 import type { Request } from "express";
 import type { z, ZodTypeAny } from "zod";
 import { Public } from "../auth/auth.decorators.js";
@@ -27,7 +28,7 @@ const ctxOf = (req: Request): IntegrationContext => req.integration!;
  */
 @Public()
 @UseFilters(IntegrationAuditFilter)
-@UseInterceptors(IntegrationAuditInterceptor)
+@UseInterceptors(IntegrationAuditInterceptor, IdempotencyInterceptor)
 @UseGuards(IntegrationTokenGuard)
 @Controller("integrations/v1")
 export class IntegrationApiController {
