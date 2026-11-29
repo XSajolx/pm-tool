@@ -10,6 +10,7 @@ import { IntegrationApiController } from "./integration-api.controller.js";
 import { IntegrationApiService } from "./integration-api.service.js";
 import { IntegrationTokenGuard } from "./integration-token.guard.js";
 import { IntegrationTokensService } from "./integration-tokens.service.js";
+import { IntegrationReadService } from "./integration-read.service.js";
 import type { AuditRow, IdempotentRow, IntegrationStore, IntegrationTokenRow, ListAuditQuery, ListTasksQuery, StatusCategory, TaskRow } from "./integration-api.types.js";
 import { FixedWindowRateLimiter } from "./rate-limiter.js";
 import { HTTP_CODE_METADATA } from "@nestjs/common/constants.js";
@@ -30,6 +31,8 @@ export const SPACE_A1 = "aaaaaaaa-3333-4000-8000-000000000001";
 export const SPACE_A2 = "aaaaaaaa-3333-4000-8000-000000000002";
 export const SPACE_B1 = "bbbbbbbb-3333-4000-8000-000000000001";
 
+export const MEMBER_A = "aaaaaaaa-1111-4000-8000-000000000002";
+export const GONE_A = "aaaaaaaa-1111-4000-8000-000000000003";
 export const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
 export interface FakeStatus { id: string; orgId: string; spaceId: string; name: string; category: StatusCategory; position: number }
@@ -191,7 +194,42 @@ export function fakeServices(store: FakeStore) {
       return [{ id: uuid(8001), url: dto.url, name: dto.name ?? "link" }];
     },
   };
-  return { calls, tasks, comments, linkedFiles };
+  const members = [
+    { orgId: ORG_A, id: ADMIN_A, name: "Admin A", email: "admin@a.test", role: "owner", accessEnded: false },
+    { orgId: ORG_A, id: MEMBER_A, name: "Member A", email: "member@a.test", role: "member", accessEnded: false },
+    { orgId: ORG_A, id: GONE_A, name: "Gone A", email: "gone@a.test", role: "member", accessEnded: true },
+    { orgId: ORG_B, id: ADMIN_B, name: "Admin B", email: "admin@b.test", role: "owner", accessEnded: false },
+  ];
+  const lists = [
+    { id: uuid(400), orgId: ORG_A, spaceId: SPACE_A1, name: "Tasks", position: 0 },
+    { id: uuid(401), orgId: ORG_A, spaceId: SPACE_A2, name: "Tasks", position: 0 },
+    { id: uuid(402), orgId: ORG_B, spaceId: SPACE_B1, name: "Tasks", position: 0 },
+  ];
+  const workspace = {
+    async members(orgId: string, includeDeactivated = false) {
+      return members.filter((m) => m.orgId === orgId && (includeDeactivated || !m.accessEnded));
+    },
+    async statusesForSpace(orgId: string, spaceId: string) {
+      return store.statuses.filter((s) => s.orgId === orgId && s.spaceId === spaceId).sort((a, b) => a.position - b.position);
+    },
+  };
+  const projects = {
+    async list(orgId: string) {
+      return store.projects
+        .filter((p) => p.orgId === orgId)
+        .map((p) => ({ id: p.id, name: `Project ${p.id.slice(-1)}`, status: "active", clientName: null, spaceId: p.spaceId, kind: "client" }));
+    },
+    async get(orgId: string, id: string) {
+      const p = store.projects.find((x) => x.id === id && x.orgId === orgId);
+      if (!p) throw new Error("Project not found");
+      return {
+        id: p.id, name: `Project ${p.id.slice(-1)}`, status: "active", clientName: null, description: null, color: null,
+        startDate: null, endDate: null, spaceId: p.spaceId, kind: "client",
+        space: { lists: lists.filter((l) => l.spaceId === p.spaceId) },
+      };
+    },
+  };
+  return { calls, tasks, comments, linkedFiles, workspace, projects, members, lists };
 }
 
 /** Wires guard + controller exactly as Nest would, minus HTTP. */
@@ -202,7 +240,8 @@ export function harness(opts: { limit?: number } = {}) {
   const limiter = new FixedWindowRateLimiter(opts.limit ?? 120, 60_000);
   const guard = new IntegrationTokenGuard(tokens, new Reflector(), limiter);
   const api = new IntegrationApiService(store, svc.tasks as never, svc.comments as never, svc.linkedFiles as never);
-  const controller = new IntegrationApiController(api);
+  const read = new IntegrationReadService(svc.workspace as never, svc.projects as never, store);
+  const controller = new IntegrationApiController(api, read);
 
   /** Runs the guard for `handler`, then the handler. Returns the response headers set on the way. */
   async function call<K extends "list" | "get" | "patch" | "comment" | "link">(
@@ -274,7 +313,7 @@ export function harness(opts: { limit?: number } = {}) {
       middleware.use(req, res as never, async () => {
         try {
           await guard.canActivate(ctx);
-          const out = await lastValueFrom(auditInterceptor.intercept(ctx, { handle: () => from(fn.call(target.instance, req, ...(o.args ?? []))) }));
+          const out = await lastValueFrom(auditInterceptor.intercept(ctx, { handle: () => from(Promise.resolve().then(() => fn.call(target.instance, req, ...(o.args ?? [])))) }));
           status = (Reflect.getMetadata(HTTP_CODE_METADATA, fn) as number | undefined) ?? (o.method === "POST" ? 201 : 200);
           body = out;
         } catch (e) {
@@ -286,5 +325,5 @@ export function harness(opts: { limit?: number } = {}) {
     return { status, body, headers, integration: req.integration };
   }
 
-  return { store, svc, tokens, limiter, guard, api, controller, call, mint, audit, request };
+  return { store, svc, tokens, limiter, guard, api, read, controller, call, mint, audit, request };
 }

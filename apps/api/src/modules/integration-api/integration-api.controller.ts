@@ -7,6 +7,7 @@ import { Public } from "../auth/auth.decorators.js";
 import { IntegrationTokenGuard } from "./integration-token.guard.js";
 import { RequireScopes, type IntegrationContext } from "./integration-api.types.js";
 import { IntegrationApiService, commentSchema, linkSchema, listTasksQuerySchema, patchTaskSchema } from "./integration-api.service.js";
+import { IntegrationReadService, auditQuerySchema } from "./integration-read.service.js";
 
 function parse<S extends ZodTypeAny>(schema: S, value: unknown): z.output<S> {
   const r = schema.safeParse(value);
@@ -30,7 +31,42 @@ const ctxOf = (req: Request): IntegrationContext => req.integration!;
 @UseGuards(IntegrationTokenGuard)
 @Controller("integrations/v1")
 export class IntegrationApiController {
-  constructor(private readonly api: IntegrationApiService) {}
+  constructor(
+    private readonly api: IntegrationApiService,
+    private readonly read: IntegrationReadService,
+  ) {}
+
+  /** Any valid token: what this token is and may do. */
+  @Get("me")
+  me(@Req() req: Request) {
+    return this.read.me(ctxOf(req));
+  }
+
+  @Get("members")
+  @RequireScopes("members:read")
+  members(@Req() req: Request) {
+    return this.read.members(ctxOf(req));
+  }
+
+  @Get("projects")
+  @RequireScopes("projects:read")
+  projects(@Req() req: Request) {
+    return this.read.listProjects(ctxOf(req));
+  }
+
+  @Get("projects/:id")
+  @RequireScopes("projects:read")
+  project(@Req() req: Request, @Param("id", ParseUUIDPipe) id: string) {
+    return this.read.getProject(ctxOf(req), id);
+  }
+
+  /** This token's own audit history (token_id in the query is ignored). */
+  @Get("audit")
+  @RequireScopes("audit:read")
+  audit(@Req() req: Request, @Query() query: Record<string, unknown>) {
+    const ctx = ctxOf(req);
+    return this.read.audit(ctx.orgId, parse(auditQuerySchema, query), ctx.tokenId);
+  }
 
   @Get("tasks")
   @RequireScopes("tasks:read")

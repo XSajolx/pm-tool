@@ -1,4 +1,7 @@
 import { MiddlewareConsumer, Module, NestModule } from "@nestjs/common";
+import { WorkspaceModule } from "../workspace/workspace.module.js";
+import { ProjectsModule } from "../projects/projects.module.js";
+import { IntegrationReadService } from "./integration-read.service.js";
 import { IntegrationAuditService } from "./integration-audit.service.js";
 import { IntegrationAuditFilter } from "./integration-audit.filter.js";
 import { IntegrationAuditInterceptor } from "./integration-audit.interceptor.js";
@@ -17,10 +20,11 @@ import { FixedWindowRateLimiter, INTEGRATION_RATE_LIMIT, INTEGRATION_RATE_LIMITE
 
 /** Trial: a generic, polled integration API. Webhooks, outbox and MCP are deferred (see README). */
 @Module({
-  imports: [TasksModule, CommentsModule, LinkedFilesModule],
+  imports: [TasksModule, CommentsModule, LinkedFilesModule, WorkspaceModule, ProjectsModule],
   controllers: [IntegrationApiController, IntegrationTokensController],
   providers: [
     IntegrationApiService,
+    IntegrationReadService,
     IntegrationTokensService,
     IntegrationTokenGuard,
     IntegrationAuditService,
