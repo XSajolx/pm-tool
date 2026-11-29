@@ -1,10 +1,10 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { and, asc, eq, gt, gte, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import { DRIZZLE } from "../../db/drizzle.module.js";
 import type { DB } from "../../db/index.js";
-import { contacts, integrationTokens, lists, memberships, projects, statuses, tags, taskTags, tasks } from "../../db/schema.js";
+import { contacts, integrationAuditLog, integrationIdempotency, integrationTokens, lists, memberships, projects, statuses, tags, taskTags, tasks } from "../../db/schema.js";
 import { accessEnded } from "../auth/auth.service.js";
-import type { IntegrationStore, IntegrationTokenRow, ListTasksQuery, StatusCategory, TaskRow } from "./integration-api.types.js";
+import type { AuditOutcome, AuditRow, IdempotentRow, IntegrationStore, IntegrationTokenRow, ListAuditQuery, ListTasksQuery, StatusCategory, TaskRow } from "./integration-api.types.js";
 
 const taskColumns = {
   id: tasks.id,
@@ -146,5 +146,64 @@ export class DrizzleIntegrationStore implements IntegrationStore {
       .limit(1);
     // Only admins may mint tokens, so a creator who left or was demoted takes the token down with them.
     return !!m && !accessEnded(m) && (m.role === "owner" || m.role === "admin");
+  }
+
+  async findIdempotent(tokenId: string, key: string): Promise<IdempotentRow | null> {
+    const [row] = await this.db
+      .select()
+      .from(integrationIdempotency)
+      .where(and(eq(integrationIdempotency.tokenId, tokenId), eq(integrationIdempotency.key, key)))
+      .limit(1);
+    return row ?? null;
+  }
+
+  async saveIdempotent(row: IdempotentRow) {
+    await this.db
+      .insert(integrationIdempotency)
+      .values({ tokenId: row.tokenId, key: row.key, requestHash: row.requestHash, status: row.status, response: row.response })
+      .onConflictDoNothing();
+  }
+
+  async deleteIdempotent(tokenId: string, key: string) {
+    await this.db.delete(integrationIdempotency).where(and(eq(integrationIdempotency.tokenId, tokenId), eq(integrationIdempotency.key, key)));
+  }
+
+  async insertAudit(row: AuditRow) {
+    const { id: _id, createdAt: _c, ...values } = row;
+    await this.db.insert(integrationAuditLog).values(values);
+  }
+
+  async listAudit(q: ListAuditQuery) {
+    const where: SQL[] = [eq(integrationAuditLog.organizationId, q.orgId)];
+    if (q.tokenId) where.push(eq(integrationAuditLog.tokenId, q.tokenId));
+    if (q.outcome === "issues") where.push(ne(integrationAuditLog.outcome, "ok"));
+    else if (q.outcome) where.push(eq(integrationAuditLog.outcome, q.outcome));
+    if (q.since) where.push(gte(integrationAuditLog.createdAt, q.since));
+    if (q.after) {
+      // Keyset paging on (created_at desc, id desc), compared as Postgres text to keep microseconds.
+      where.push(
+        or(
+          sql`${integrationAuditLog.createdAt} < ${q.after.createdAt}::timestamptz`,
+          and(sql`${integrationAuditLog.createdAt} = ${q.after.createdAt}::timestamptz`, lt(integrationAuditLog.id, q.after.id)),
+        )!,
+      );
+    }
+    const rows = await this.db
+      .select({ row: integrationAuditLog, createdAtText: sql<string>`(${integrationAuditLog.createdAt})::text` })
+      .from(integrationAuditLog)
+      .where(and(...where))
+      .orderBy(desc(integrationAuditLog.createdAt), desc(integrationAuditLog.id))
+      .limit(q.limit);
+    return rows.map((r) => ({
+      ...r.row,
+      transport: r.row.transport as AuditRow["transport"],
+      outcome: r.row.outcome as AuditOutcome,
+      createdAtText: r.createdAtText,
+    }));
+  }
+
+  async purgeAudit(before: Date) {
+    const gone = await this.db.delete(integrationAuditLog).where(lt(integrationAuditLog.createdAt, before)).returning({ id: integrationAuditLog.id });
+    return gone.length;
   }
 }

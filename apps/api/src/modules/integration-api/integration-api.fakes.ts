@@ -10,7 +10,7 @@ import { IntegrationApiController } from "./integration-api.controller.js";
 import { IntegrationApiService } from "./integration-api.service.js";
 import { IntegrationTokenGuard } from "./integration-token.guard.js";
 import { IntegrationTokensService } from "./integration-tokens.service.js";
-import type { IntegrationStore, IntegrationTokenRow, ListTasksQuery, StatusCategory, TaskRow } from "./integration-api.types.js";
+import type { AuditRow, IdempotentRow, IntegrationStore, IntegrationTokenRow, ListAuditQuery, ListTasksQuery, StatusCategory, TaskRow } from "./integration-api.types.js";
 import { FixedWindowRateLimiter } from "./rate-limiter.js";
 
 export const ORG_A = "aaaaaaaa-0000-4000-8000-000000000001";
@@ -92,6 +92,41 @@ export class FakeStore implements IntegrationStore {
   }
   async creatorActive(orgId: string, userId: string) {
     return this.activeCreators.has(`${orgId}:${userId}`);
+  }
+
+  idempotent: IdempotentRow[] = [];
+  audit: (AuditRow & { id: string; createdAt: Date })[] = [];
+  /** Set to make insertAudit throw (audit failures must not fail the request). */
+  failAudit = false;
+
+  async findIdempotent(tokenId: string, key: string) {
+    return this.idempotent.find((r) => r.tokenId === tokenId && r.key === key) ?? null;
+  }
+  async saveIdempotent(row: IdempotentRow) {
+    if (!(await this.findIdempotent(row.tokenId, row.key))) this.idempotent.push({ createdAt: new Date(), ...row });
+  }
+  async deleteIdempotent(tokenId: string, key: string) {
+    this.idempotent = this.idempotent.filter((r) => !(r.tokenId === tokenId && r.key === key));
+  }
+  async insertAudit(row: AuditRow) {
+    if (this.failAudit) throw new Error("audit insert failed");
+    this.audit.push({ ...row, id: uuid(this.seq++), createdAt: row.createdAt ?? new Date() });
+  }
+  async listAudit(q: ListAuditQuery) {
+    return this.audit
+      .filter((r) => r.organizationId === q.orgId)
+      .filter((r) => !q.tokenId || r.tokenId === q.tokenId)
+      .filter((r) => (q.outcome === "issues" ? r.outcome !== "ok" : !q.outcome || r.outcome === q.outcome))
+      .filter((r) => !q.since || r.createdAt >= q.since)
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1))
+      .filter((r) => !q.after || r.createdAt.toISOString() < q.after.createdAt || (r.createdAt.toISOString() === q.after.createdAt && r.id < q.after.id))
+      .slice(0, q.limit)
+      .map((r) => ({ ...r, createdAtText: r.createdAt.toISOString() }));
+  }
+  async purgeAudit(before: Date) {
+    const n = this.audit.length;
+    this.audit = this.audit.filter((r) => r.createdAt >= before);
+    return n - this.audit.length;
   }
 }
 

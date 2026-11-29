@@ -40,6 +40,8 @@ export class IntegrationTokensService {
   /** Returns the plaintext token exactly once; only its sha256 is stored. */
   async create(orgId: string, userId: string, dto: CreateTokenDto) {
     const projectIds = dto.project_ids ? [...new Set(dto.project_ids)] : null;
+    // Creating projects cannot be limited to existing projects, so the scope needs a workspace-wide token.
+    if (projectIds && dto.scopes.includes("projects:write")) throw new BadRequestException("projects:write needs an unrestricted token");
     if (projectIds) {
       const found = await this.store.projectsIn(orgId, projectIds);
       if (found.length !== projectIds.length) throw new BadRequestException("Unknown project for this organization");

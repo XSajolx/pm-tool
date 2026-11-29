@@ -1,7 +1,15 @@
 import { SetMetadata } from "@nestjs/common";
 
-/** Every scope a token can carry. Kept tiny on purpose for the trial. */
-export const INTEGRATION_SCOPES = ["tasks:read", "tasks:write", "comments:write"] as const;
+/** Every scope a token can carry. `projects:write` needs a token without project limits. */
+export const INTEGRATION_SCOPES = [
+  "members:read",
+  "projects:read",
+  "projects:write",
+  "tasks:read",
+  "tasks:write",
+  "comments:write",
+  "audit:read",
+] as const;
 export type IntegrationScope = (typeof INTEGRATION_SCOPES)[number];
 
 export const STATUS_CATEGORIES = ["not_started", "active", "done", "closed"] as const;
@@ -97,6 +105,61 @@ export interface IntegrationStore {
   statusesOfSpace(orgId: string, spaceId: string): Promise<{ id: string; category: StatusCategory; position: number }[]>;
   /** Is the creator still an active owner/admin here? Tokens die with their creator's admin access. */
   creatorActive(orgId: string, userId: string): Promise<boolean>;
+  findIdempotent(tokenId: string, key: string): Promise<IdempotentRow | null>;
+  saveIdempotent(row: IdempotentRow): Promise<void>;
+  deleteIdempotent(tokenId: string, key: string): Promise<void>;
+  insertAudit(row: AuditRow): Promise<void>;
+  /** Newest first: created_at desc, id desc. */
+  listAudit(q: ListAuditQuery): Promise<(AuditRow & { id: string; createdAt: Date; createdAtText: string })[]>;
+  purgeAudit(before: Date): Promise<number>;
+}
+
+/** How a gateway call ended, as the audit log records it. */
+export const AUDIT_OUTCOMES = ["ok", "invalid", "unauthorized", "denied", "not_found", "conflict", "rate_limited", "error"] as const;
+export type AuditOutcome = (typeof AUDIT_OUTCOMES)[number];
+
+/** One integration_audit_log row. Never holds bodies, tokens or field values. */
+export interface AuditRow {
+  id?: string;
+  organizationId: string | null;
+  tokenId: string | null;
+  requestId: string;
+  transport: "rest" | "mcp";
+  method: string;
+  route: string;
+  tool: string | null;
+  status: number;
+  outcome: AuditOutcome;
+  errorCode: string | null;
+  errorMessage: string | null;
+  entityType: string | null;
+  entityId: string | null;
+  idempotencyKey: string | null;
+  replayed: boolean;
+  durationMs: number;
+  ip: string | null;
+  userAgent: string | null;
+  createdAt?: Date;
+}
+
+export interface ListAuditQuery {
+  orgId: string;
+  tokenId?: string;
+  /** "issues" = every outcome except ok. */
+  outcome?: AuditOutcome | "issues";
+  since?: Date;
+  after?: { createdAt: string; id: string };
+  limit: number;
+}
+
+/** A stored idempotent response (2xx only). */
+export interface IdempotentRow {
+  tokenId: string;
+  key: string;
+  requestHash: string;
+  status: number;
+  response: unknown;
+  createdAt?: Date;
 }
 
 export const INTEGRATION_STORE = Symbol("INTEGRATION_STORE");
