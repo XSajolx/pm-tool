@@ -2,6 +2,7 @@ import { MiddlewareConsumer, Module, NestModule } from "@nestjs/common";
 import { WorkspaceModule } from "../workspace/workspace.module.js";
 import { ProjectsModule } from "../projects/projects.module.js";
 import { IntegrationReadService } from "./integration-read.service.js";
+import { IntegrationWriteService } from "./integration-write.service.js";
 import { IntegrationAuditService } from "./integration-audit.service.js";
 import { IntegrationAuditFilter } from "./integration-audit.filter.js";
 import { IntegrationAuditInterceptor } from "./integration-audit.interceptor.js";
@@ -26,6 +27,7 @@ import { FixedWindowRateLimiter, INTEGRATION_RATE_LIMIT, INTEGRATION_RATE_LIMITE
   providers: [
     IntegrationApiService,
     IntegrationReadService,
+    IntegrationWriteService,
     IntegrationTokensService,
     IntegrationTokenGuard,
     IntegrationAuditService,

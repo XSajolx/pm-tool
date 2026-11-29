@@ -65,6 +65,8 @@ export interface TaskRow {
   statusId: string | null;
   statusName: string | null;
   statusCategory: StatusCategory | null;
+  priority: "urgent" | "high" | "normal" | "low" | null;
+  timeEstimateMinutes: number | null;
   dueDate: Date | null;
   completedAt: Date | null;
   archivedAt: Date | null;
@@ -103,6 +105,9 @@ export interface IntegrationStore {
   listTasks(q: ListTasksQuery): Promise<TaskRow[]>;
   getTask(orgId: string, id: string): Promise<TaskRow | null>;
   tagsFor(orgId: string, taskIds: string[]): Promise<Map<string, string[]>>;
+  /** The list's space and owning project, or null outside the org. */
+  listScope(orgId: string, listId: string): Promise<{ id: string; spaceId: string; projectId: string | null } | null>;
+  assigneesFor(orgId: string, taskIds: string[]): Promise<Map<string, { id: string; name: string }[]>>;
   statusesOfSpace(orgId: string, spaceId: string): Promise<{ id: string; category: StatusCategory; position: number }[]>;
   /** Is the creator still an active owner/admin here? Tokens die with their creator's admin access. */
   creatorActive(orgId: string, userId: string): Promise<boolean>;

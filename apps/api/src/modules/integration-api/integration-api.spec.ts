@@ -183,7 +183,7 @@ describe("integration API v1", () => {
     });
 
     it("validates the body", async () => {
-      for (const bad of [{}, { status_category: "done", status_id: ST_DONE_1 }, { status_category: "finished" }, { due_at: "soon" }, { title: "x" }]) {
+      for (const bad of [{}, { status_category: "done", status_id: ST_DONE_1 }, { status_category: "finished" }, { due_at: "soon" }, { bogus: "x" }]) {
         await expect(h.call("patch", tokenA, A1, bad)).rejects.toBeInstanceOf(BadRequestException);
       }
       expect(h.svc.calls.update).toHaveLength(0);

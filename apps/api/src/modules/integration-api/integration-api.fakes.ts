@@ -11,6 +11,7 @@ import { IntegrationApiService } from "./integration-api.service.js";
 import { IntegrationTokenGuard } from "./integration-token.guard.js";
 import { IntegrationTokensService } from "./integration-tokens.service.js";
 import { IntegrationReadService } from "./integration-read.service.js";
+import { IntegrationWriteService } from "./integration-write.service.js";
 import type { AuditRow, IdempotentRow, IntegrationStore, IntegrationTokenRow, ListAuditQuery, ListTasksQuery, StatusCategory, TaskRow } from "./integration-api.types.js";
 import { FixedWindowRateLimiter } from "./rate-limiter.js";
 import { HTTP_CODE_METADATA } from "@nestjs/common/constants.js";
@@ -94,6 +95,20 @@ export class FakeStore implements IntegrationStore {
   async getTask(orgId: string, id: string) {
     return this.tasks.find((t) => t.organizationId === orgId && t.id === id) ?? null;
   }
+  lists = [
+    { id: uuid(400), orgId: ORG_A, spaceId: SPACE_A1, name: "Tasks", position: 0 },
+    { id: uuid(401), orgId: ORG_A, spaceId: SPACE_A2, name: "Tasks", position: 0 },
+    { id: uuid(402), orgId: ORG_B, spaceId: SPACE_B1, name: "Tasks", position: 0 },
+  ];
+  assignees = new Map<string, { id: string; name: string }[]>();
+  async listScope(orgId: string, listId: string) {
+    const l = this.lists.find((x) => x.id === listId && x.orgId === orgId);
+    if (!l) return null;
+    return { id: l.id, spaceId: l.spaceId, projectId: this.projects.find((p) => p.spaceId === l.spaceId && p.orgId === orgId)?.id ?? null };
+  }
+  async assigneesFor(_orgId: string, taskIds: string[]) {
+    return new Map(taskIds.filter((id) => this.assignees.has(id)).map((id) => [id, this.assignees.get(id)!]));
+  }
   async tagsFor(_orgId: string, taskIds: string[]) {
     return new Map(taskIds.filter((id) => this.tags.has(id)).map((id) => [id, this.tags.get(id)!]));
   }
@@ -153,6 +168,8 @@ export function makeTask(over: Partial<TaskRow> & { id: string; organizationId: 
     statusId: null,
     statusName: null,
     statusCategory: null,
+    priority: null,
+    timeEstimateMinutes: null,
     dueDate: null,
     completedAt: null,
     archivedAt: null,
@@ -168,7 +185,8 @@ export function makeTask(over: Partial<TaskRow> & { id: string; organizationId: 
 
 /** Stand-ins for the existing services; they record what the API asked of them. */
 export function fakeServices(store: FakeStore) {
-  const calls = { update: [] as unknown[][], comment: [] as unknown[][], link: [] as unknown[][] };
+  const calls = { update: [] as unknown[][], comment: [] as unknown[][], link: [] as unknown[][], createTask: [] as unknown[][], remove: [] as unknown[][], createProject: [] as unknown[][], createList: [] as unknown[][] };
+  let seq = 5000;
   const tasks = {
     async update(orgId: string, userId: string, id: string, dto: { statusId?: string; dueDate?: string | null }) {
       calls.update.push([orgId, userId, id, dto]);
@@ -181,6 +199,25 @@ export function fakeServices(store: FakeStore) {
       t.updatedAt = new Date("2026-11-18T12:00:00.000Z");
       t.updatedAtText = t.updatedAt.toISOString();
       return t;
+    },
+    async create(orgId: string, userId: string, dto: { listId: string; title: string; statusId?: string; parentTaskId?: string; assigneeIds?: string[]; timeEstimateMinutes?: number | null; priority?: TaskRow["priority"] }) {
+      calls.createTask.push([orgId, userId, dto]);
+      const list = store.lists.find((l) => l.id === dto.listId)!;
+      const s = dto.statusId ? store.statuses.find((x) => x.id === dto.statusId) : undefined;
+      const t = makeTask({
+        id: uuid(seq++), organizationId: orgId, spaceId: list.spaceId, listId: list.id, title: dto.title,
+        parentTaskId: dto.parentTaskId ?? null, statusId: s?.id ?? null, statusName: s?.name ?? null, statusCategory: s?.category ?? null,
+        priority: dto.priority ?? null, timeEstimateMinutes: dto.timeEstimateMinutes ?? null,
+      });
+      store.tasks.push(t);
+      if (dto.assigneeIds?.length) store.assignees.set(t.id, dto.assigneeIds.map((id) => ({ id, name: members.find((m) => m.id === id)?.name ?? "?" })));
+      return { id: t.id };
+    },
+    async remove(orgId: string, actorId: string, id: string) {
+      calls.remove.push([orgId, actorId, id]);
+      const t = store.tasks.find((x) => x.id === id && x.organizationId === orgId)!;
+      t.archivedAt = new Date();
+      return { id, archived: true };
     },
   };
   const comments = {
@@ -201,12 +238,28 @@ export function fakeServices(store: FakeStore) {
     { orgId: ORG_A, id: GONE_A, name: "Gone A", email: "gone@a.test", role: "member", accessEnded: true },
     { orgId: ORG_B, id: ADMIN_B, name: "Admin B", email: "admin@b.test", role: "owner", accessEnded: false },
   ];
-  const lists = [
-    { id: uuid(400), orgId: ORG_A, spaceId: SPACE_A1, name: "Tasks", position: 0 },
-    { id: uuid(401), orgId: ORG_A, spaceId: SPACE_A2, name: "Tasks", position: 0 },
-    { id: uuid(402), orgId: ORG_B, spaceId: SPACE_B1, name: "Tasks", position: 0 },
-  ];
+  const lists = store.lists;
+  const names = new Map<string, string>();
   const workspace = {
+    async createList(orgId: string, spaceId: string, name: string) {
+      calls.createList.push([orgId, spaceId, name]);
+      const l = { id: uuid(seq++), orgId, spaceId, name, position: 9 };
+      store.lists.push(l);
+      return { id: l.id, name, spaceId };
+    },
+    async createStatus(orgId: string, spaceId: string, dto: { name: string; color?: string; category?: StatusCategory }) {
+      const max = Math.max(0, ...store.statuses.filter((s) => s.spaceId === spaceId).map((s) => s.position));
+      const s = { id: uuid(seq++), orgId, spaceId, name: dto.name, category: dto.category ?? "active", position: max + 1 };
+      store.statuses.push(s);
+      return { ...s, color: dto.color ?? "#6b7280" };
+    },
+    async reorderStatuses(orgId: string, spaceId: string, ids: string[]) {
+      ids.forEach((id, i) => {
+        const s = store.statuses.find((x) => x.id === id && x.spaceId === spaceId && x.orgId === orgId);
+        if (s) s.position = i + 1;
+      });
+      return store.statuses.filter((s) => s.spaceId === spaceId).sort((a, b) => a.position - b.position);
+    },
     async members(orgId: string, includeDeactivated = false) {
       return members.filter((m) => m.orgId === orgId && (includeDeactivated || !m.accessEnded));
     },
@@ -215,16 +268,25 @@ export function fakeServices(store: FakeStore) {
     },
   };
   const projects = {
+    async create(orgId: string, userId: string, dto: { name: string; clientName?: string | null }) {
+      calls.createProject.push([orgId, userId, dto]);
+      const id = uuid(seq++);
+      const spaceId = uuid(seq++);
+      store.projects.push({ id, orgId, spaceId });
+      store.lists.push({ id: uuid(seq++), orgId, spaceId, name: "Tasks", position: 0 });
+      names.set(id, dto.name);
+      return { id, spaceId };
+    },
     async list(orgId: string) {
       return store.projects
         .filter((p) => p.orgId === orgId)
-        .map((p) => ({ id: p.id, name: `Project ${p.id.slice(-1)}`, status: "active", clientName: null, spaceId: p.spaceId, kind: "client" }));
+        .map((p) => ({ id: p.id, name: names.get(p.id) ?? `Project ${p.id.slice(-1)}`, status: "active", clientName: null, spaceId: p.spaceId, kind: "client" }));
     },
     async get(orgId: string, id: string) {
       const p = store.projects.find((x) => x.id === id && x.orgId === orgId);
       if (!p) throw new Error("Project not found");
       return {
-        id: p.id, name: `Project ${p.id.slice(-1)}`, status: "active", clientName: null, description: null, color: null,
+        id: p.id, name: names.get(p.id) ?? `Project ${p.id.slice(-1)}`, status: "active", clientName: null, description: null, color: null,
         startDate: null, endDate: null, spaceId: p.spaceId, kind: "client",
         space: { lists: lists.filter((l) => l.spaceId === p.spaceId) },
       };
@@ -240,9 +302,10 @@ export function harness(opts: { limit?: number } = {}) {
   const tokens = new IntegrationTokensService(store);
   const limiter = new FixedWindowRateLimiter(opts.limit ?? 120, 60_000);
   const guard = new IntegrationTokenGuard(tokens, new Reflector(), limiter);
-  const api = new IntegrationApiService(store, svc.tasks as never, svc.comments as never, svc.linkedFiles as never);
+  const api = new IntegrationApiService(store, svc.tasks as never, svc.comments as never, svc.linkedFiles as never, svc.workspace as never);
   const read = new IntegrationReadService(svc.workspace as never, svc.projects as never, store);
-  const controller = new IntegrationApiController(api, read);
+  const write = new IntegrationWriteService(store, api, read, svc.projects as never, svc.workspace as never, svc.tasks as never);
+  const controller = new IntegrationApiController(api, read, write);
 
   /** Runs the guard for `handler`, then the handler. Returns the response headers set on the way. */
   async function call<K extends "list" | "get" | "patch" | "comment" | "link">(

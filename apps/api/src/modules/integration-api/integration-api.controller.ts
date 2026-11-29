@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseFilters, UseGuards, UseInterceptors } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseFilters, UseGuards, UseInterceptors } from "@nestjs/common";
 import { IntegrationAuditFilter } from "./integration-audit.filter.js";
 import { IntegrationAuditInterceptor } from "./integration-audit.interceptor.js";
 import { IdempotencyInterceptor } from "./idempotency.interceptor.js";
@@ -9,6 +9,7 @@ import { IntegrationTokenGuard } from "./integration-token.guard.js";
 import { RequireScopes, type IntegrationContext } from "./integration-api.types.js";
 import { IntegrationApiService, commentSchema, linkSchema, listTasksQuerySchema, patchTaskSchema } from "./integration-api.service.js";
 import { IntegrationReadService, auditQuerySchema } from "./integration-read.service.js";
+import { IntegrationWriteService, createListSchema, createProjectSchema, createStatusSchema, createTaskSchema } from "./integration-write.service.js";
 
 function parse<S extends ZodTypeAny>(schema: S, value: unknown): z.output<S> {
   const r = schema.safeParse(value);
@@ -35,7 +36,39 @@ export class IntegrationApiController {
   constructor(
     private readonly api: IntegrationApiService,
     private readonly read: IntegrationReadService,
+    private readonly write: IntegrationWriteService,
   ) {}
+
+  @Post("projects")
+  @RequireScopes("projects:write")
+  createProject(@Req() req: Request, @Body() body: unknown) {
+    return this.write.createProject(ctxOf(req), parse(createProjectSchema, body));
+  }
+
+  @Post("projects/:id/lists")
+  @RequireScopes("projects:write")
+  createList(@Req() req: Request, @Param("id", ParseUUIDPipe) id: string, @Body() body: unknown) {
+    return this.write.createList(ctxOf(req), id, parse(createListSchema, body));
+  }
+
+  @Post("projects/:id/statuses")
+  @RequireScopes("projects:write")
+  createStatus(@Req() req: Request, @Param("id", ParseUUIDPipe) id: string, @Body() body: unknown) {
+    return this.write.createStatus(ctxOf(req), id, parse(createStatusSchema, body));
+  }
+
+  @Post("tasks")
+  @RequireScopes("tasks:write")
+  createTask(@Req() req: Request, @Body() body: unknown) {
+    return this.write.createTask(ctxOf(req), parse(createTaskSchema, body));
+  }
+
+  /** Soft delete: the task goes to Trash (restorable for 30 days). */
+  @Delete("tasks/:id")
+  @RequireScopes("tasks:write")
+  trashTask(@Req() req: Request, @Param("id", ParseUUIDPipe) id: string) {
+    return this.write.trashTask(ctxOf(req), id);
+  }
 
   /** Any valid token: what this token is and may do. */
   @Get("me")

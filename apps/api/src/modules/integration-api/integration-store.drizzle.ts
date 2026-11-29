@@ -2,7 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import { DRIZZLE } from "../../db/drizzle.module.js";
 import type { DB } from "../../db/index.js";
-import { contacts, integrationAuditLog, integrationIdempotency, integrationTokens, lists, memberships, projects, statuses, tags, taskTags, tasks } from "../../db/schema.js";
+import { contacts, taskAssignees, users, integrationAuditLog, integrationIdempotency, integrationTokens, lists, memberships, projects, statuses, tags, taskTags, tasks } from "../../db/schema.js";
 import { accessEnded } from "../auth/auth.service.js";
 import type { AuditOutcome, AuditRow, IdempotentRow, IntegrationStore, IntegrationTokenRow, ListAuditQuery, ListTasksQuery, StatusCategory, TaskRow } from "./integration-api.types.js";
 
@@ -19,6 +19,8 @@ const taskColumns = {
   statusId: tasks.statusId,
   statusName: statuses.name,
   statusCategory: statuses.category,
+  priority: tasks.priority,
+  timeEstimateMinutes: tasks.timeEstimateMinutes,
   dueDate: tasks.dueDate,
   completedAt: tasks.completedAt,
   archivedAt: tasks.archivedAt,
@@ -126,6 +128,29 @@ export class DrizzleIntegrationStore implements IntegrationStore {
       .innerJoin(tags, eq(tags.id, taskTags.tagId))
       .where(and(eq(tags.organizationId, orgId), inArray(taskTags.taskId, taskIds)));
     for (const r of rows) out.set(r.taskId, [...(out.get(r.taskId) ?? []), r.name]);
+    return out;
+  }
+
+  async listScope(orgId: string, listId: string) {
+    const [row] = await this.db
+      .select({ id: lists.id, spaceId: lists.spaceId, projectId: projects.id })
+      .from(lists)
+      .leftJoin(projects, and(eq(projects.spaceId, lists.spaceId), eq(projects.organizationId, orgId)))
+      .where(and(eq(lists.id, listId), eq(lists.organizationId, orgId)))
+      .limit(1);
+    return row ?? null;
+  }
+
+  async assigneesFor(orgId: string, taskIds: string[]) {
+    const out = new Map<string, { id: string; name: string }[]>();
+    if (!taskIds.length) return out;
+    const rows = await this.db
+      .select({ taskId: taskAssignees.taskId, id: users.id, name: users.name })
+      .from(taskAssignees)
+      .innerJoin(tasks, eq(tasks.id, taskAssignees.taskId))
+      .innerJoin(users, eq(users.id, taskAssignees.userId))
+      .where(and(eq(tasks.organizationId, orgId), inArray(taskAssignees.taskId, taskIds)));
+    for (const r of rows) out.set(r.taskId, [...(out.get(r.taskId) ?? []), { id: r.id, name: r.name }]);
     return out;
   }
 
