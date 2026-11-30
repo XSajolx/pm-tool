@@ -28,6 +28,9 @@ export type Doc = {
   updatedBy: { id: string; name: string } | null;
   children: { id: string; title: string }[];
   parent: { id: string; title: string } | null;
+  access?: string;
+  accessUsers?: { id: string; name: string }[];
+  accessRoles?: string[];
 };
 
 export const para = (...text: string[]): PmNode => ({ type: "paragraph", content: text.map((t) => ({ type: "text", text: t })) });
@@ -248,4 +251,97 @@ export async function gotoPublic(page: Page, url: string, ready: (p: Page) => Lo
       await page.reload();
     }
   }
+}
+
+/* ---------------- batch 6b: code blocks, uploads, mentions, comments, search, access, stars ---------------- */
+import { randomBytes } from "node:crypto";
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { crc32, deflateSync } from "node:zlib";
+import type { Browser } from "@playwright/test";
+import { E2E_DIR, WEB_URL } from "../../src/stack-env.js";
+import { uiSignIn, fresh, tokenFor, bearer, apiSignIn, rename } from "../1a/auth-helpers.js";
+import { ctxFor } from "../1a/b-helpers.js";
+
+export const MESSAGE_403_ROLE = "Requires role: owner or admin or member";
+export const codeBlock = (text: string, language: string | null = null): PmNode => ({ type: "codeBlock", attrs: { language }, content: text ? [{ type: "text", text }] : undefined });
+
+/** A real, valid RGB PNG of about `approxBytes` (random pixels do not compress, so the file size is predictable). */
+export function pngBytes(approxBytes = 400_000): Buffer {
+  const side = Math.ceil(Math.sqrt(approxBytes / 3));
+  const raw = Buffer.alloc((1 + side * 3) * side);
+  for (let y = 0; y < side; y++) randomBytes(side * 3).copy(raw, y * (1 + side * 3) + 1); // filter byte 0 + random pixels
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+    const out = Buffer.alloc(12 + data.length);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc32(body), 8 + data.length);
+    return out;
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(side, 0);
+  ihdr.writeUInt32BE(side, 4);
+  ihdr.set([8, 2, 0, 0, 0], 8); // 8-bit RGB
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw, { level: 0 })), chunk("IEND", Buffer.alloc(0))]);
+}
+/** Drop `file` on the centre of `target` the way the browser does for a file dragged in from the desktop (a DataTransfer built in the page). */
+export async function dropFile(target: Locator, file: { name: string; mime: string; bytes: Buffer }) {
+  await target.evaluate(
+    (el, f) => {
+      const bytes = Uint8Array.from(atob(f.b64), (c) => c.charCodeAt(0));
+      const dt = new DataTransfer();
+      dt.items.add(new File([bytes], f.name, { type: f.mime }));
+      const r = el.getBoundingClientRect();
+      el.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 }));
+    },
+    { name: file.name, mime: file.mime, b64: file.bytes.toString("base64") },
+  );
+}
+/** Where the local API keeps uploaded bytes: <UPLOAD_DIR>/<orgId>/docs/<docId>/ (playwright.config.ts sets UPLOAD_DIR). */
+export const uploadPrefix = (orgId: string, docId: string) => join(E2E_DIR, ".uploads", orgId, "docs", docId);
+export const filesUnder = (dir: string) => (existsSync(dir) ? readdirSync(dir) : []);
+
+export type Notice = { id: string; verb: string; title: string; category: string; entityId: string; data: { documentId?: string } | null; organizationId: string; triggeredBy: { name: string } | null };
+/** The caller's inbox (all tabs but "cleared"), in the org of the API context. */
+export async function inboxOf(api: APIRequestContext): Promise<Notice[]> {
+  return json<Notice[]>(await api.get("notifications"), "inbox");
+}
+export const noticesFor = (list: Notice[], docId: string, verb?: string) => list.filter((n) => (n.data?.documentId === docId || n.entityId === docId) && (!verb || n.verb === verb));
+
+/** A project made through the API (admin context). `members` are added, with a role when given. Names need not be unique. */
+export async function mkProject(api: APIRequestContext, name: string, members: { id: string; role?: "lead" | "contributor" | "viewer" }[] = []) {
+  const p = await json<{ id: string; name: string }>(await api.post("projects", { data: { name } }), "create project");
+  for (const m of members) {
+    await json(await api.post(`projects/${p.id}/members`, { data: { userIds: [m.id] } }), "add project member");
+    if (m.role) await json(await api.patch(`projects/${p.id}/members/${m.id}/role`, { data: { role: m.role } }), "set project role");
+  }
+  return p;
+}
+/** Org A API context for a persona's token but another org header (a member of org A probing org B). */
+export async function asInOrg(email: string, password: string, orgId: string) {
+  const r = await apiSignIn(email, password);
+  if (!r.token) throw new Error(`sign-in failed (HTTP ${r.status})`);
+  return bearer(r.token, orgId);
+}
+/** A throwaway user of `orgId` with an API context and a signed-in browser page (for cases that need an empty inbox / stars / visits of their own). */
+export async function signedInFresh(browser: Browser, orgId: string, role: "owner" | "admin" | "member" | "guest", name: string) {
+  const acct = await fresh(orgId, role);
+  await rename(acct.id, name);
+  const api = await ctxFor(acct, orgId);
+  const context = await browser.newContext({ baseURL: WEB_URL });
+  const page = await context.newPage();
+  await uiSignIn(page, acct.email, acct.password);
+  return { acct, api, page, context };
+}
+export { tokenFor, ctxFor, bearer, fresh, rename };
+
+/** Listen for the live "notification:new" pushes the server sends to one user's personal room (same handshake as the web app). `flush()` returns once everything the server sent before it has arrived. */
+export async function watchPushes(token: string) {
+  const socket = io(API_URL.replace(/\/api$/, ""), { auth: { token }, transports: ["websocket"] });
+  const pushes: Notice[] = [];
+  socket.on("notification:new", (n) => pushes.push(n));
+  const roundTrip = async () => ((await socket.timeout(3000).emitWithAck("doc:join", crypto.randomUUID()).catch(() => null)) as { joined?: string } | null)?.joined;
+  await expect.poll(async () => (socket.connected ? Boolean(await roundTrip()) : false), { message: "socket authenticated", timeout: 20_000 }).toBe(true);
+  return { pushes, flush: roundTrip, close: () => void socket.close() };
 }
