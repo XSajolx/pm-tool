@@ -1,6 +1,6 @@
 # P0 acceptance results
 
-647 cases: 205 pass, 49 fail, 4 blocked, 389 not_run
+647 cases: 263 pass, 61 fail, 4 blocked, 319 not_run
 
 ## By phase
 
@@ -9,13 +9,13 @@
 | 1a | 63 | 7 | 2 | 0 | 72 |
 | 1b | 90 | 30 | 2 | 0 | 122 |
 | 1c | 52 | 12 | 0 | 0 | 64 |
-| 2a | 0 | 0 | 0 | 70 | 70 |
+| 2a | 58 | 12 | 0 | 0 | 70 |
 | 2b | 0 | 0 | 0 | 72 | 72 |
 | 2c | 0 | 0 | 0 | 91 | 91 |
 | 3a | 0 | 0 | 0 | 39 | 39 |
 | 4a | 0 | 0 | 0 | 43 | 43 |
 | 5a | 0 | 0 | 0 | 74 | 74 |
-| **Total** | 205 | 49 | 4 | 389 | 647 |
+| **Total** | 263 | 61 | 4 | 319 | 647 |
 
 ## By module
 
@@ -27,7 +27,7 @@
 | Contracts | 0 | 0 | 0 | 18 | 18 |
 | CRM | 0 | 0 | 0 | 43 | 43 |
 | Dashboards | 9 | 3 | 0 | 19 | 31 |
-| Docs | 52 | 12 | 0 | 70 | 134 |
+| Docs | 110 | 24 | 0 | 0 | 134 |
 | Inbox | 10 | 3 | 1 | 20 | 34 |
 | Other | 13 | 2 | 1 | 44 | 60 |
 | Productivity | 18 | 2 | 0 | 39 | 59 |
@@ -35,9 +35,9 @@
 | Resource Planning | 0 | 0 | 0 | 10 | 10 |
 | Settings | 17 | 0 | 0 | 34 | 51 |
 | Tasks | 40 | 20 | 0 | 18 | 78 |
-| **Total** | 205 | 49 | 4 | 389 | 647 |
+| **Total** | 263 | 61 | 4 | 319 | 647 |
 
-## Failures (49)
+## Failures (61)
 
 ### TC-2-06 Guest cannot upload or delete attachments
 
@@ -76,7 +76,7 @@
 
 ### TC-25-01 Create a project with client and lead
 
-- Reason: After Create the dialog closes but the app stays on /projects instead of opening /projects/747297a9-5af8-4234-a38a-22b8622d3535: NewProjectDialog's create.onSuccess (ProjectsPage.tsx) only invalidates queries and calls onClose(), it never navigates. Every other clause below was checked from the project page opened by clicking the new card.
+- Reason: After Create the dialog closes but the app stays on /projects instead of opening /projects/01cd93e6-ba4f-4527-baf5-c2806b482afd: NewProjectDialog's create.onSuccess (ProjectsPage.tsx) only invalidates queries and calls onClose(), it never navigates. Every other clause below was checked from the project page opened by clicking the new card.
 - Evidence: test-results/artifacts/1b-row-25-TC-25-01-Create-a-project-with-client-and-lead-desktop/trace.zip
 
 ### TC-26-02 Start and complete a stage posts to the channel
@@ -164,6 +164,11 @@
 - Reason: A guest's rejected checklist save (403) is silent: the checkbox stays ticked and the typed text stays in the editor, the editor is not read-only, and no error appears anywhere on the page (DocsPage.tsx save mutation has no onError). The header does not say "Edited just now by Nadia", but the rejection is not surfaced either
 - Evidence: test-results/artifacts/1c-row-8-TC-8-06-Guest-cannot-tick-or-edit-checklist-items-desktop/trace.zip
 
+### TC-9-02 Enter in the summary moves into the content; opens a closed toggle
+
+- Reason: after collapsing the toggle with the chevron and clicking its summary, pressing Enter right away acts on the old caret inside the hidden content (the editor selection has not followed the click yet): a new paragraph is added in the hidden content and the toggle stays closed (repeatable; a later key or about 2 s lets the selection catch up and Enter then re-opens it). ToggleSummary Enter keymap reads the stale editor selection
+- Evidence: test-results/artifacts/2a-row-9-TC-9-02-Enter-in--c1b18-ntent-opens-a-closed-toggle-desktop/trace.zip
+
 ### TC-10-09 Guest cannot edit tables
 
 - Reason: For a guest the table toolbar (+ Row, + Col, - Row ...) is shown and enabled, the editor accepts typing, the rejected save (403) is silent, and no error appears (DocEditor.tsx never reads the role; the save mutation has no onError). The API refuses every write and the table is unchanged after reload
@@ -184,6 +189,31 @@
 - Reason: A crafted mention of an Org B user is accepted: DocumentsService.update() (documents.service.ts, the mentionedUserIds loop) calls notifyDirect without checking that the receiver belongs to the doc's organisation, so a notifications row (organization_id = Org A, receiver = Omar) is inserted and NotificationsService.insertAndPush emits notification:new to Omar's personal socket room. Omar's socket received the push carrying "Sajol mentioned you in <Org A doc title>" (an Org A doc title leaked to a non-member). It is not listed by his inbox API (org-scoped query) or shown in his UI. Hardening item as the case anticipates
 - Evidence: test-results/artifacts/1c-row-15-TC-15-08-Crafted-c6a17-r-from-another-organisation-desktop/trace.zip
 
+### TC-20-08 Templates and apply target are isolated per organisation
+
+- Reason: POST /doc-templates/apply/<project of another organisation> answers 201 and creates the four kit documents under the caller's organisation with project_id pointing at the other organisation's project (DocTemplatesService.applyKit never checks the project's organisation; the controller only checks the role)
+- Evidence: test-results/artifacts/2a-row-20-TC-20-08-Templat-52c37-e-isolated-per-organisation-desktop/trace.zip
+
+### TC-21-04 Preview and restore a version; restore is itself undoable
+
+- Reason: After "Restore this version" the open editor keeps showing the old text ("Beta") until the page is reloaded, although the restore succeeded and the API holds "Alpha": DocPage.onRestored bumps the editor key and invalidates the doc query in the same tick, so the editor remounts from the not-yet-refetched cached doc (DocsPage.tsx onRestored / DocEditor content prop is read once)
+- Evidence: test-results/artifacts/2a-row-21-TC-21-04-Preview-03ccc--restore-is-itself-undoable-desktop/trace.zip
+
+### TC-23-01 Presence pill shows and clears as people open and leave a doc
+
+- Reason: closing the tab does not clear the closed user from the others' pill: after Sajol's tab is closed Rafi's pill still reads "2 here" (tooltip "Sajol, Mina have this doc open") well past the case's 5 s; ChatGateway.handleDisconnect reads client.rooms in the disconnect handler, where socket.io has already emptied it, so no doc:presence is re-emitted (it only clears when someone sends doc:leave or joins); the web app's doc:join is dropped when the page is opened by URL: DocsPage.tsx:303 emits it on connect, but ChatGateway.handleConnection (chat.gateway.ts:45-80) sets the socket identity only after an async token verify, so docJoin answers unauthorized and nothing retries; presence then does not appear (the steps below open /docs/<id> by URL as the case says) \| case-drift: the case waits 5 s for the pill to clear; the test waits on the pill itself (auto-waiting expect) instead of a fixed pause
+- Evidence: test-results/artifacts/2a-row-23-TC-23-01-Presenc-a7e8e-people-open-and-leave-a-doc-desktop/trace.zip
+
+### TC-23-03 Remote save during local edits shows the conflict banner; both choices work
+
+- Reason: "Load their version (drops my unsaved edits)" does not drop them: clicking the button blurs the editor, which flushes the dirty edit as a save (DocEditor onBlur flush) that lands after the fresh GET; the editor then shows Sajol's text while the server keeps Rafi's discarded text and loses Sajol's change \| case-drift: both browsers reach the doc through an in-app link on an already-open socket (liveOpen); a plain page load usually loses the doc:join. 'Keep typing' is a steady stream of short chunks that ends once the banner shows (no fixed pause)
+- Evidence: test-results/artifacts/2a-row-23-TC-23-03-Remote--c34ca-ct-banner-both-choices-work-desktop/trace.zip
+
+### TC-23-08 User from another organisation cannot observe a doc room
+
+- Reason: doc:join checks only that the socket is authenticated and that the id looks like a UUID (ChatGateway.docJoin): Omar (Org B) joins an Org A doc's room and receives doc:presence (names of Org A readers) and doc:changed (the doc's title, editor name and updatedAt); no canSee/org check
+- Evidence: test-results/artifacts/2a-row-23-TC-23-08-User-fr-f69b5-n-cannot-observe-a-doc-room-desktop/trace.zip
+
 ### TC-61-09 Guest cannot attach or detach docs
 
 - Reason: A guest is shown "+ Attach existing doc" and "New doc" on a project's Docs tab (DocsTab.tsx does not check the role); "Attach" is refused by the API (403) but nothing tells the guest (the attach mutation has no onError), and the picker stays open. The case asks for the buttons hidden or an error toast
@@ -193,6 +223,36 @@
 
 - Reason: P0: the document write paths never check the viewer. As Karim (a member with no access to a doc restricted to Sajol, who gets 403 on GET) PATCH title answers 200 (title became "pwned"), PATCH content answers 200 (content replaced), POST /duplicate answers 201 (an unrestricted copy of the doc is created, readable by anyone, so the restricted text leaks) and POST /links answers 201 (a project link was added). Cause: documents.controller.ts update/duplicate/addLink/removeLink/archive pass no viewer and DocumentsService.update()/duplicate()/addLink() call this.get(orgId, id) without the viewer (documents.service.ts: update l.199, addLink l.529, duplicate l.547; removeLink l.541 and archive l.562 likewise), while read paths (get, pdf, list, share, comments) do pass it. The case itself expects this to be a P0 defect
 - Evidence: test-results/artifacts/1c-row-62-TC-62-12-Content-3a492-r-without-access-is-refused-desktop/trace.zip
+
+### TC-63-12 Approver from another organisation is rejected
+
+- Reason: POST /documents/:id/review accepts an approver who is not a member of the workspace: it answers 201, stores the Org B user as the doc's approver_id and writes a 'Review requested: <doc title>' notification (organization_id = Org A) for him, pushed live to his socket. This is the P0 leak of the doc title the case anticipates. documents.service.ts requestReview() (about line 392) never checks approverId against the org's memberships before notifyDirect. \| case-drift: U_B is a throwaway Org B member; the doc is a tagged Org A doc authored by Rafi
+- Evidence: test-results/artifacts/2a-row-63-TC-63-12-Approve-fd947-er-organisation-is-rejected-desktop/trace.zip
+
+### TC-64-01 Selection becomes a task linked back to the doc
+
+- Reason: Clicking "✓ Task" in the selection toolbar crashes the page: the app's error boundary shows "Something went wrong!" with "Failed to execute 'insertBefore' on 'Node': The node before which the new node is to be inserted is not a child of this node." (three page errors), and the quick-add dialog never appears. Reproduced with a triple click, with the keyboard selection and with a mouse drag, so it is not specific to how the text was selected. Responsible: apps/web/src/components/doc/DocEditor.tsx (the QuickAdd rendered as a sibling of the BubbleMenu at about line 313: onMakeTask sets taskFrom, the selection then changes and the BubbleMenu's tippy element is detached while React inserts the dialog). Nothing after step 2 of the case can be reached through the UI. \| case-drift: a throwaway workspace with an admin renamed Sajol stands in for the baseline (the project, its list and tasks are written): project 'Riverside' with its first list renamed 'Backlog' (SQL, arrangement only), and the starter kit's own 'Kickoff notes' doc given the selected sentence. This stack never assigns a task reference, so 'Attached to' shows '✓ <title>' with no 'RIV-nn' prefix (same drift as TC-14-01)
+- Evidence: test-results/artifacts/2a-row-64-TC-64-01-Selecti-f03da-task-linked-back-to-the-doc-desktop/trace.zip
+
+### TC-64-08 Guest cannot create a task from a doc
+
+- Reason: The guest gets the full editing toolbar on a selection, including "✓ Task" (and bold, comment, snippet): the editor is editable for a guest (the case assumed a read-only renderer, "assumed" in its expected text). The two API calls the toolbar would lead to are refused with 403 and no rows are written, so nothing is created; the UI just offers an action that cannot succeed. DocEditor.tsx SelectionToolbar never reads the role.
+- Evidence: test-results/artifacts/2a-row-64-TC-64-08-Guest-cannot-create-a-task-from-a-doc-desktop/trace.zip
+
+### TC-66-04 Editing a snippet updates every doc that embeds it
+
+- Reason: A doc that is already open does not pick up an edited snippet: after more than 10 s and repeated tab focus/visibility events D2 still shows the old snippet text; only a fresh load (D1, or a reload of D2) shows the new text. The app's QueryClient sets refetchOnWindowFocus: false (apps/web/src/main.tsx:387) and SnippetBlock's query (apps/web/src/components/doc/SnippetBlock.tsx) only sets staleTime 10 s, so nothing refetches it on focus. The other clauses (D1 fresh, no PATCH on either doc, updatedAt unchanged) hold. \| case-drift: a throwaway workspace with an admin renamed Mina; the snippet holds one single-word paragraph so changing S's text is a double-click on that word and typing the new one; "focus the tab" is a second tab taking and giving back the front plus focus/visibilitychange events, repeated until the new text shows or 35 s have passed (no fixed wait)
+- Evidence: test-results/artifacts/2a-row-66-TC-66-04-Editing-f549f-es-every-doc-that-embeds-it-desktop/trace.zip
+
+### TC-68-01 New project receives the default kit quietly
+
+- Reason: The project's Docs tab lists the kit newest-first, i.e. in the reverse of the kit's order: QA checklist, Statement of work, Kickoff notes, Project brief (the case, and the Settings text "created under every new project (in this order)", expect Project brief first). The four docs, their icons and their filing under the project are right. documents.service.ts list() orders by updatedAt desc and the kit's inserts are made in template order, so the last-made doc comes first. Every other clause of the case (headings, no chat lines, no notifications, no activity rows) holds. \| case-drift: 'a workspace with the default kit' is a throwaway workspace (the kit is created lazily with its four defaults); its admin is renamed Sajol. Docs-tab order is the order the Docs tab shows. 'No notifications' is checked on the inbox of the creator and of the owner, with a control (a review request) that proves the inbox path works
+- Evidence: test-results/artifacts/2a-row-68-TC-68-01-New-pro-8eff0-ves-the-default-kit-quietly-desktop/trace.zip
+
+### TC-68-10 Kit cannot be applied to another organisation's project
+
+- Reason: POST /doc-templates/apply/<Org B project> as an Org A admin answers 201 and inserts the kit's four documents with organization_id = Org A and project_id = the Org B project (a cross-tenant write; Org B's own list does not show them because it is filtered by organisation). Same defect as TC-20-08. Responsible: apps/api/src/modules/documents/doc-templates.service.ts applyKit() (never checks that projectId belongs to orgId) and doc-templates.controller.ts apply() (role check only).
+- Evidence: test-results/artifacts/2a-row-68-TC-68-10-Kit-can-7bd38-ther-organisation-s-project-desktop/trace.zip
 
 ### TC-69-07 Cross-organisation star and org-scoped lists
 
@@ -221,7 +281,7 @@
 
 ### TC-84-03 Direct URL to a hidden project shows not-found
 
-- Reason: Opening a hidden project's URL makes the page call sub-resources that SUCCEED for a member who is not on the project: /api/time/entries -> 200, /api/time/summary/368aa9e7-2967-4ff9-9f5a-ebe70d2f3aaa -> 200. The case expects 404 for the project and no successful sub-resource call, and no budget in any response. GET /api/time/summary/:projectId has no ProjectAccessService check and returns the hidden project's budgetAmount (98765 in this test) to the non-member; GET /api/time/entries?projectId=<id> also answers 200.
+- Reason: Opening a hidden project's URL makes the page call sub-resources that SUCCEED for a member who is not on the project: /api/time/entries -> 200, /api/time/summary/3b202ece-a901-446f-8ba7-d4cbd48c149f -> 200. The case expects 404 for the project and no successful sub-resource call, and no budget in any response. GET /api/time/summary/:projectId has no ProjectAccessService check and returns the hidden project's budgetAmount (98765 in this test) to the non-member; GET /api/time/entries?projectId=<id> also answers 200.
 - Evidence: test-results/artifacts/1a-row-84-TC-84-03-Direct--97721-den-project-shows-not-found-desktop/trace.zip
 
 ### TC-84-04 Lists and tasks inside a hidden project are 404
