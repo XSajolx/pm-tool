@@ -56,7 +56,7 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: `${cleanEnv(apiEnv)} node --import ${sh(join(REPO, "apps", "api", "node_modules", "@swc-node", "register", "esm", "esm-register.mjs"))} ${sh(join(REPO, "apps", "api", "src", "main.ts"))}`,
+      command: `${cleanEnv(apiEnv)} node --import ${sh(join(REPO, "apps", "api", "node_modules", "@swc-node", "register", "esm", "esm-register.mjs"))} ${sh(join(REPO, "apps", "api", "src", "main.ts"))} > ${sh(join(API_CWD, "api.log"))} 2>&1`, // the API log is read by cases that assert on log lines
       cwd: API_CWD,
       port: API_PORT,
       reuseExistingServer: false,
