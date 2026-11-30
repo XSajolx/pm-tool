@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { parse } from "csv-parse/sync";
-import { buildRows, toCsv, toSummary, type Report } from "./results.js";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { buildRows, readReport, run, toCsv, toSummary, type Report } from "./results.js";
 import type { Case } from "../src/cases.js";
 
 const c = (n: number, extra: Partial<Case> = {}): Case => ({
@@ -89,5 +92,30 @@ describe("results matrix", () => {
     expect(md).toMatch(/\| Auth \| 0 \| 0 \| 0 \| 1 \| 1 \|/);
     expect(md).toContain("TC-1-2");
     expect(md).toContain("shot.png");
+  });
+
+  it("case-drift is kept on blocked and not_run rows", () => {
+    const r = buildRows([c(1), c(2)], { suites: [{ title: "x", specs: [
+      spec("TC-1-1 a", [t("desktop", "skipped", [{ type: "blocked", description: "no-sink" }, { type: "case-drift", description: "d1" }])]),
+      spec("TC-1-2 b", [t("desktop", "skipped", [{ type: "fixme" }, { type: "case-drift", description: "d2" }])]),
+    ] }] });
+    expect(r[0]).toMatchObject({ status: "blocked", reason: "no-sink | case-drift: d1" });
+    expect(r[1]).toMatchObject({ status: "not_run", reason: "skipped without blocked() | case-drift: d2" });
+  });
+  it("top-level report errors: banner in summary, returned to caller, matrix still written", () => {
+    const dir = mkdtempSync(join(tmpdir(), "res-"));
+    writeFileSync(join(dir, "r.json"), JSON.stringify({ suites: [], errors: [{ message: "\u001b[31mglobal-setup blew up\u001b[39m\nstack" }] }));
+    const { rows, errors } = run(join(dir, "r.json"), join(dir, "out"), cases);
+    expect(errors).toEqual(["global-setup blew up"]);
+    expect(rows).toHaveLength(4);
+    const md = readFileSync(join(dir, "out", "summary.md"), "utf8");
+    expect(md.indexOf("RUN ERRORS")).toBeGreaterThan(-1);
+    expect(md.indexOf("RUN ERRORS")).toBeLessThan(md.indexOf("## By phase"));
+    expect(md).toContain("global-setup blew up");
+  });
+  it("a report without suites is a clear error naming the file", () => {
+    const dir = mkdtempSync(join(tmpdir(), "res-"));
+    writeFileSync(join(dir, "bad.json"), "{}");
+    expect(() => readReport(join(dir, "bad.json"))).toThrow(/bad\.json.*suites/);
   });
 });

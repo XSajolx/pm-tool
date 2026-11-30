@@ -9,7 +9,7 @@ type TestResult = { status: string; error?: { message?: string }; attachments?: 
 type PwTest = { projectName: string; status: string; annotations: Annotation[]; results: TestResult[] };
 type Spec = { title: string; tests: PwTest[] };
 export type Suite = { title?: string; specs?: Spec[]; suites?: Suite[] };
-export type Report = { suites: Suite[] };
+export type Report = { suites: Suite[]; errors?: { message?: string }[] };
 
 export type Status = "pass" | "fail" | "blocked" | "not_run";
 export type Row = { test_id: string; phase: string; row: number; module: string; feature: string; type: string; status: Status; reason: string; evidence: string };
@@ -41,7 +41,8 @@ function outcome(t: PwTest): Outcome {
   const base = { project: t.projectName, evidence };
   if (t.status === "skipped") {
     const blocked = t.annotations.find((a) => a.type === "blocked");
-    return blocked ? { ...base, status: "blocked", reason: blocked.description ?? "" } : { ...base, status: "not_run", reason: "skipped without blocked()" };
+    const why = blocked ? blocked.description ?? "" : "skipped without blocked()";
+    return { ...base, status: blocked ? "blocked" : "not_run", reason: [why, driftReason].filter(Boolean).join(" | ") };
   }
   if (t.status === "expected" || t.status === "flaky") return { ...base, status: "pass", reason: driftReason };
   const err = (last?.error?.message ?? `${last?.status ?? t.status}`).replace(ANSI, "").split("\n")[0]!.trim();
@@ -88,12 +89,13 @@ function countTable(label: string, rows: Row[], key: (r: Row) => string): string
   ].join("\n");
 }
 
-export function toSummary(rows: Row[], cases: Case[]): string {
+export function toSummary(rows: Row[], cases: Case[], errors: string[] = []): string {
   const title = new Map(cases.map((c) => [c.testId, c.title]));
   const fails = rows.filter((r) => r.status === "fail");
   const out = [
     "# P0 acceptance results",
     "",
+    ...(errors.length ? [`> **RUN ERRORS (${errors.length}): the matrix may be incomplete**`, ...errors.map((e) => `> - ${cell(e)}`), ""] : []),
     `${rows.length} cases: ` + STATUSES.map((s) => `${rows.filter((r) => r.status === s).length} ${s}`).join(", "),
     "",
     "## By phase",
@@ -114,16 +116,31 @@ export function toSummary(rows: Row[], cases: Case[]): string {
   return out.join("\n") + "\n";
 }
 
-function main() {
-  const reportPath = join(E2E_DIR, "test-results", "report.json");
-  const report = JSON.parse(readFileSync(reportPath, "utf8")) as Report;
-  const cases = loadP0Cases();
+export function readReport(path: string): Report {
+  const report = JSON.parse(readFileSync(path, "utf8")) as Report;
+  if (!report || !Array.isArray(report.suites)) throw new Error(`${path}: not a Playwright JSON report (no "suites" array)`);
+  return report;
+}
+
+/** Writes the CSV and summary; returns the run errors recorded in the report (empty when clean). */
+export function run(reportPath: string, outDir: string, cases: Case[]): { rows: Row[]; errors: string[] } {
+  const report = readReport(reportPath);
+  const errors = (report.errors ?? []).map((e) => (e.message ?? JSON.stringify(e)).replace(ANSI, "").split("\n")[0]!.trim());
   const rows = buildRows(cases, report);
+  mkdirSync(outDir, { recursive: true });
+  writeFileSync(join(outDir, "p0-results.csv"), toCsv(rows));
+  writeFileSync(join(outDir, "summary.md"), toSummary(rows, cases, errors));
+  return { rows, errors };
+}
+
+function main() {
   const dir = join(E2E_DIR, "results");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "p0-results.csv"), toCsv(rows));
-  writeFileSync(join(dir, "summary.md"), toSummary(rows, cases));
+  const { rows, errors } = run(join(E2E_DIR, "test-results", "report.json"), dir, loadP0Cases());
   console.log(`wrote ${rows.length} rows to ${join(dir, "p0-results.csv")}: ` + STATUSES.map((s) => `${rows.filter((r) => r.status === s).length} ${s}`).join(", "));
+  if (errors.length) {
+    console.error(`report.json has ${errors.length} run error(s), first: ${errors[0]}`);
+    process.exitCode = 1;
+  }
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main();
