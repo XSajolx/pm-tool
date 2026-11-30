@@ -1,6 +1,6 @@
 # P0 acceptance results
 
-647 cases: 263 pass, 61 fail, 4 blocked, 319 not_run
+647 cases: 328 pass, 65 fail, 7 blocked, 247 not_run
 
 ## By phase
 
@@ -10,12 +10,12 @@
 | 1b | 90 | 30 | 2 | 0 | 122 |
 | 1c | 52 | 12 | 0 | 0 | 64 |
 | 2a | 58 | 12 | 0 | 0 | 70 |
-| 2b | 0 | 0 | 0 | 72 | 72 |
+| 2b | 65 | 4 | 3 | 0 | 72 |
 | 2c | 0 | 0 | 0 | 91 | 91 |
 | 3a | 0 | 0 | 0 | 39 | 39 |
 | 4a | 0 | 0 | 0 | 43 | 43 |
 | 5a | 0 | 0 | 0 | 74 | 74 |
-| **Total** | 263 | 61 | 4 | 319 | 647 |
+| **Total** | 328 | 65 | 7 | 247 | 647 |
 
 ## By module
 
@@ -23,21 +23,21 @@
 |---|---|---|---|---|---|
 | Auth & Roles | 46 | 7 | 2 | 0 | 55 |
 | Automations | 0 | 0 | 0 | 8 | 8 |
-| Chat | 0 | 0 | 0 | 52 | 52 |
+| Chat | 49 | 3 | 0 | 0 | 52 |
 | Contracts | 0 | 0 | 0 | 18 | 18 |
 | CRM | 0 | 0 | 0 | 43 | 43 |
 | Dashboards | 9 | 3 | 0 | 19 | 31 |
 | Docs | 110 | 24 | 0 | 0 | 134 |
-| Inbox | 10 | 3 | 1 | 20 | 34 |
+| Inbox | 26 | 4 | 4 | 0 | 34 |
 | Other | 13 | 2 | 1 | 44 | 60 |
 | Productivity | 18 | 2 | 0 | 39 | 59 |
 | Reporting | 0 | 0 | 0 | 14 | 14 |
 | Resource Planning | 0 | 0 | 0 | 10 | 10 |
 | Settings | 17 | 0 | 0 | 34 | 51 |
 | Tasks | 40 | 20 | 0 | 18 | 78 |
-| **Total** | 263 | 61 | 4 | 319 | 647 |
+| **Total** | 328 | 65 | 7 | 247 | 647 |
 
-## Failures (61)
+## Failures (65)
 
 ### TC-2-06 Guest cannot upload or delete attachments
 
@@ -76,7 +76,7 @@
 
 ### TC-25-01 Create a project with client and lead
 
-- Reason: After Create the dialog closes but the app stays on /projects instead of opening /projects/01cd93e6-ba4f-4527-baf5-c2806b482afd: NewProjectDialog's create.onSuccess (ProjectsPage.tsx) only invalidates queries and calls onClose(), it never navigates. Every other clause below was checked from the project page opened by clicking the new card.
+- Reason: After Create the dialog closes but the app stays on /projects instead of opening /projects/e8c2db62-2544-483b-acae-3d4438f5b454: NewProjectDialog's create.onSuccess (ProjectsPage.tsx) only invalidates queries and calls onClose(), it never navigates. Every other clause below was checked from the project page opened by clicking the new card.
 - Evidence: test-results/artifacts/1b-row-25-TC-25-01-Create-a-project-with-client-and-lead-desktop/trace.zip
 
 ### TC-26-02 Start and complete a stage posts to the channel
@@ -259,6 +259,26 @@
 - Reason: The case steps hold (step 1 answers 404 when the doc was never starred; lists are org-scoped), but the star toggle is not org-scoped once a star row exists: with B1 already starred in Org B, POST /documents/B1/star sent with x-org-id = Org A answers 201 {starred:false} and deletes the Org B star row (DocumentsService.toggleStar, documents.service.ts l.287: the existing-star lookup and delete use only documentId + userId; the org check this.get(orgId, ...) runs only on the insert branch). Low severity (the same user's own star) but it breaks "stars are scoped by organization_id"
 - Evidence: test-results/artifacts/1c-row-69-TC-69-07-Cross-o-14cea-n-star-and-org-scoped-lists-desktop/trace.zip
 
+### TC-39-10 Cross-organisation isolation of channels and DM invites
+
+- Reason: GET /chat/channels/<Org B channel>/messages from an Org A member answers 403 "Not a member of this channel", not 404 "Channel not found" (the case: the org filter comes before membership). No data leaks, and the join call does answer 404. chat.service.ts listMessages() calls assertMember(channelId, userId) before any org check. \| case-drift: Tariq (Org B) → baseline Omar (the Org B persona) because the seed has no user named Tariq; the Org B channel #general-b is a fresh `general-b-<uid>` made by Omar.
+- Evidence: test-results/artifacts/2b-row-39-TC-39-10-Cross-o-1a41b--of-channels-and-DM-invites-desktop/trace.zip
+
+### TC-47-01 Create a task from a message with pre-fill and back-link chip
+
+- Reason: a task created from a chat message has reference null and status null: nothing in the product assigns task references (tasks.reference is only filled by imports), and createTask sets no statusId for a top-level task, so the chip reads "✓ <title>" with no pill where the case expects "✓ RIV-nn <title>" and, after the reload, a status pill (To do). apps/api/src/modules/tasks/tasks.service.ts create() never sets reference; the chip (ChatPage.tsx MessageRow) renders it only when present. \| case-drift: a throwaway workspace: owner 'Sajol' (the case's admin Sajol is a workspace owner here), member 'Rafi', channel `design`, project 'Riverside' (Rafi on the team) with an extra list 'Sprint 3' made through the API. The picker offers 'Riverside › Sprint 3'. The task reference prefix is whatever the product assigns.
+- Evidence: test-results/artifacts/2b-row-47-TC-47-01-Create--d32a9-pre-fill-and-back-link-chip-desktop/trace.zip
+
+### TC-49-01 Basic text search across my channels with highlight
+
+- Reason: step 1: Ctrl/Cmd+K on the chat page opens the chat Search panel but the focus ends up in the app-wide search palette (GlobalSearch.tsx also listens for Ctrl/Cmd+K on window and autofocuses its own input), not in the chat panel's input. The chat panel's input is not focused, so typing goes to the global palette. ChatPage.tsx:56-62 vs components/GlobalSearch.tsx:16/:66. \| case-drift: the phrase is 'login bug <uid>' (a unique suffix keeps the result set deterministic in the shared Org A) and the channels are fresh `design-<uid>`, `general-<uid>`, `finance-<uid>`; Rafi is the baseline Rafi, the posts are Sajol's. 'Search' is typed into the panel as 'login bug <uid>', so the highlighted phrase is the whole query.
+- Evidence: test-results/artifacts/2b-row-49-TC-49-01-Basic-t-2d8e5--my-channels-with-highlight-desktop/trace.zip
+
+### TC-73-08 Preferences are per (organization, user)
+
+- Reason: chat.inApp=false does not suppress the 'posted' row: chat messages insert their inbox rows directly (ChatService.notifyMentions → db.insert(notifications)), bypassing NotificationsService.insertAndPush where the per-type matrix is applied, and the 'all messages' branch explicitly skips the global preference. The case expects Nadia's Org A chat activity row to be suppressed after PATCH /notifications/preferences {chat:{inApp:false}}. \| case-drift: two throwaway workspaces stand in for Org A and Org B; Nadia is one fresh account that is a guest in both (a membership row added to the second). In each, a channel where she has notify 'all' gets one plain post (the 'chat activity' row) and one @Nadia mention. The notification_preferences rows are read by SQL because no API lists stored rows.
+- Evidence: test-results/artifacts/2b-row-73-TC-73-08-Preferences-are-per-organization-user--desktop/trace.zip
+
 ### TC-77-02 Follow a project and receive project_activity for chat-feed events
 
 - Reason: Creating a task in a followed project sends Rafi nothing: TasksService.create posts no project event (only completion goes through chatEvents.postForList), although the case lists "create a task in P" among the events that must reach followers. Every other listed event (complete a task, stage change, milestone reached, doc created and shared in the project) does produce its project_activity row.
@@ -281,7 +301,7 @@
 
 ### TC-84-03 Direct URL to a hidden project shows not-found
 
-- Reason: Opening a hidden project's URL makes the page call sub-resources that SUCCEED for a member who is not on the project: /api/time/entries -> 200, /api/time/summary/3b202ece-a901-446f-8ba7-d4cbd48c149f -> 200. The case expects 404 for the project and no successful sub-resource call, and no budget in any response. GET /api/time/summary/:projectId has no ProjectAccessService check and returns the hidden project's budgetAmount (98765 in this test) to the non-member; GET /api/time/entries?projectId=<id> also answers 200.
+- Reason: Opening a hidden project's URL makes the page call sub-resources that SUCCEED for a member who is not on the project: /api/time/entries -> 200, /api/time/summary/9787f1db-c63d-4b76-b834-4aba06124a37 -> 200. The case expects 404 for the project and no successful sub-resource call, and no budget in any response. GET /api/time/summary/:projectId has no ProjectAccessService check and returns the hidden project's budgetAmount (98765 in this test) to the non-member; GET /api/time/entries?projectId=<id> also answers 200.
 - Evidence: test-results/artifacts/1a-row-84-TC-84-03-Direct--97721-den-project-shows-not-found-desktop/trace.zip
 
 ### TC-84-04 Lists and tasks inside a hidden project are 404
