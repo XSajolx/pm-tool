@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { test, expect } from "../../src/fixtures.js";
-import { MESSAGE_403_ROLE, liveOpen, watchFrames, caretIn, caretInNode, domCaretToEnd, contentPatch, docOf, editorOf, emptyPara, expectNotFound, getDoc, headerStatus, lineEnd, makeDoc, nodesOf, openDoc, para, pollDoc, sameDoc, slashMenu, textOf, type PmNode } from "./helpers.js";
+import { MESSAGE_403_ROLE, caretInNode, liveOpen, watchFrames, caretIn, contentPatch, docOf, editorOf, emptyPara, expectNotFound, getDoc, headerStatus, lineEnd, makeDoc, nodesOf, openDoc, para, pollDoc, sameDoc, slashMenu, textOf, type PmNode } from "./helpers.js";
 
 const toggleNode = (summary: string, open: boolean, ...content: PmNode[]): PmNode => ({
   type: "toggle",
@@ -51,7 +51,8 @@ test("TC-9-01 Insert a toggle and type the summary", async ({ as, api }) => {
   expect(toggle!.content![1]!.content!.map((n) => n.type)).toEqual(["paragraph"]);
 });
 
-test("TC-9-02 Enter in the summary moves into the content; opens a closed toggle", async ({ as, api }) => {
+test("TC-9-02 Enter in the summary moves into the content; opens a closed toggle", async ({ as, api, finding }) => {
+  finding("after collapsing the toggle with the chevron and clicking its summary, pressing Enter right away acts on the old caret inside the hidden content (the editor selection has not followed the click yet): a new paragraph is added in the hidden content and the toggle stays closed (repeatable; a later key or about 2 s lets the selection catch up and Enter then re-opens it). ToggleSummary Enter keymap reads the stale editor selection");
   const sajol = await api("sajol");
   const doc = await makeDoc(sajol, `Toggle enter ${Date.now()}`, docOf(toggleNode("Summary text", true)));
   const page = await as("sajol");
@@ -62,10 +63,8 @@ test("TC-9-02 Enter in the summary moves into the content; opens a closed toggle
 
   // 1: caret at the end of the summary, Enter, type
   await summary.click();
-  await domCaretToEnd(page, ".toggle-summary");
-  await caretInNode(page, "toggleSummary");
+  await lineEnd(page); // "caret at the end of the summary"
   await page.keyboard.press("Enter");
-  await caretInNode(page, "paragraph");
   expect(await caretIn(page, ".toggle-content")).toBe(true);
   await page.keyboard.type("Body text");
   await expect(summary).toHaveText("Summary text"); // not split
@@ -84,8 +83,6 @@ test("TC-9-02 Enter in the summary moves into the content; opens a closed toggle
   await expect(content).toBeHidden();
   expect(toggleOf((await getDoc(sajol, doc.id)).content)[0]!.attrs!.open).toBe(false);
   await summary.click();
-  await domCaretToEnd(page, ".toggle-summary"); // judged on the DOM selection: the editor's state lags a click on a collapsed toggle
-  await caretInNode(page, "toggleSummary"); // ... and Enter is a keymap on that state, so let it catch up first
   const reopened = page.waitForResponse(contentPatch(doc.id));
   await page.keyboard.press("Enter");
   await reopened;

@@ -11,21 +11,19 @@ const SOCKET_URL = API_URL.replace(/\/api$/, "");
 
 test("TC-23-01 Presence pill shows and clears as people open and leave a doc", async ({ as, api, caseDrift, finding }) => {
   finding("closing the tab does not clear the closed user from the others' pill: after Sajol's tab is closed Rafi's pill still reads \"2 here\" (tooltip \"Sajol, Mina have this doc open\") well past the case's 5 s; ChatGateway.handleDisconnect reads client.rooms in the disconnect handler, where socket.io has already emptied it, so no doc:presence is re-emitted (it only clears when someone sends doc:leave or joins)");
-  caseDrift("the case waits 5 s for the pill to clear; the test waits on the pill itself (auto-waiting expect) instead of a fixed pause. Each person reaches the doc through an in-app link on an already-open socket (liveOpen): after a plain page load the web app's first doc:join is usually dropped because it is sent before the server has verified the socket (observation recorded)");
+  finding("the web app's doc:join is dropped when the page is opened by URL: DocsPage emits it on connect, but ChatGateway.handleConnection sets the socket identity only after an async token verify, so docJoin answers unauthorized and nothing retries; presence then does not appear (the steps below open /docs/<id> by URL as the case says)");
+  caseDrift("the case waits 5 s for the pill to clear; the test waits on the pill itself (auto-waiting expect) instead of a fixed pause");
   test.slow();
   const sajol = await api("sajol");
   const doc = await makeDoc(sajol, `Presence ${Date.now()}`, docOf(para("shared page")));
   const [rafi, sajolPage, mina] = [await as("rafi"), await as("sajol"), await as("mina")];
-  const frames = { rafi: watchFrames(rafi), sajol: watchFrames(sajolPage), mina: watchFrames(mina) };
 
-  // 1: Rafi opens: his own presence frame has only him in it, so there is no pill
-  const hopsRafi = await liveOpen(rafi, frames.rafi, doc.id, doc.title);
-  const last = frames.rafi.events("doc:presence").filter((p) => p.docId === doc.id).at(-1)!;
-  expect(last.people.map((p: { name: string }) => p.name)).toEqual(["Rafi"]);
+  // 1: Rafi opens /docs/<id>: nobody else is there, so no pill
+  await openDoc(rafi, doc.id, doc.title);
   await expect(pill(rafi)).toBeHidden();
 
-  // 2: Sajol opens
-  const hopsSajol = await liveOpen(sajolPage, frames.sajol, doc.id, doc.title);
+  // 2: Sajol opens the same doc
+  await openDoc(sajolPage, doc.id, doc.title);
   await expect(pill(rafi)).toHaveText(here("Sajol"));
   await expect(pill(rafi)).toHaveClass(/bg-green-50/);
   await expect(pill(rafi).getByTitle("Sajol")).toBeVisible(); // his avatar
@@ -33,7 +31,7 @@ test("TC-23-01 Presence pill shows and clears as people open and leave a doc", a
   await expect(pill(sajolPage).getByTitle("Rafi")).toBeVisible();
 
   // 3: Mina opens; Rafi's pill counts two and the tooltip names them
-  const hopsMina = await liveOpen(mina, frames.mina, doc.id, doc.title);
+  await openDoc(mina, doc.id, doc.title);
   await expect(pill(rafi)).toHaveText(/2 here$/);
   await pill(rafi).hover();
   await expect(pill(rafi)).toHaveAttribute("title", /^(Sajol, Mina|Mina, Sajol) have this doc open$/);
@@ -43,7 +41,6 @@ test("TC-23-01 Presence pill shows and clears as people open and leave a doc", a
   await expect(pill(rafi), "the pill returns to Mina alone").toHaveText(here("Mina"), { timeout: 10_000 });
   await expect(pill(rafi)).toHaveAttribute("title", "Mina has this doc open");
   await expect(pill(mina)).toHaveText(here("Rafi")); // control: Mina sees only Rafi now
-  test.info().annotations.push({ type: "observation", description: `extra in-app opens before each socket joined the doc room: Rafi ${hopsRafi}, Sajol ${hopsSajol}, Mina ${hopsMina}` });
 });
 
 test("TC-23-02 Remote save refreshes an idle reader in place", async ({ as, api, caseDrift }) => {
@@ -97,7 +94,8 @@ function typeUntil(page: import("@playwright/test").Page, first: string, stop: {
   })();
 }
 
-test("TC-23-03 Remote save during local edits shows the conflict banner; both choices work", async ({ as, api, caseDrift }) => {
+test("TC-23-03 Remote save during local edits shows the conflict banner; both choices work", async ({ as, api, caseDrift, finding }) => {
+  finding("\"Load their version (drops my unsaved edits)\" does not drop them: clicking the button blurs the editor, which flushes the dirty edit as a save (DocEditor onBlur flush) that lands after the fresh GET; the editor then shows Sajol's text while the server keeps Rafi's discarded text and loses Sajol's change");
   caseDrift("both browsers reach the doc through an in-app link on an already-open socket (liveOpen); a plain page load usually loses the doc:join. 'Keep typing' is a steady stream of short chunks that ends once the banner shows (no fixed pause)");
   test.slow();
   const sajol = await api("sajol");
@@ -163,10 +161,10 @@ test("TC-23-03 Remote save during local edits shows the conflict banner; both ch
   await expect(headerStatus(rafi)).toHaveText(/^Edited .+ by .+$/);
   const flushed = await lateSave;
   const final = await getDoc(sajol, doc.id);
-  test.info().annotations.push({
-    type: "observation",
-    description: `after "Load their version" Rafi's editor shows Sajol's text, but the blur caused by clicking the banner button ${flushed === null ? "sent no save" : `sent a save (HTTP ${flushed})`}; the server copy afterwards ${textOf(final.content!).includes("Rafi draft 2") ? "holds Rafi's discarded text and not Sajol's change 2" : "holds Sajol's change 2"}`,
-  });
+  expect.soft(flushed, "clicking Load their version must not save the discarded edit").toBeNull();
+  expect.soft(textOf(final.content!), "the server keeps Sajol's change").toContain("Sajol change 2");
+  expect.soft(textOf(final.content!), "the discarded local text is not saved").not.toContain("Rafi draft 2");
+
   // History shows the overwritten states as versions
   await rafi.getByTestId("doc-history-toggle").click();
   const versions2 = await json<{ id: string }[]>(await sajol.get(`documents/${doc.id}/versions`), "versions");
