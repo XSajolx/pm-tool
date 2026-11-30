@@ -146,3 +146,128 @@ export async function openDeal(page: Page, id: string, title: string): Promise<L
 
 /** Sign in through the form in a fresh context; the page's `new Date()` is pinned to the run date at noon unless `pin` is false. */
 export const signIn = (browser: Parameters<typeof signedIn>[0], acct: Account, pin = true) => signedIn(browser, acct, { pin });
+
+/* ---------------- batch 9b: public proposal links, portal, client-visible ---------------- */
+import { test } from "../../src/fixtures.js";
+import { anonymous } from "../2a/helpers.js";
+import { makeProject, makeTask } from "../1a/b-helpers.js";
+import { createDoc, getDoc, docOf, para, callout, type Doc, type PmNode } from "../1c/helpers.js";
+
+export { anonymous, makeProject, makeTask, createDoc, getDoc, docOf, para, callout };
+export type { Doc, PmNode };
+
+export const HEX48 = /^[0-9a-f]{48}$/;
+export const NOT_VALID = "This link is not valid";
+
+export type Notif = { id: string; verb: string; title: string; body: string | null; entityType: string; entityId: string; createdAt: string };
+/** The receiver's live inbox rows (the API returns up to 200, newest first). */
+export const notificationsOf = async (api: APIRequestContext) => json<Notif[]>(await api.get("notifications"), "notifications");
+export const countTitled = (rows: Notif[], title: string) => rows.filter((n) => n.title === title).length;
+
+/** A public (no credentials) call that does not throw on non-2xx: status, parsed JSON (or null) and the raw text. */
+export async function publicCall(method: "get" | "post", p: string, data?: unknown) {
+  const anon = await anonymousApi();
+  try {
+    const res = method === "get" ? await anon.get(p) : await anon.post(p, { data });
+    const text = await res.text();
+    let body: any = null;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      /* not JSON */
+    }
+    return { status: res.status(), body, text };
+  } finally {
+    await anon.dispose();
+  }
+}
+
+/**
+ * Open a public token page in a fresh context with no storage state. `ready` must become visible; if the page sticks (an earlier batch saw the
+ * portal stay on "Opening your portal…" while the API answered 200) only the page load is retried, and each retry is annotated.
+ */
+export async function openAnon(browser: Parameters<typeof anonymous>[0], url: string, ready: (p: Page) => Locator, opts: { clock?: boolean; before?: (p: Page) => void } = {}) {
+  const { page, ctx } = await anonymous(browser);
+  if (opts.clock) await pinClockAt(page);
+  opts.before?.(page);
+  const retries = await gotoReady(page, url, ready);
+  return { page, ctx, retries };
+}
+
+/** goto + wait for `ready`, retrying only the page load (annotated) when the page sticks. Returns the number of retries. */
+export async function gotoReady(page: Page, url: string, ready: (p: Page) => Locator): Promise<number> {
+  await page.goto(url);
+  let retries = 0;
+  for (;;) {
+    try {
+      await expect(ready(page)).toBeVisible({ timeout: 15_000 });
+      return retries;
+    } catch (e) {
+      if (retries === 3) throw e;
+      retries++;
+      test.info().annotations.push({ type: "note", description: `T13: public page ${url.replace(/\/(p|portal)\/[^/?]+/, "/$1/<token>")} did not render within 15 s; the page load was retried (retry ${retries}); every verdict assertion runs after the retry` });
+      await page.reload();
+    }
+  }
+}
+
+export const tokenOfLink = (link: string) => link.split("/").pop()!;
+
+export const mkMilestone = async (api: APIRequestContext, projectId: string, name: string, extra: Record<string, unknown> = {}) =>
+  json<{ id: string; name: string; clientVisible: boolean }>(await api.post(`projects/${projectId}/milestones`, { data: { name, ...extra } }), `milestone ${name}`);
+export const milestonesOf = async (api: APIRequestContext, projectId: string) => json<{ id: string; name: string; clientVisible: boolean }[]>(await api.get(`projects/${projectId}/milestones`), "milestones");
+
+/** Stage names for a project (in order), the first `completed`, the second `active`. */
+export async function mkStages(api: APIRequestContext, projectId: string, names: string[]) {
+  const out: { id: string; name: string }[] = [];
+  for (const n of names) out.push(await json<{ id: string; name: string }>(await api.post(`projects/${projectId}/stages`, { data: { name: n } }), `stage ${n}`));
+  return out;
+}
+export const setStage = async (api: APIRequestContext, id: string, status: "not_started" | "active" | "completed") => json(await api.patch(`stages/${id}`, { data: { status } }), `stage → ${status}`);
+
+/** Move a task to a status of the given category (done stamps completedAt). */
+export async function setTaskCategory(api: APIRequestContext, spaceId: string, taskId: string, category: "done" | "active" | "not_started") {
+  const st = (await json<{ id: string; name: string; category: string }[]>(await api.get(`spaces/${spaceId}/statuses`), "statuses")).find((s) => s.category === category);
+  expect(st, `a ${category} status`).toBeTruthy();
+  return json(await api.patch(`tasks/${taskId}`, { data: { statusId: st!.id } }), `task → ${category}`);
+}
+
+export type AccessRow = { id: string; email: string; name: string | null; projectIds: string[]; status: "active" | "expired" | "revoked"; expiresAt: string | null; revokedAt: string | null; link: string; lastOpenedAt: string | null; lastSentAt: string | null };
+/** Invite a client without sending mail (the sink-free arrangement); returns the access row and its token. */
+export async function inviteClient(api: APIRequestContext, projectIds: string[], extra: Record<string, unknown> = {}) {
+  const email = `client-${Math.random().toString(36).slice(2, 10)}@orbit-e2e.test`;
+  const row = await json<AccessRow>(await api.post("portal/access", { data: { email, name: "Mr. Kim", projectIds, send: false, ...extra } }), "invite client");
+  return { row, token: tokenOfLink(row.link) };
+}
+export const accessOf = async (api: APIRequestContext, projectId: string) => json<AccessRow[]>(await api.get(`portal/access?projectId=${projectId}`), "access list");
+
+/** What the portal API says for one project (the guest read; it logs an 'opened' event). */
+export const guestProject = (token: string, projectId: string) => publicCall("get", `public/portal/${token}/projects/${projectId}`);
+
+/** A portal-ready "Riverside": 3 stages (1 completed, 1 active), 2 client-visible milestones, 4 client-visible tasks (1 completed), 1 client-visible doc "Scope". */
+export async function riverside(admin: APIRequestContext, opts: { leadId?: string; name?: string; docContent?: PmNode } = {}) {
+  const name = opts.name ?? "Riverside";
+  // a default stage template of exactly three stages, so the new project starts with them
+  await json(await admin.post("stage-templates", { data: { name: `Riverside ${Math.random().toString(36).slice(2, 8)}`, stages: ["Discovery", "Design", "Build"], isDefault: true } }), "stage template");
+  const p = await makeProject(admin, name, opts.leadId ? { leadId: opts.leadId } : {});
+  const stages = await json<{ id: string; name: string }[]>(await admin.get(`projects/${p.id}/stages`), "project stages");
+  expect(stages.map((s) => s.name)).toEqual(["Discovery", "Design", "Build"]);
+  await setStage(admin, stages[0]!.id, "completed");
+  await setStage(admin, stages[1]!.id, "active");
+  const ms = [await mkMilestone(admin, p.id, "Design sign-off", { clientVisible: true, targetDate: "2027-03-01T00:00:00.000Z" }), await mkMilestone(admin, p.id, "Launch", { clientVisible: true, targetDate: "2027-04-01T00:00:00.000Z" })];
+  const tasks: { id: string; title: string }[] = [];
+  for (const t of ["Homepage wireframes", "Brand audit", "Content outline", "Kickoff notes"]) {
+    const made = await makeTask(admin, p.listId, t);
+    await json(await admin.patch(`tasks/${made.id}`, { data: { clientVisible: true } }), "flag task client-visible");
+    tasks.push(made);
+  }
+  await setTaskCategory(admin, p.spaceId, tasks[3]!.id, "done");
+  const content = opts.docContent ?? docOf(para("Scope paragraph"));
+  const doc = await createDoc(admin, { title: "Scope", content, body: "Scope paragraph", projectId: p.id });
+  await json(await admin.patch(`documents/${doc.id}`, { data: { clientVisible: true } }), "flag doc client-visible");
+  const { row, token } = await inviteClient(admin, [p.id]);
+  return { project: p, stages, milestones: ms, tasks, doc, access: row, token };
+}
+
+/** A doc's clientVisible flag as the API returns it (the shared Doc type of tests/1c does not list it). */
+export const docVisible = async (api: APIRequestContext, id: string) => ((await getDoc(api, id)) as unknown as { clientVisible: boolean }).clientVisible;
