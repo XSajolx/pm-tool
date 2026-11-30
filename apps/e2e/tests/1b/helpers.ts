@@ -27,7 +27,7 @@ export async function project(ws: Ws, name: string, team: { acct: Account; role?
 export async function signedIn(browser: Browser, acct: Account, opts: { pin?: boolean } = {}): Promise<{ page: Page; ctx: Awaited<ReturnType<Browser["newContext"]>> }> {
   const ctx = await browser.newContext({ baseURL: WEB_URL });
   const page = await ctx.newPage();
-  if (opts.pin) await pinClock(page);
+  if (opts.pin) await pinClockAt(page);
   await uiSignIn(page, acct.email, acct.password);
   return { page, ctx };
 }
@@ -101,4 +101,28 @@ export async function dragTo(page: Page, source: Locator, target: Locator, hold?
   await page.mouse.move(t.x + t.width / 2, t.y + t.height / 2, { steps: 20 });
   if (hold) await hold();
   await page.mouse.up();
+}
+
+/** The run's "today" for month-relative cases: E2E_CLOCK_DATE (YYYY-MM-DD, used for the month-boundary stability checks) or the real date. */
+export function runDate(): Date {
+  const e = process.env.E2E_CLOCK_DATE;
+  const d = e ? new Date(`${e}T12:00:00`) : new Date();
+  d.setHours(12, 0, 0, 0);
+  return d;
+}
+
+/** Like pinClock (only the no-argument `new Date()` is pinned, Date.now stays real so token expiry is unaffected) but honours E2E_CLOCK_DATE. */
+export async function pinClockAt(page: Page) {
+  const fixed = runDate().getTime();
+  await page.addInitScript((f: number) => {
+    const Real = Date;
+    const offset = f - Real.now();
+    class PinnedDate extends Real {
+      constructor(...args: any[]) {
+        if (args.length === 0) super(Real.now() + offset);
+        else super(...(args as [any]));
+      }
+    }
+    (window as any).Date = PinnedDate;
+  }, fixed);
 }

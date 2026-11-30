@@ -53,8 +53,8 @@ test("TC-26-01 Add stages and see them in order", async ({ browser, baseline }) 
   expect(created.map((e) => e.entityId).sort()).toEqual(stages.map((s) => s.id).sort());
 });
 
-test("TC-26-02 Start and complete a stage posts to the channel", async ({ browser, baseline, caseDrift }) => {
-  caseDrift("The case says a completed stage shows a green bar. The bar is green (bg-green-500) but its width is the stage's hand-set percent (row 105: StagesService.setProgress, 'progress is a judgement, set by hand ... task counts never drive the percent'); completing a stage does not move it, so a stage completed from 0% shows a green bar of 0% width. I assert the bar is green (attached with that class), not that it is visibly filled.");
+test("TC-26-02 Start and complete a stage posts to the channel", async ({ browser, baseline, finding }) => {
+  finding("Completing a stage from 0% leaves progress at 0%, so the green bar is an empty track: the bar element is bg-green-500 (ProjectPage.tsx stage card) but its width is progressPct, and StagesService.update (stages.service.ts, the completed branch) sets completedAt/startedAt only, never progressPct. The case's user-visible clause (Completed with a green bar) is not met.");
   const ws = await workspace(baseline.orgA.id, "Stage Flow Co");
   await noDefaultStages(ws);
   const sajol = await ws.add("admin", "Sajol");
@@ -80,7 +80,10 @@ test("TC-26-02 Start and complete a stage posts to the channel", async ({ browse
   expect((await complete).status()).toBe(200);
   await expect(c.locator("span.rounded-full", { hasText: /^Completed$/ })).toBeVisible();
   await expect(c).toContainText(`Done ${today}`);
-  await expect(c.getByTestId("stage-progress").locator("div.bg-green-500"), "the bar is green").toBeAttached(); // green by colour; its width is the hand-set percent (0% here)
+  const bar = c.getByTestId("stage-progress").locator("div.bg-green-500");
+  await expect(bar, "the bar is green").toBeAttached();
+  const w = await bar.evaluate((el) => el.getBoundingClientRect().width);
+  expect.soft(w, "the completed stage's green bar has a visible width").toBeGreaterThan(0);
   const afterDone = await channelLines(ws, p.id);
   expect(afterDone.lines).toContain("completed the “Discovery” stage");
   expect(afterDone.currentStage, "stats.currentStage advances to the next stage").toMatchObject({ name: "Design", index: 2 });
