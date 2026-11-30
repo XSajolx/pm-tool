@@ -205,3 +205,48 @@ export async function caretAtDocEnd(page: Page) {
   await page.locator(".doc-prose[contenteditable]").locator("p").last().click();
   await lineEnd(page);
 }
+
+/* ---------------- batch 7b: PDF text, rows 63 to 70 ---------------- */
+
+/**
+ * Text of a PDF made by the API's own writer (crm/pdf.ts): uncompressed content streams, one `(text) Tj` per line, Latin-1. Returns the lines of each page, in order,
+ * with the PDF string escapes undone. No dependency: the writer never compresses, and `pdfRaw` is kept to prove that (an `/Filter` would make the extract empty).
+ */
+export const pdfRaw = (bytes: Buffer | Uint8Array) => Buffer.from(bytes).toString("latin1");
+export function pdfPages(bytes: Buffer | Uint8Array): string[][] {
+  const raw = pdfRaw(bytes);
+  expect(raw.startsWith("%PDF-"), "the body is a PDF").toBe(true);
+  expect(raw, "the PDF is uncompressed, so its text can be read directly").not.toContain("/FlateDecode");
+  const pages: string[][] = [];
+  for (const m of raw.matchAll(/stream\n([\s\S]*?)\nendstream/g)) {
+    const lines: string[] = [];
+    for (const t of m[1]!.matchAll(/\(((?:\\.|[^\\)])*)\) Tj/g)) lines.push(t[1]!.replace(/\\([()\\])/g, "$1"));
+    pages.push(lines);
+  }
+  return pages;
+}
+export const pdfLines = (bytes: Buffer | Uint8Array) => pdfPages(bytes).flat();
+/** The PDF's text as one string (lines joined by newlines). */
+export const pdfText = (bytes: Buffer | Uint8Array) => pdfLines(bytes).join("\n");
+/** `#rrggbb` as the PDF colour operands the writer prints (three decimals). */
+export const pdfRgb = (hex: string) => {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => (v / 255).toFixed(3)).join(" ");
+};
+/** The project's chat channel messages (admin context). */
+export async function projectChannelMessages(admin: APIRequestContext, projectId: string) {
+  const detail = await json<{ stats: { channelId: string } }>(await admin.get(`projects/${projectId}`), "project");
+  return json<{ body: string; type?: string }[]>(await admin.get(`chat/channels/${detail.stats.channelId}/messages`), "channel messages");
+}
+
+/**
+ * Like 1c's openDoc, for a doc that holds read-only blocks (a snippet block renders its own `.doc-prose` with contenteditable="false", so the plain
+ * `.doc-prose[contenteditable]` selector matches more than the editor). Waits for the one editable editor and the title.
+ */
+export async function openDocEditable(page: Page, id: string, title?: string): Promise<Locator> {
+  await page.goto(`/docs/${id}`);
+  const ed = page.locator('.doc-prose[contenteditable="true"]');
+  await expect(ed).toBeVisible({ timeout: 30_000 });
+  if (title) await expect(page.getByPlaceholder("Untitled")).toHaveValue(title);
+  return ed;
+}
