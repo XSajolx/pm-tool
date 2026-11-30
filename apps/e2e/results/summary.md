@@ -1,6 +1,6 @@
 # P0 acceptance results
 
-647 cases: 153 pass, 37 fail, 4 blocked, 453 not_run
+647 cases: 205 pass, 49 fail, 4 blocked, 389 not_run
 
 ## By phase
 
@@ -8,14 +8,14 @@
 |---|---|---|---|---|---|
 | 1a | 63 | 7 | 2 | 0 | 72 |
 | 1b | 90 | 30 | 2 | 0 | 122 |
-| 1c | 0 | 0 | 0 | 64 | 64 |
+| 1c | 52 | 12 | 0 | 0 | 64 |
 | 2a | 0 | 0 | 0 | 70 | 70 |
 | 2b | 0 | 0 | 0 | 72 | 72 |
 | 2c | 0 | 0 | 0 | 91 | 91 |
 | 3a | 0 | 0 | 0 | 39 | 39 |
 | 4a | 0 | 0 | 0 | 43 | 43 |
 | 5a | 0 | 0 | 0 | 74 | 74 |
-| **Total** | 153 | 37 | 4 | 453 | 647 |
+| **Total** | 205 | 49 | 4 | 389 | 647 |
 
 ## By module
 
@@ -27,7 +27,7 @@
 | Contracts | 0 | 0 | 0 | 18 | 18 |
 | CRM | 0 | 0 | 0 | 43 | 43 |
 | Dashboards | 9 | 3 | 0 | 19 | 31 |
-| Docs | 0 | 0 | 0 | 134 | 134 |
+| Docs | 52 | 12 | 0 | 70 | 134 |
 | Inbox | 10 | 3 | 1 | 20 | 34 |
 | Other | 13 | 2 | 1 | 44 | 60 |
 | Productivity | 18 | 2 | 0 | 39 | 59 |
@@ -35,9 +35,9 @@
 | Resource Planning | 0 | 0 | 0 | 10 | 10 |
 | Settings | 17 | 0 | 0 | 34 | 51 |
 | Tasks | 40 | 20 | 0 | 18 | 78 |
-| **Total** | 153 | 37 | 4 | 453 | 647 |
+| **Total** | 205 | 49 | 4 | 389 | 647 |
 
-## Failures (37)
+## Failures (49)
 
 ### TC-2-06 Guest cannot upload or delete attachments
 
@@ -76,7 +76,7 @@
 
 ### TC-25-01 Create a project with client and lead
 
-- Reason: After Create the dialog closes but the app stays on /projects instead of opening /projects/4951eb37-6cb2-42fc-9b4b-973be275b6be: NewProjectDialog's create.onSuccess (ProjectsPage.tsx) only invalidates queries and calls onClose(), it never navigates. Every other clause below was checked from the project page opened by clicking the new card.
+- Reason: After Create the dialog closes but the app stays on /projects instead of opening /projects/747297a9-5af8-4234-a38a-22b8622d3535: NewProjectDialog's create.onSuccess (ProjectsPage.tsx) only invalidates queries and calls onClose(), it never navigates. Every other clause below was checked from the project page opened by clicking the new card.
 - Evidence: test-results/artifacts/1b-row-25-TC-25-01-Create-a-project-with-client-and-lead-desktop/trace.zip
 
 ### TC-26-02 Start and complete a stage posts to the channel
@@ -139,6 +139,66 @@
 - Reason: The quick-add dialog shows no error when the create is refused: after POST /tasks answers 403 for a guest the dialog stays as typed (title still in the box, the 'Add task' button re-enabled) and nothing in it or on the page says the task was not created. QuickAdd.tsx's `create` mutation has no onError and renders no create.isError state, and the app has no global mutation-error handler (main.tsx QueryClient has only query defaults). The 'New task' sidebar button is shown to guests too. The 403 and 'no task created' clauses hold.
 - Evidence: test-results/artifacts/1b-row-37-TC-37-09-Guest-cannot-quick-add-desktop/trace.zip
 
+### TC-4-02 Inline marks toggle on and off with active state
+
+- Reason: Clicking <> after B/I/U/S strips those marks (TipTap's Code mark excludes every other mark; DocEditor.tsx uses StarterKit's Code unchanged), and H then does nothing on code text, so the six marks cannot all be applied to one selection as the case expects. Each mark does work on its own (checked on a second line)
+- Evidence: test-results/artifacts/1c-row-4-TC-4-02-Inline-ma-b3d34-n-and-off-with-active-state-desktop/trace.zip
+
+### TC-4-05 Add, edit and remove a link; default protocol https
+
+- Reason: Typing a scheme-less address (dotbox.kr/brief) and pressing Enter adds no link and shows no error: Link.setLink rejects it (TipTap 2.27 isAllowedUri regex refuses 'host/path'), so defaultProtocol 'https' is never applied by the toolbar (DocEditor.tsx applyLink). Steps 2-3 are verified with the full https URL. Also: the Remove button leaves the link in place (its handler calls setLinkValue("") then applyLink(), which still sees the old value and re-applies it)
+- Evidence: test-results/artifacts/1c-row-4-TC-4-05-Add-edit--40f28-link-default-protocol-https-desktop/trace.zip
+
+### TC-4-12 Pasted HTML is sanitised to the editor schema
+
+- Reason: The pasted <img src=x onerror=...> is not dropped: it becomes an imageBlock node (src "x", resolved to /docs/x) because the doc schema accepts images (ImageBlock parses img tags). onerror/onmouseover/javascript: are all gone and nothing executes, but the case expects only "x" and the anchor text to survive
+- Evidence: test-results/artifacts/1c-row-4-TC-4-12-Pasted-HT-ef0f7-itised-to-the-editor-schema-desktop/trace.zip
+
+### TC-5-11 Non-author member cannot delete; owner can
+
+- Reason: On the Docs index card menu the Delete item is enabled for a non-author member; the request is refused with 403 but the UI shows no error and no message (the card's delete mutation has no onError, DocsPage.tsx), so the failure is silent. Everything else in the case holds
+- Evidence: test-results/artifacts/1c-row-5-TC-5-11-Non-author-member-cannot-delete-owner-can-desktop/trace.zip
+
+### TC-8-06 Guest cannot tick or edit checklist items
+
+- Reason: A guest's rejected checklist save (403) is silent: the checkbox stays ticked and the typed text stays in the editor, the editor is not read-only, and no error appears anywhere on the page (DocsPage.tsx save mutation has no onError). The header does not say "Edited just now by Nadia", but the rejection is not surfaced either
+- Evidence: test-results/artifacts/1c-row-8-TC-8-06-Guest-cannot-tick-or-edit-checklist-items-desktop/trace.zip
+
+### TC-10-09 Guest cannot edit tables
+
+- Reason: For a guest the table toolbar (+ Row, + Col, - Row ...) is shown and enabled, the editor accepts typing, the rejected save (403) is silent, and no error appears (DocEditor.tsx never reads the role; the save mutation has no onError). The API refuses every write and the table is unchanged after reload
+- Evidence: test-results/artifacts/1c-row-10-TC-10-09-Guest-cannot-edit-tables-desktop/trace.zip
+
+### TC-11-01 Each banner variant inserts with the right icon and colour
+
+- Reason: Right after insert the banner is empty, and the Placeholder extension (includeChildren) decorates the empty banner itself: its ::before shows the text "Type '/' for blocks, or just start writing…" over the variant icon, overlapping the paragraph's own placeholder (DocEditor.tsx docExtensions + doc-editor.css .callout::before). The icon only appears once text is typed. Colour, classes, data-callout, internal label and caret placement are as the case says
+- Evidence: test-results/artifacts/1c-row-11-TC-11-01-Each-ba-404ac-h-the-right-icon-and-colour-desktop/trace.zip
+
+### TC-13-01 Drag-and-drop PNG inserts an image block at the drop position
+
+- Reason: POST /files answers 201 with image/png but the response has no documentId: FilesService.shape() (apps/api/src/modules/files/files.service.ts:147) returns taskId and channelId but not documentId (or expenseId). The row itself is stored with document_id set (read back from attachments below), the doc embeds the file and serves it
+- Evidence: test-results/artifacts/1c-row-13-TC-13-01-Drag-an-4d8cd--block-at-the-drop-position-desktop/trace.zip
+
+### TC-15-08 Crafted mention of a user from another organisation
+
+- Reason: A crafted mention of an Org B user is accepted: DocumentsService.update() (documents.service.ts, the mentionedUserIds loop) calls notifyDirect without checking that the receiver belongs to the doc's organisation, so a notifications row (organization_id = Org A, receiver = Omar) is inserted and NotificationsService.insertAndPush emits notification:new to Omar's personal socket room. Omar's socket received the push carrying "Sajol mentioned you in <Org A doc title>" (an Org A doc title leaked to a non-member). It is not listed by his inbox API (org-scoped query) or shown in his UI. Hardening item as the case anticipates
+- Evidence: test-results/artifacts/1c-row-15-TC-15-08-Crafted-c6a17-r-from-another-organisation-desktop/trace.zip
+
+### TC-61-09 Guest cannot attach or detach docs
+
+- Reason: A guest is shown "+ Attach existing doc" and "New doc" on a project's Docs tab (DocsTab.tsx does not check the role); "Attach" is refused by the API (403) but nothing tells the guest (the attach mutation has no onError), and the picker stays open. The case asks for the buttons hidden or an error toast
+- Evidence: test-results/artifacts/1c-row-61-TC-61-09-Guest-cannot-attach-or-detach-docs-desktop/trace.zip
+
+### TC-62-12 Content PATCH by a viewer without access is refused
+
+- Reason: P0: the document write paths never check the viewer. As Karim (a member with no access to a doc restricted to Sajol, who gets 403 on GET) PATCH title answers 200 (title became "pwned"), PATCH content answers 200 (content replaced), POST /duplicate answers 201 (an unrestricted copy of the doc is created, readable by anyone, so the restricted text leaks) and POST /links answers 201 (a project link was added). Cause: documents.controller.ts update/duplicate/addLink/removeLink/archive pass no viewer and DocumentsService.update()/duplicate()/addLink() call this.get(orgId, id) without the viewer (documents.service.ts: update l.199, addLink l.529, duplicate l.547; removeLink l.541 and archive l.562 likewise), while read paths (get, pdf, list, share, comments) do pass it. The case itself expects this to be a P0 defect
+- Evidence: test-results/artifacts/1c-row-62-TC-62-12-Content-3a492-r-without-access-is-refused-desktop/trace.zip
+
+### TC-69-07 Cross-organisation star and org-scoped lists
+
+- Reason: The case steps hold (step 1 answers 404 when the doc was never starred; lists are org-scoped), but the star toggle is not org-scoped once a star row exists: with B1 already starred in Org B, POST /documents/B1/star sent with x-org-id = Org A answers 201 {starred:false} and deletes the Org B star row (DocumentsService.toggleStar, documents.service.ts l.287: the existing-star lookup and delete use only documentId + userId; the org check this.get(orgId, ...) runs only on the insert branch). Low severity (the same user's own star) but it breaks "stars are scoped by organization_id"
+- Evidence: test-results/artifacts/1c-row-69-TC-69-07-Cross-o-14cea-n-star-and-org-scoped-lists-desktop/trace.zip
+
 ### TC-77-02 Follow a project and receive project_activity for chat-feed events
 
 - Reason: Creating a task in a followed project sends Rafi nothing: TasksService.create posts no project event (only completion goes through chatEvents.postForList), although the case lists "create a task in P" among the events that must reach followers. Every other listed event (complete a task, stage change, milestone reached, doc created and shared in the project) does produce its project_activity row.
@@ -161,7 +221,7 @@
 
 ### TC-84-03 Direct URL to a hidden project shows not-found
 
-- Reason: Opening a hidden project's URL makes the page call sub-resources that SUCCEED for a member who is not on the project: /api/time/summary/bbad5418-ebbb-4463-abfc-3b535c6e8408 -> 200, /api/time/entries -> 200. The case expects 404 for the project and no successful sub-resource call, and no budget in any response. GET /api/time/summary/:projectId has no ProjectAccessService check and returns the hidden project's budgetAmount (98765 in this test) to the non-member; GET /api/time/entries?projectId=<id> also answers 200.
+- Reason: Opening a hidden project's URL makes the page call sub-resources that SUCCEED for a member who is not on the project: /api/time/entries -> 200, /api/time/summary/368aa9e7-2967-4ff9-9f5a-ebe70d2f3aaa -> 200. The case expects 404 for the project and no successful sub-resource call, and no budget in any response. GET /api/time/summary/:projectId has no ProjectAccessService check and returns the hidden project's budgetAmount (98765 in this test) to the non-member; GET /api/time/entries?projectId=<id> also answers 200.
 - Evidence: test-results/artifacts/1a-row-84-TC-84-03-Direct--97721-den-project-shows-not-found-desktop/trace.zip
 
 ### TC-84-04 Lists and tasks inside a hidden project are 404
