@@ -1,13 +1,13 @@
 # P0 acceptance results
 
-647 cases: 63 pass, 7 fail, 2 blocked, 575 not_run
+647 cases: 153 pass, 37 fail, 4 blocked, 453 not_run
 
 ## By phase
 
 | Phase | pass | fail | blocked | not_run | total |
 |---|---|---|---|---|---|
 | 1a | 63 | 7 | 2 | 0 | 72 |
-| 1b | 0 | 0 | 0 | 122 | 122 |
+| 1b | 90 | 30 | 2 | 0 | 122 |
 | 1c | 0 | 0 | 0 | 64 | 64 |
 | 2a | 0 | 0 | 0 | 70 | 70 |
 | 2b | 0 | 0 | 0 | 72 | 72 |
@@ -15,7 +15,7 @@
 | 3a | 0 | 0 | 0 | 39 | 39 |
 | 4a | 0 | 0 | 0 | 43 | 43 |
 | 5a | 0 | 0 | 0 | 74 | 74 |
-| **Total** | 63 | 7 | 2 | 575 | 647 |
+| **Total** | 153 | 37 | 4 | 453 | 647 |
 
 ## By module
 
@@ -26,18 +26,133 @@
 | Chat | 0 | 0 | 0 | 52 | 52 |
 | Contracts | 0 | 0 | 0 | 18 | 18 |
 | CRM | 0 | 0 | 0 | 43 | 43 |
-| Dashboards | 0 | 0 | 0 | 31 | 31 |
+| Dashboards | 9 | 3 | 0 | 19 | 31 |
 | Docs | 0 | 0 | 0 | 134 | 134 |
-| Inbox | 0 | 0 | 0 | 34 | 34 |
-| Other | 0 | 0 | 0 | 60 | 60 |
-| Productivity | 0 | 0 | 0 | 59 | 59 |
+| Inbox | 10 | 3 | 1 | 20 | 34 |
+| Other | 13 | 2 | 1 | 44 | 60 |
+| Productivity | 18 | 2 | 0 | 39 | 59 |
 | Reporting | 0 | 0 | 0 | 14 | 14 |
 | Resource Planning | 0 | 0 | 0 | 10 | 10 |
 | Settings | 17 | 0 | 0 | 34 | 51 |
-| Tasks | 0 | 0 | 0 | 78 | 78 |
-| **Total** | 63 | 7 | 2 | 575 | 647 |
+| Tasks | 40 | 20 | 0 | 18 | 78 |
+| **Total** | 153 | 37 | 4 | 453 | 647 |
 
-## Failures (7)
+## Failures (37)
+
+### TC-2-06 Guest cannot upload or delete attachments
+
+- Reason: The guest's Attachments block still renders the 📎 Attach button and a × on each file, and an empty task shows the contributor hint 'Drop files here, paste a screenshot, or attach from your computer.' instead of 'No attachments.'. TaskCollaboration.tsx:223 renders <TaskAttachments taskId={taskId} /> without canEdit, so TaskAttachments.tsx's canEdit defaults to true for every role. The API half holds: guest POST /files and DELETE /files/:id both answer 403.
+- Evidence: test-results/artifacts/1b-row-2-TC-2-06-Guest-cannot-upload-or-delete-attachments-desktop/trace.zip
+
+### TC-2-08 Attachment list respects project visibility
+
+- Reason: POST /files with a taskId on a project the member is not on answers 201 and stores the file on that task (GET /files?taskId= does correctly answer 404 'Task not found'). FilesController.upload (files.controller.ts) never calls access.assertTask, and FilesService.upload (files.service.ts:46) only checks that the task is in the caller's organization.
+- Evidence: test-results/artifacts/1b-row-2-TC-2-08-Attachment-list-respects-project-visibility-desktop/trace.zip
+
+### TC-2-09 Cross-organization upload and listing is blocked
+
+- Reason: GET /files?taskId=<org A task> answers 404 'Task not found' for a plain member of org B but 200 [] for an org B owner/admin, not the 404 the case expects. FilesController.list calls access.assertTask, whose isAdmin shortcut (project-access.service.ts:69) returns before any task lookup, then FilesService.listForTask just filters by org and returns []. No org A data leaks (POST and DELETE do answer 404 for both roles).
+- Evidence: test-results/artifacts/1b-row-2-TC-2-09-Cross-org-d21e2-load-and-listing-is-blocked-desktop/trace.zip
+
+### TC-24-01 Create a task from the list quick input
+
+- Reason: The task created from the quick input carries no PM-nnn reference: tasks.reference stays null for every task created through POST /tasks (TasksService.create, tasks.service.ts:276, never assigns one), so the list row has no reference. Everything else in the case holds (201, row in the 'To Do' group, input clears, 'created this task' activity).
+- Evidence: test-results/artifacts/1b-row-24-TC-24-01-Create-a-task-from-the-list-quick-input-desktop/trace.zip
+
+### TC-24-03 Moving to a done status stamps completion and posts to chat
+
+- Reason: (1) The panel's Activity tab does not show the change just made: TaskDetail's save.onSuccess (TaskDetail.tsx, the `save` mutation) invalidates only ["task", id] and ["tasks", listId], never ["activity", id] (TaskCollaboration.tsx), so the open panel keeps showing 'created this task' only until it is closed and reopened (after which 'marked this complete (In Progress → Done)' is there). (2) The channel line reads 'completed <title>' without the PM-nnn reference because POST /tasks never assigns task.reference (see TC-24-01).
+- Evidence: test-results/artifacts/1b-row-24-TC-24-03-Moving--75ce0-ompletion-and-posts-to-chat-desktop/trace.zip
+
+### TC-24-08 Viewer role cannot edit; non-member gets 404
+
+- Reason: POST /tasks/:id/assignees accepts a project viewer: TasksController.addAssignee (tasks.controller.ts, the @Post(':id/assignees') handler) has @Roles but never calls access.assertCanContributeTask, unlike PATCH /tasks/:id, so a viewer can assign anyone to a Harbour task (200) while the same viewer's PATCH correctly answers 403 "You're a viewer on this project - read-only". The Delta checks (API 404, page 'That task could not be found.') hold.
+- Evidence: test-results/artifacts/1b-row-24-TC-24-08-Viewer--af4c2-ot-edit-non-member-gets-404-desktop/trace.zip
+
+### TC-24-11 Cross-tenant task access is blocked
+
+- Reason: POST /tasks with the listId of another organization's list answers 201 instead of 404 'List not found': TasksController.create calls access.assertCanContributeList, which returns immediately for an admin (project-access.service.ts:76 isAdmin shortcut) without looking the list up, and TasksService.create (tasks.service.ts:276) inserts the row with the caller's organizationId and the foreign listId without validating the list. The planted row is not visible in org A's own list reads (they filter by organization), and the GET/PATCH/assignees/DELETE halves all answer 404 'Task not found' as expected.
+- Evidence: test-results/artifacts/1b-row-24-TC-24-11-Cross-tenant-task-access-is-blocked-desktop/trace.zip
+
+### TC-25-01 Create a project with client and lead
+
+- Reason: After Create the dialog closes but the app stays on /projects instead of opening /projects/4951eb37-6cb2-42fc-9b4b-973be275b6be: NewProjectDialog's create.onSuccess (ProjectsPage.tsx) only invalidates queries and calls onClose(), it never navigates. Every other clause below was checked from the project page opened by clicking the new card.
+- Evidence: test-results/artifacts/1b-row-25-TC-25-01-Create-a-project-with-client-and-lead-desktop/trace.zip
+
+### TC-26-02 Start and complete a stage posts to the channel
+
+- Reason: Completing a stage from 0% leaves progress at 0%, so the green bar is an empty track: the bar element is bg-green-500 (ProjectPage.tsx stage card) but its width is progressPct, and StagesService.update (stages.service.ts, the completed branch) sets completedAt/startedAt only, never progressPct. The case's user-visible clause (Completed with a green bar) is not met.
+- Evidence: test-results/artifacts/1b-row-26-TC-26-02-Start-a-6380e--stage-posts-to-the-channel-desktop/trace.zip
+
+### TC-26-06 Contributor and guest cannot manage stages
+
+- Reason: A plain member can manage stages through the API: PATCH /stages/:id {status:'completed'} answers 200 and POST /projects/:id/stages answers 201 for a contributor on the project, where the case expects 403. StagesController.update/create/reorder/applyTemplate (stages.controller.ts) carry only @Roles('owner','admin','member') and never call access.assertCanManage, which ProjectsController uses for project edits. (The UI correctly hides the controls, guest POST answers 403 and member DELETE answers 403 via @Roles('owner','admin').)
+- Evidence: test-results/artifacts/1b-row-26-TC-26-06-Contrib-ce606--guest-cannot-manage-stages-desktop/trace.zip
+
+### TC-26-07 Cross-org stage access
+
+- Reason: GET /stages/:id/activity for another organization's stage answers 200 (an empty timeline) instead of 404 'Stage not found': StagesController.activity (stages.controller.ts) calls StagesService.activityFor, which only runs activity.listFor(orgId, 'stage', id) and never loads the stage. No org A rows are returned. PATCH /stages/:id, DELETE /stages/:id and POST /projects/:id/stages do answer 404.
+- Evidence: test-results/artifacts/1b-row-26-TC-26-07-Cross-org-stage-access-desktop/trace.zip
+
+### TC-29-03 Complete and reopen a subtask
+
+- Reason: The board card (and the list row) counter does not follow a completed subtask: GET /tasks?listId loads `subtasks: true` (TasksService.listByList, tasks.service.ts:93) without the `status` relation, so the web's `s.status?.category === 'done'` (BoardView.tsx:152, ListView.tsx:103) is never true and the card keeps '☑ 0/1' where the case expects '☑ 1/1'. The panel heading (from GET /tasks/:id, which does load status) does show (1/1). Complete/reopen statuses, strike-through and the absence of a channel line all behave as the case says.
+- Evidence: test-results/artifacts/1b-row-29-TC-29-03-Complete-and-reopen-a-subtask-desktop/trace.zip
+
+### TC-29-06 Only admins can delete subtasks
+
+- Reason: An archived (deleted) subtask keeps showing under its parent: DELETE /tasks/:id only sets archivedAt (TasksService.remove, tasks.service.ts:672) and TasksService.findOne (tasks.service.ts:110) loads `subtasks` with no archivedAt filter, so GET /tasks/:parent still lists it. After Sajol clicks the cross, the row stays in the panel and the heading stays 'Subtasks (0/1)' instead of dropping; the activity entry 'archived' is recorded and the DELETE returns 200.
+- Evidence: test-results/artifacts/1b-row-29-TC-29-06-Only-admins-can-delete-subtasks-desktop/trace.zip
+
+### TC-30-01 Add an existing tag from the picker
+
+- Reason: The task panel's Activity tab does not show the tag just added: TagsField (TaskExtras.tsx, `add` mutation onSuccess=refresh) invalidates only ['task', id] and ['tasks'], never ['activity', id] (the feed query in TaskCollaboration.tsx, staleTime 5 s), so in the same session (panel open or re-opened) the new 'added the tag design' row is missing until a page reload. The API records it (activity action tagged, to: design) and the pill, list row, board card and picker clauses all pass. Same root cause as the TC-24-03 finding. \| case-drift: case says POST /tasks/:id/tags returns 200; it answers 201 (NestJS default, no @HttpCode). Asserted as 2xx, every other clause kept.
+- Evidence: test-results/artifacts/1b-row-30-TC-30-01-Add-an-existing-tag-from-the-picker-desktop/trace.zip
+
+### TC-32-01 Add a milestone with a target date
+
+- Reason: A milestone's target date is shown in the viewer's local zone although it is stored as UTC midnight: ProjectMilestones (ProjectPage.tsx, the 'Target ...' line) formats it with fmtShortDate (lib/format.ts:34, new Date(iso).toLocaleDateString without timeZone: 'UTC'). Entering 2026-10-15 and clicking Add milestone stores 2026-10-15T00:00:00.000Z; a browser west of Greenwich (probed here with America/Los_Angeles) shows 'Target Oct 14' on that row, and the row is flagged 'past target' a day early. In a UTC browser (the main run of this test) every clause of the case holds. (The task panel's milestone picker and the activity feed do format with timeZone: 'UTC'.)
+- Evidence: test-results/artifacts/1b-row-32-TC-32-01-Add-a-milestone-with-a-target-date-desktop/trace.zip
+
+### TC-32-05 Contributor cannot add or delete milestones
+
+- Reason: A contributor can edit a milestone through the API: PATCH /milestones/:id answers 200 for a plain contributor (the project page hides every control from him, but the endpoint does not enforce it). MilestonesController.update (milestones.controller.ts, the @Patch('milestones/:id') handler) carries only @Roles('owner','admin','member') and never calls access.assertCanManage / assertProject, unlike create; the same handler lets any member mark a milestone reached (which posts to the project channel), retarget it or make it client-visible, and, by the code, nothing restricts it to milestones of projects the caller is on. The case's own clauses (no add form / Remove / date / Client-visible controls in the UI; POST 403 'Only the project lead can do that'; DELETE 403) all hold - the finding comes from an extra probe on the controls the UI hides.
+- Evidence: test-results/artifacts/1b-row-32-TC-32-05-Contrib-9c319-ot-add-or-delete-milestones-desktop/trace.zip
+
+### TC-32-08 Cross-org milestone access
+
+- Reason: GET /milestones/:id/activity for another organization's milestone answers 200 (an empty list) instead of 404 'Milestone not found': MilestonesController.activity -> MilestonesService.activityFor (milestones.service.ts, activityFor) only runs activity.listFor(orgId, 'milestone', id) and never loads the milestone. No org A rows are returned (the query is org-scoped), PATCH and DELETE do answer 404 'Milestone not found', and the task link answers 400 'That milestone belongs to a different project'.
+- Evidence: test-results/artifacts/1b-row-32-TC-32-08-Cross-org-milestone-access-desktop/trace.zip
+
+### TC-34-06 Guest reads activity on visible tasks only
+
+- Reason: A guest can read the activity of a task in a project she is not on: GET /tasks/:id/activity answers 200 with the rows for a Harbour task Nadia has no access to (GET /tasks/:id for the same task answers 404). TasksController.activity (tasks.controller.ts, the @Get(':id/activity') handler) passes straight to TasksService.activityFor, which only calls findOne(orgId, id) (tenant check) and never access.assertTask; every sibling read (GET /tasks/:id) does call assertTask. The rows leak actor names and field changes. The Riverside panel renders its rows as expected.
+- Evidence: test-results/artifacts/1b-row-34-TC-34-06-Guest-r-c18a8-ivity-on-visible-tasks-only-desktop/trace.zip
+
+### TC-37-02 Date phrase matrix
+
+- Reason: (1) 'day after tomorrow' is read as 'tomorrow': parseQuickAdd (apps/web/src/lib/quickParse.ts) tests /\s(tomorrow\|tmr\|tmrw)\s/ BEFORE /\s(day after tomorrow)\s/, so the shorter word matches inside the phrase and the chip shows Tue, Sep 22 (the title keeps the leftover 'day after') where the case expects Wed, Sep 23; the later branch can never match. Every other phrase of the case's table matches. (2) 'in 1 month' skips a month when the day does not exist next month: parseQuickAdd (apps/web/src/lib/quickParse.ts, the `in N months` branch) does due.setMonth(due.getMonth() + n) on the day-of-month, so on Oct 31 it lands on Dec 1 (Nov 31 overflows) instead of staying in November. The case's own table (today = Mon 2026-09-21, and the real run date) passes in full; the month-end pin below is an extra probe of the same phrase.
+- Evidence: test-results/artifacts/1b-row-37-TC-37-02-Date-phrase-matrix-desktop/trace.zip
+
+### TC-37-09 Guest cannot quick-add
+
+- Reason: The quick-add dialog shows no error when the create is refused: after POST /tasks answers 403 for a guest the dialog stays as typed (title still in the box, the 'Add task' button re-enabled) and nothing in it or on the page says the task was not created. QuickAdd.tsx's `create` mutation has no onError and renders no create.isError state, and the app has no global mutation-error handler (main.tsx QueryClient has only query defaults). The 'New task' sidebar button is shown to guests too. The 403 and 'no task created' clauses hold.
+- Evidence: test-results/artifacts/1b-row-37-TC-37-09-Guest-cannot-quick-add-desktop/trace.zip
+
+### TC-77-02 Follow a project and receive project_activity for chat-feed events
+
+- Reason: Creating a task in a followed project sends Rafi nothing: TasksService.create posts no project event (only completion goes through chatEvents.postForList), although the case lists "create a task in P" among the events that must reach followers. Every other listed event (complete a task, stage change, milestone reached, doc created and shared in the project) does produce its project_activity row.
+- Evidence: test-results/artifacts/1b-row-77-TC-77-02-Follow--da0b8-tivity-for-chat-feed-events-desktop/trace.zip
+
+### TC-77-10 Following an entity you cannot access must not leak its activity
+
+- Reason: POST /notifications/follows accepts a project the caller cannot open: The follow is accepted (201) for Rafi (org member, not a project member; GET /projects/P is 404 for him) and for guest Nadia, and, which is what fails the case (it tolerates an accepted follow only if nothing is delivered), every later project event is fanned out to him as project_activity, with task titles and doc names in the title. NotificationsController.follow / NotificationsService.follow (notifications.controller.ts:106, notifications.service.ts:612) have no access check and notifyFollowers (notifications.service.ts:657) fans out to every follows row without re-checking access: a P0 broken-access-control defect, as the case predicts.
+- Evidence: test-results/artifacts/1b-row-77-TC-77-10-Followi-efb65--must-not-leak-its-activity-desktop/trace.zip
+
+### TC-77-11 Cross-organization follow attempts produce no notifications in either workspace
+
+- Reason: POST /notifications/follows accepts a task from another workspace: Nadia (Org A only) is given a follow row for Org B's task TB, and when Mina (Org B) comments on TB a notifications row for receiver Nadia is written with Org B's organization_id (a non-member of that workspace). The follow endpoint checks neither that the entity exists in the caller's workspace nor that the caller may see it (notifications.service.ts:612 follow(), controller notifications.controller.ts:106); followersOf (notifications.service.ts:651) is not scoped by organization, so fan-out crosses the tenant boundary. A P0 defect, as the case predicts.
+- Evidence: test-results/artifacts/1b-row-77-TC-77-11-Cross-o-2c60b-cations-in-either-workspace-desktop/trace.zip
 
 ### TC-82-05 Guest is blocked from finance, rates, reports and settings writes
 
@@ -46,7 +161,7 @@
 
 ### TC-84-03 Direct URL to a hidden project shows not-found
 
-- Reason: Opening a hidden project's URL makes the page call sub-resources that SUCCEED for a member who is not on the project: /api/time/summary/1b60afb5-382f-4ddc-8c94-368d5ce3ebf0 -> 200, /api/time/entries -> 200. The case expects 404 for the project and no successful sub-resource call, and no budget in any response. GET /api/time/summary/:projectId has no ProjectAccessService check and returns the hidden project's budgetAmount (98765 in this test) to the non-member; GET /api/time/entries?projectId=<id> also answers 200.
+- Reason: Opening a hidden project's URL makes the page call sub-resources that SUCCEED for a member who is not on the project: /api/time/summary/bbad5418-ebbb-4463-abfc-3b535c6e8408 -> 200, /api/time/entries -> 200. The case expects 404 for the project and no successful sub-resource call, and no budget in any response. GET /api/time/summary/:projectId has no ProjectAccessService check and returns the hidden project's budgetAmount (98765 in this test) to the non-member; GET /api/time/entries?projectId=<id> also answers 200.
 - Evidence: test-results/artifacts/1a-row-84-TC-84-03-Direct--97721-den-project-shows-not-found-desktop/trace.zip
 
 ### TC-84-04 Lists and tasks inside a hidden project are 404
@@ -73,4 +188,39 @@
 
 - Reason: With the browser clock pinned at local midday, the Deactivate panel's default 'Last day' is today with the hint 'Access ends right now.', but the web sends endDate = today 23:59:59 (local). WorkspaceService.deactivateMember treats endDate > now as scheduled (deactivated_at stays null, end_date = tonight), so the member keeps full access until midnight: the account is NOT blocked. Enforcement itself works (a deactivation with no endDate blocks at once; asserted as a control). (case TC-86-03 documents exactly this: the UI copy promises immediate access loss.)
 - Evidence: test-results/artifacts/1a-row-86-TC-86-03-Default-60fa1-the-API-receives-end-of-day-desktop/trace.zip
+
+### TC-87-06 Member cannot read or edit another member's entries; admin can
+
+- Reason: A plain member reads every colleague's time by simply omitting userId: GET /api/time/entries (no query) returns all of the workspace's entries, with each person's name, project, task and description. The case's step 1 (?userId=<Mina> -> 403) does hold, but TimeService.list/resolveUser (time.service.ts) only checks an explicit userId and applies no per-user filter when none is given, although its own comment says "Members see their own". The web Time Tracking page calls exactly that unfiltered route.
+- Evidence: test-results/artifacts/1b-row-87-TC-87-06-Member--ab97d--member-s-entries-admin-can-desktop/trace.zip
+
+### TC-90-01 Start and stop a timer from the sidebar
+
+- Reason: After Stop the sidebar does not return to the project select: it keeps showing the running timer (clock and Stop button) until the page is reloaded. POST /time/stop succeeds (entry closed, endedAt set), but the refetch of GET /api/time/running answers 200 with an EMPTY body when nothing runs (TimeController.running returns null), and the web client's request() calls res.json() on it (apps/web/src/lib/api.ts, request(): only 204 is special-cased), which throws; react-query keeps the stale running timer as data (TimerBar.tsx useQuery 'timer'). The same stale state would follow any stop from a task card. \| case-drift: case says POST /time/stop answers 200; it answers 201 (NestJS default, no @HttpCode), asserted as 2xx. Also: the case waits 65 seconds and expects "00:01:05" and durationSeconds 65±1. Elapsed time must not be asserted against the wall clock, so the running timer's start is moved back 65 s in the table right after ▶, and the clock / duration are asserted as 65 s plus the few seconds the test itself takes (clock 00:01:05 to 00:01:29, durationSeconds 65 to 95). Everything else is as written.
+- Evidence: test-results/artifacts/1b-row-90-TC-90-01-Start-and-stop-a-timer-from-the-sidebar-desktop/trace.zip
+
+### TC-99-10 Cross-organization project id never resolves
+
+- Reason: GET /projects/<orgB id>/activity answers 200 {entries:[],statuses:{},users:{}} for another organisation's project instead of 404 "Project not found" (the other endpoints /members, /stages, /milestones and GET /projects/:id do 404); no Org B data leaks. ProjectsController.activity: access.assertProject passes for a missing/foreign id when the viewer is an admin/owner, and listForProject just filters by org.
+- Evidence: test-results/artifacts/1b-row-99-TC-99-10-Cross-o-faac0-n-project-id-never-resolves-desktop/trace.zip
+
+### TC-100-06 Archived and trashed projects excluded unless the status filter asks for archived
+
+- Reason: With Status = All statuses the Overview lists the trashed project Y (status active, archivedAt set) next to X: the page asks GET /projects?archived=true, which returns every row incl. archivedAt-set ones, and the page filters only on status. The case says Y must NOT appear in All (it also leaks into the CSV export). \| case-drift: the case says X is 'status archived (archivedAt null)'; the API stamps archivedAt when status becomes archived, so archivedAt is cleared on X by an arrangement UPDATE to reach the stated precondition.
+- Evidence: test-results/artifacts/1b-row-100-TC-100-06-Archi-e6ba0-us-filter-asks-for-archived-desktop/trace.zip
+
+### TC-102-10 Cross-organization isolation of the feed
+
+- Reason: GET /projects/<other org's project id>/activity answers 200 {entries:[],statuses:{},users:{}} for an admin/owner instead of 404 (same cause as TC-99-10): ProjectAccessService.assertProject lets owners/admins through for any id and ActivityService.listForProject returns an empty feed when the project is not in the caller's org. No Org B data is returned.
+- Evidence: test-results/artifacts/1b-row-102-TC-102-10-Cross-53835-ation-isolation-of-the-feed-desktop/trace.zip
+
+### TC-123-09 Wildcard and injection characters are treated literally
+
+- Reason: The Docs group treats % and _ as wildcards: searching "0%" returns a document without a literal "0%" and "a_b" returns the document "aXb notes" (SearchService.searchDocs -> DocumentsService.list builds `%${q}%` from the raw query without escaping % and _). Tasks, Contacts, Companies, Chat and Comments escape correctly; no 500s, tables intact. \| case-drift: search needs at least 2 characters (GlobalSearch UI and SearchService both return nothing for 1), so the single-character queries of the case are adapted keeping the intent: "%" -> "0%" (must match only the literal "100% done") and "\" -> "0\" (a backslash after a character); the lone "%" and "\" are asserted to answer 200 with no groups.
+- Evidence: test-results/artifacts/1b-row-123-TC-123-09-Wildc-b2cdc-cters-are-treated-literally-desktop/trace.zip
+
+### TC-125-06 Guest and client roles cannot use the Trash
+
+- Reason: The sidebar shows the Trash item to guests: Sidebar.tsx renders <NavLink to="/trash"> unconditionally (only the Settings section is role-gated), while the case expects it hidden for guest/client roles. The API itself is correct (403). \| case-drift: Orbit has no 'client' membership role (clients use token portal links); the client-role member of the case is a second guest (Kim).
+- Evidence: test-results/artifacts/1b-row-125-TC-125-06-Guest-1a748--roles-cannot-use-the-Trash-desktop/trace.zip
 
