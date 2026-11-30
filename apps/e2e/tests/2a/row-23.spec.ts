@@ -11,7 +11,7 @@ const SOCKET_URL = API_URL.replace(/\/api$/, "");
 
 test("TC-23-01 Presence pill shows and clears as people open and leave a doc", async ({ as, api, caseDrift, finding }) => {
   finding("closing the tab does not clear the closed user from the others' pill: after Sajol's tab is closed Rafi's pill still reads \"2 here\" (tooltip \"Sajol, Mina have this doc open\") well past the case's 5 s; ChatGateway.handleDisconnect reads client.rooms in the disconnect handler, where socket.io has already emptied it, so no doc:presence is re-emitted (it only clears when someone sends doc:leave or joins)");
-  finding("the web app's doc:join is dropped when the page is opened by URL: DocsPage emits it on connect, but ChatGateway.handleConnection sets the socket identity only after an async token verify, so docJoin answers unauthorized and nothing retries; presence then does not appear (the steps below open /docs/<id> by URL as the case says)");
+  finding("the web app's doc:join is dropped when the page is opened by URL: DocsPage.tsx:303 emits it on connect, but ChatGateway.handleConnection (chat.gateway.ts:45-80) sets the socket identity only after an async token verify, so docJoin answers unauthorized and nothing retries; presence then does not appear (the steps below open /docs/<id> by URL as the case says)");
   caseDrift("the case waits 5 s for the pill to clear; the test waits on the pill itself (auto-waiting expect) instead of a fixed pause");
   test.slow();
   const sajol = await api("sajol");

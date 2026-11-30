@@ -62,10 +62,10 @@ test("TC-9-02 Enter in the summary moves into the content; opens a closed toggle
   await expect(summary).toHaveText("Summary text");
 
   // 1: caret at the end of the summary, Enter, type
-  await summary.click();
-  await lineEnd(page); // "caret at the end of the summary"
+  const box = (await summary.boundingBox())!;
+  await summary.click({ position: { x: box.width - 2, y: box.height / 2 } }); // a click in the empty space right of the text puts the caret at the end of the summary
   await page.keyboard.press("Enter");
-  expect(await caretIn(page, ".toggle-content")).toBe(true);
+  await expect.poll(() => caretIn(page, ".toggle-content")).toBe(true);
   await page.keyboard.type("Body text");
   await expect(summary).toHaveText("Summary text"); // not split
   await expect(content).toHaveText("Body text");
