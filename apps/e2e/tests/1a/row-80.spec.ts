@@ -1,14 +1,15 @@
 import { test, expect } from "../../src/fixtures.js";
 import { WEB_URL } from "../../src/stack-env.js";
-import { bearer, forgeToken, fresh, injectSession, newWorkspace, openSettingsSection, subjectOf, tokenFor, uiSignIn, withSql } from "./auth-helpers.js";
+import { bearer, forgeToken, fresh, injectSession, newWorkspace, openSettingsSection, subjectOf, tokenFor, uiSignIn } from "./auth-helpers.js";
 
 const GOOGLE = { provider: "google", providers: ["google"] };
 
-test("TC-80-01 Owner sets the Google Workspace domain", async ({ as, api }) => {
-  const page = await as("sakif");
-  const sakif = await api("sakif");
-  try {
-    await page.goto("/");
+test("TC-80-01 Owner sets the Google Workspace domain", async ({ page, baseline }) => {
+  // Throwaway workspace (its owner plays Sakif): Org A's ssoDomain is read by other tests running in parallel.
+  const ws = await newWorkspace(baseline.orgA.id, "SSO Owner Co");
+  const sakif = await bearer(await tokenFor(ws.owner), ws.orgId);
+  {
+    await uiSignIn(page, ws.owner.email, ws.owner.password);
     await openSettingsSection(page, "Sign-in & SSO");
     const input = page.getByLabel("Google Workspace domain");
     await expect(input).toHaveValue("");
@@ -25,9 +26,7 @@ test("TC-80-01 Owner sets the Google Workspace domain", async ({ as, api }) => {
     expect(body).toHaveProperty("googleProviderHint");
     await expect(input).toHaveValue("4s.digital");
     await expect(save).toHaveCount(0);
-    expect((await (await sakif.get("/auth/sso")).json()).ssoDomain).toBe("4s.digital"); // persisted on the organization
-  } finally {
-    await sakif.patch("/auth/sso", { data: { ssoDomain: null } });
+    expect((await (await sakif.get("auth/sso")).json()).ssoDomain).toBe("4s.digital"); // persisted on the organization
   }
 });
 
@@ -124,8 +123,9 @@ test("TC-80-09 Deactivated member is not re-joined by SSO", async ({ page, basel
   await injectSession(page, token, payload);
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Your access to SSO Offboard Co has ended" })).toBeVisible();
-  const rows = await withSql((sql) => sql`select deactivated_at from memberships where user_id = ${rafi.id} and organization_id = ${ws.orgId}`);
-  expect(rows[0]!.deactivated_at).not.toBeNull();
+  // Still deactivated (not re-joined): the People list says so.
+  const people = (await (await owner.get("members?includeDeactivated=true")).json()) as { id: string; accessEnded: boolean }[];
+  expect(people.find((m) => m.id === rafi.id)?.accessEnded).toBe(true);
 });
 
 test("TC-80-11 Member and guest cannot change the SSO domain", async ({ as, api }) => {

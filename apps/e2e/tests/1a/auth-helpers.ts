@@ -18,7 +18,10 @@ export function seedEnv(): SeedEnv {
   return { SUPABASE_URL: e.SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY: e.SUPABASE_SERVICE_ROLE_KEY, DATABASE_URL: e.DATABASE_URL, API_URL };
 }
 
-/** Local Postgres: used to ARRANGE preconditions and to read rows the case names (sign_in_attempts, mfa_*), never to replace a UI/API check. */
+/**
+ * Local Postgres. Allowed to ARRANGE preconditions, and to VERIFY a clause only when the case's expected text itself names stored state
+ * (a table/column/row) that no API or UI exposes. Anything the product exposes is verified through the API/UI, never here.
+ */
 export async function withSql<T>(fn: (sql: postgres.Sql) => Promise<T>): Promise<T> {
   const sql = postgres(stackEnv().DATABASE_URL, { max: 1, onnotice: () => {} });
   try {

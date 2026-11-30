@@ -119,9 +119,10 @@ test("TC-82-07 Transfer ownership end to end", async ({ browser, baseline, caseD
   expect([200, 201]).toContain(res.status());
   expect(await res.json()).toEqual({ ownerId: sajol.id, previousOwnerRole: "admin" });
 
-  const roles = await withSql((sql) => sql<{ user_id: string; role: string }[]>`select user_id, role from memberships where organization_id = ${ws.orgId}`);
-  expect(roles.find((m) => m.user_id === sajol.id)?.role).toBe("owner");
-  expect(roles.find((m) => m.user_id === ws.owner.id)?.role).toBe("admin");
+  const roles = (await (await (await bearer(await tokenFor(sajol), ws.orgId)).get("members")).json()) as { id: string; role: string }[];
+  expect(roles.find((m) => m.id === sajol.id)?.role).toBe("owner");
+  expect(roles.find((m) => m.id === ws.owner.id)?.role).toBe("admin");
+  // Verifies "organizations.owner_id = Sajol": named by the case; no API returns owner_id (the response's ownerId only echoes the request).
   const [org] = await withSql((sql) => sql<{ owner_id: string }[]>`select owner_id from organizations where id = ${ws.orgId}`);
   expect(org!.owner_id).toBe(sajol.id);
   const audit = (await (await (await bearer(await tokenFor(ws.owner), ws.orgId)).get("audit")).json()) as Audit;
@@ -169,10 +170,9 @@ test("TC-82-13 Role change with a foreign x-org-id is refused", async ({ api, ba
   const xfer = await sajol.post(`/members/${baseline.people.omar.id}/transfer-ownership`, { headers: foreign });
   expect(xfer.status()).toBe(403);
   expect((await xfer.json()).message).toBe("Not a member of this organization");
-  const rows = await withSql((sql) => sql<{ user_id: string; role: string }[]>`select user_id, role from memberships where organization_id = ${baseline.orgB.id}`);
-  expect(rows.find((m) => m.user_id === baseline.people.omar.id)?.role).toBe("member");
-  const [org] = await withSql((sql) => sql<{ owner_id: string }[]>`select owner_id from organizations where id = ${baseline.orgB.id}`);
-  expect(org!.owner_id).toBe(baseline.people.omar.id);
+  const rows = (await (await (await api("omar")).get("/members")).json()) as { id: string; role: string }[];
+  expect(rows.find((m) => m.id === baseline.people.omar.id)?.role).toBe("member");
+  expect(rows.find((m) => m.role === "owner")).toBeUndefined(); // no ownership moved either
 });
 
 test("TC-82-14 Demotion takes effect on the very next request", async ({ browser, baseline }) => {

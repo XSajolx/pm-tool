@@ -1,7 +1,7 @@
 import { test, expect } from "../../src/fixtures.js";
-import { WEB_URL } from "../../src/stack-env.js";
+import { WEB_URL, stackEnv } from "../../src/stack-env.js";
 import { apiSignIn, bearer, enrolTotp, fresh, newWorkspace, openSettingsSection, tokenFor, totp, uiSignIn, withSql } from "./auth-helpers.js";
-import type { Page } from "@playwright/test";
+import { request, type Page } from "@playwright/test";
 
 const BACKUP_CODE = /^[0-9a-f]{5}-[0-9a-f]{5}$/;
 const mfaPath = (suffix: string) => (u: string) => new URL(u).pathname === `/api/auth/${suffix}`;
@@ -13,7 +13,8 @@ const pageToken = (page: Page) =>
     return (JSON.parse(localStorage.getItem(k)!) as { access_token: string }).access_token;
   });
 
-const mfaEnrolledAt = async (userId: string) => (await withSql((sql) => sql<{ mfa_enrolled_at: Date | null }[]>`select mfa_enrolled_at from users where id = ${userId}`))[0]!.mfa_enrolled_at;
+/** users.mfa_enrolled_at as the product exposes it: GET /auth/mfa .enrolled (exempt from the 2FA gate, so an aal1 token works). */
+const isEnrolled = async (u: { id: string; email: string; password: string }) => (await (await bearer(await tokenFor(u))).get("auth/mfa").then((r) => r.json())).enrolled as boolean;
 
 /** Fresh admin who is already enrolled (the case's "Sajol enrolled"). */
 async function enrolledAdmin(orgId: string) {
@@ -42,7 +43,7 @@ test("TC-81-01 Enrol TOTP from Settings and receive ten backup codes", async ({ 
   expect(body.codes).toHaveLength(10);
   for (const c of body.codes) expect(c).toMatch(BACKUP_CODE);
   expect(body.left).toBe(10);
-  expect(await mfaEnrolledAt(u.id)).not.toBeNull();
+  expect(await isEnrolled(u)).toBe(true); // users.mfa_enrolled_at set
 
   await expect(page.getByText("Two-factor authentication is on.", { exact: true })).toBeVisible();
   for (const c of body.codes) await expect(page.getByText(c, { exact: true })).toBeVisible();
@@ -133,6 +134,7 @@ test("TC-81-05 Backup code verifies the session for 12 hours", async ({ page, ba
   await expect(page.getByRole("heading", { name: "Two-factor check" })).toHaveCount(0);
 
   const claims = JSON.parse(Buffer.from((await pageToken(page)).split(".")[1]!, "base64url").toString());
+  // Verifies "row in mfa_backup_sessions with expires_at ~ now+12h" and "used code has used_at set": named by the case, no API exposes either.
   const [sess] = await withSql((sql) => sql<{ session_id: string; expires_at: Date }[]>`select session_id, expires_at from mfa_backup_sessions where user_id = ${u.id}`);
   expect(sess!.session_id).toBe(claims.session_id);
   const hours = (sess!.expires_at.getTime() - before) / 3_600_000;
@@ -181,8 +183,7 @@ test("TC-81-10 Disabling 2FA requires a verified session", async ({ page, baseli
   const denied = await aal1.delete("auth/mfa");
   expect(denied.status()).toBe(403);
   expect((await denied.json()).message).toBe("Verify your second factor first");
-  const enrolledAt = await mfaEnrolledAt(u.id);
-  expect(enrolledAt).not.toBeNull();
+  expect(await isEnrolled(u)).toBe(true); // mfa_enrolled_at unchanged
 
   await uiSignIn(page, u.email, u.password);
   await page.getByPlaceholder("123 456").fill(totp(u.secret));
@@ -196,9 +197,12 @@ test("TC-81-10 Disabling 2FA requires a verified session", async ({ page, baseli
   expect(await r.json()).toEqual({ enrolled: false });
   await expect(page.getByText("Two-factor authentication is off.")).toBeVisible();
 
-  expect(await mfaEnrolledAt(u.id)).toBeNull();
-  const factors = await withSql((sql) => sql`select f.id from auth.mfa_factors f join auth.users au on au.id = f.user_id where au.email = ${u.email}`);
-  expect(factors).toHaveLength(0);
+  expect(await isEnrolled(u)).toBe(false);
+  // Factors unenrolled in Supabase: Supabase's own /user endpoint lists none.
+  const sess = await apiSignIn(u.email, u.password);
+  const sbUser = await (await request.newContext()).get(`${stackEnv().SUPABASE_URL}/auth/v1/user`, { headers: { apikey: stackEnv().SUPABASE_ANON_KEY, authorization: `Bearer ${sess.token}` } });
+  expect(((await sbUser.json()) as { factors?: unknown[] }).factors ?? []).toHaveLength(0);
+  // Verifies "mfa_backup_codes and mfa_backup_sessions rows deleted": named by the case; no API exposes the sessions table.
   expect(await withSql((sql) => sql`select 1 from mfa_backup_codes where user_id = ${u.id}`)).toHaveLength(0);
   expect(await withSql((sql) => sql`select 1 from mfa_backup_sessions where user_id = ${u.id}`)).toHaveLength(0);
 });
