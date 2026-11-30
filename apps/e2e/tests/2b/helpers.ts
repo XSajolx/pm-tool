@@ -5,13 +5,13 @@
  * Realtime cases use two browser contexts (two personas) and Playwright's auto-waiting expects; there are no fixed sleeps.
  */
 import { expect, request, type APIRequestContext, type Locator, type Page } from "@playwright/test";
-import { API_URL } from "../../src/stack-env.js";
-import { json, makeProject, requestPath } from "../1a/b-helpers.js";
+import { API_URL, INBOUND_EMAIL_SECRET } from "../../src/stack-env.js";
+import { json, makeProject, makeTask, requestPath } from "../1a/b-helpers.js";
 import { project, signedIn, workspace, ctxFor, withSql, pngBuffer, pdfBuffer, type Account, type Ws } from "../1b/helpers.js";
 import { anonymous, listen, type Listener } from "../2a/helpers.js";
 import { tokenFor, forgeToken } from "../1a/auth-helpers.js";
 
-export { json, makeProject, requestPath, project, signedIn, workspace, ctxFor, withSql, pngBuffer, pdfBuffer, anonymous, listen, tokenFor, forgeToken };
+export { json, makeProject, makeTask, requestPath, project, signedIn, workspace, ctxFor, withSql, pngBuffer, pdfBuffer, anonymous, listen, tokenFor, forgeToken };
 export type { Account, Ws, Listener };
 
 export const MESSAGE_403_MEMBER = "Not a member of this channel";
@@ -205,4 +205,62 @@ export async function awaitLive(page: Page, sender: APIRequestContext, receiver:
   }).toPass({ timeout: 30_000 });
   await json(await receiver.post(`chat/channels/${probeChannelId}/read`), "mark probe read");
   await expect(sidebarChat(page)).toHaveText("Chat");
+}
+
+/* ---------------- batch 8b additions ---------------- */
+
+/** ARRANGEMENT: back-date a message (the case needs messages on named days; no API sets created_at). */
+export async function ageMessage(messageId: string, iso: string): Promise<void> {
+  await withSql((sql) => sql`update messages set created_at = ${iso}::timestamptz where id = ${messageId}`);
+}
+
+/** The pins side panel of the open channel (header reads "Pinned <n>"). */
+export const pinsPanel = (page: Page) => page.getByRole("complementary").filter({ has: page.getByText(/^Pinned\s*\d+$/) });
+
+/** Hover a message and click its toolbar button by title; the POST it triggers is awaited together with the click (no race). */
+export async function toolbarClick(page: Page, text: string, title: string | RegExp): Promise<void> {
+  await messageRow(page, text).hover();
+  await messageRow(page, text).getByTitle(title).click();
+}
+
+/** The id of a project's chat channel (admin context; the project detail carries it). */
+export async function projectChannelOf(api: APIRequestContext, projectId: string): Promise<string> {
+  return (await json<{ stats: { channelId: string } }>(await api.get(`projects/${projectId}`), "project")).stats.channelId;
+}
+
+/* ---------------- inbound mail (row 78) ---------------- */
+
+export type MailAttachment = { name: string; type: string; bytes: Buffer };
+/** A Postmark-shaped inbound payload (the provider's own field names). */
+export function postmarkMail(m: { from: string; fromName?: string; to: string; subject: string; text?: string; attachments?: MailAttachment[] }) {
+  return {
+    From: m.from,
+    FromName: m.fromName ?? "",
+    To: m.to,
+    OriginalRecipient: m.to,
+    Subject: m.subject,
+    TextBody: m.text ?? "",
+    Attachments: (m.attachments ?? []).map((a) => ({ Name: a.name, ContentType: a.type, Content: a.bytes.toString("base64"), ContentLength: a.bytes.length })),
+  };
+}
+
+/**
+ * POST the inbound-mail webhook directly. `secret` says how the shared secret is presented: "header" / "query" use the harness's local secret, "wrong-header" sends a wrong one,
+ * "none" sends none. The secret is never logged. `baseUrl` lets a second API instance be addressed.
+ */
+export async function postInbound(payload: unknown, secret: "header" | "query" | "wrong-header" | "none" = "header", baseUrl = `${API_URL}/`) {
+  const ctx = await request.newContext({ baseURL: baseUrl, extraHTTPHeaders: secret === "header" ? { "x-inbound-secret": INBOUND_EMAIL_SECRET } : secret === "wrong-header" ? { "x-inbound-secret": "not-the-secret" } : {} });
+  try {
+    const res = await ctx.post(secret === "query" ? `public/inbound/email?secret=${encodeURIComponent(INBOUND_EMAIL_SECRET)}` : "public/inbound/email", { data: payload });
+    const text = await res.text();
+    let body: any = null;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      /* not JSON */
+    }
+    return { status: res.status(), body };
+  } finally {
+    await ctx.dispose();
+  }
 }

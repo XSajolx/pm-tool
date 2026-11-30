@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { API_PORT, API_URL, E2E_DIR, WEB_PORT, WEB_URL, assertLocalStack, stackEnv } from "./src/stack-env.js";
+import { API_PORT, API_URL, E2E_DIR, INBOUND_EMAIL_DOMAIN, INBOUND_EMAIL_SECRET, WEB_PORT, WEB_URL, assertLocalStack, stackEnv } from "./src/stack-env.js";
 
 const s = stackEnv();
 assertLocalStack(s);
@@ -31,6 +31,8 @@ const apiEnv = {
   PUBLIC_API_URL: `http://localhost:${API_PORT}`,
   API_URL: `http://localhost:${API_PORT}`,
   BACKGROUND_JOBS: "off",
+  INBOUND_EMAIL_SECRET,
+  INBOUND_EMAIL_DOMAIN,
   UPLOAD_DIR: join(E2E_DIR, ".uploads"),
   SWC_NODE_PROJECT: join(REPO, "apps", "api", "tsconfig.json"),
 };

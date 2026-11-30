@@ -8,6 +8,9 @@ export const API_PORT = 3334;
 export const WEB_PORT = 5174;
 export const API_URL = `http://localhost:${API_PORT}/api`;
 export const WEB_URL = `http://localhost:${WEB_PORT}`;
+/** Phase 2b row 78: the inbound-mail webhook secret and address domain the harness API starts with (a local-only test value; specs read it from here and never print it). */
+export const INBOUND_EMAIL_SECRET = "e2e-local-inbound-webhook-secret";
+export const INBOUND_EMAIL_DOMAIN = "inbound.orbit-e2e.test";
 
 export type StackEnv = {
   SUPABASE_URL: string;
