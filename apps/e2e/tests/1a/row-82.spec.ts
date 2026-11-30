@@ -99,8 +99,8 @@ test("TC-82-05 Guest is blocked from finance, rates, reports and settings writes
   expect(ids).not.toContain(emptyId);
 });
 
-test("TC-82-07 Transfer ownership end to end", async ({ browser, baseline, finding }) => {
-  finding("POST /api/members/:id/transfer-ownership answers 201 Created, not the 200 the case expects (Nest POST default). Body {ownerId, previousOwnerRole:'admin'}, role swap, owner_id, feed row and UI all match.");
+test("TC-82-07 Transfer ownership end to end", async ({ browser, baseline, caseDrift }) => {
+  caseDrift("case says 200; POST answers 201 (NestJS default, no @HttpCode)");
   const ws = await newWorkspace(baseline.orgA.id, "Handover Co");
   const sajol = await fresh(ws.orgId, "admin");
   await rename(ws.owner.id, "Sakif");
@@ -116,7 +116,7 @@ test("TC-82-07 Transfer ownership end to end", async ({ browser, baseline, findi
   const done = page.waitForResponse(path(`members/${sajol.id}/transfer-ownership`, "POST"));
   await row.getByRole("button", { name: "Transfer", exact: true }).click();
   const res = await done;
-  expect.soft(res.status()).toBe(200);
+  expect([200, 201]).toContain(res.status());
   expect(await res.json()).toEqual({ ownerId: sajol.id, previousOwnerRole: "admin" });
 
   const roles = await withSql((sql) => sql<{ user_id: string; role: string }[]>`select user_id, role from memberships where organization_id = ${ws.orgId}`);

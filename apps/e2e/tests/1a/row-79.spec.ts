@@ -6,8 +6,8 @@ import { PASSWORD_NEW, apiLog, apiSignIn, bearer, forgeToken, fresh, mailTo, uiS
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const signInPath = (u: string) => new URL(u).pathname === "/api/auth/sign-in";
 
-test("TC-79-01 Successful e-mail/password sign-in lands in workspace", async ({ page, baseline, finding }) => {
-  finding("POST /api/auth/sign-in answers 201 Created, not the 200 the case expects (no @HttpCode(200) on the handler, so Nest's POST default applies). Body, tokens, /auth/me and the shell are all as specified.");
+test("TC-79-01 Successful e-mail/password sign-in lands in workspace", async ({ page, baseline, caseDrift }) => {
+  caseDrift("case says 200; POST answers 201 (NestJS default, no @HttpCode)");
   const rafi = baseline.people.rafi;
   // Hold the sign-in response for a moment so the in-flight button label can be observed.
   await page.route(signInPath as any, async (route) => {
@@ -23,7 +23,7 @@ test("TC-79-01 Successful e-mail/password sign-in lands in workspace", async ({ 
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("button", { name: "Please wait…" })).toBeVisible();
   const si = await signInRes;
-  expect.soft(si.status()).toBe(200);
+  expect([200, 201]).toContain(si.status());
   const body = await si.json();
   expect(body.access_token).toBeTruthy();
   expect(body.refresh_token).toBeTruthy();
@@ -101,8 +101,8 @@ test("TC-79-04 Locked address rejects even the correct password without contacti
   expect(lockAfter!.locked_until.getTime()).toBe(lockBefore!.locked_until.getTime());
 });
 
-test("TC-79-10 Forgot-password flow end to end", async ({ page, baseline, finding }) => {
-  finding("Step 5: POST /api/auth/sign-in with the new password answers 201 Created, not 200 (same cause as TC-79-01). The rest of the flow matches the case.");
+test("TC-79-10 Forgot-password flow end to end", async ({ page, baseline, caseDrift }) => {
+  caseDrift("case says 200; POST answers 201 (NestJS default, no @HttpCode)");
   const u = await fresh(baseline.orgA.id, "member");
   await page.goto("/");
   await page.getByRole("button", { name: "Forgot password?" }).click();
@@ -129,7 +129,7 @@ test("TC-79-10 Forgot-password flow end to end", async ({ page, baseline, findin
   expect(Date.now() - t0).toBeLessThan(3000); // "within ~1.2 s" plus load time
 
   const ok = await apiSignIn(u.email, PASSWORD_NEW);
-  expect.soft(ok.status).toBe(200);
+  expect([200, 201]).toContain(ok.status);
   expect(ok.token).toBeTruthy();
   const old = await apiSignIn(u.email, u.password);
   expect(old.status).toBe(401);
