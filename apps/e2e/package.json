@@ -5,11 +5,12 @@
   "description": "P0 acceptance runs on a fully local stack",
   "scripts": {
     "stack": "bash scripts/stack.sh",
-    "e2e": "echo 'e2e runner added in a later task' && exit 1",
+    "e2e": "playwright test",
     "results": "echo 'results reporter added in a later task' && exit 1",
     "seed": "tsx src/seed.ts"
   },
   "devDependencies": {
+    "@playwright/test": "1.63.0",
     "@types/node": "22.20.5",
     "supabase": "2.122.1",
     "tsx": "4.23.15",
