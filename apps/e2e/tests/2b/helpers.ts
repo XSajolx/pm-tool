@@ -118,15 +118,46 @@ export async function tickPerson(page: Page, name: string) {
 }
 
 /**
- * Tick a person by id. Earlier phases leave other users named like a baseline persona in Org A, so a name can match several rows: the picker lists the members
- * (GET /members order, minus the signed-in person), and the row is picked by the position this person has among those sharing the name.
+ * Record the members list the page itself receives (GET /api/members), so a picker row can be tied to a user id without assuming any order:
+ * the picker renders exactly that response, minus the signed-in person. Call before the page loads; read `latest()` once the picker is on screen.
  */
-export async function tickPersonById(page: Page, api: APIRequestContext, selfId: string, person: { id: string; name: string }) {
-  const members = await json<{ id: string; name: string }[]>(await api.get("members"), "members");
-  const sameName = members.filter((m) => m.id !== selfId && m.name === person.name);
+export async function watchMembers(page: Page) {
+  let latest: { id: string; name: string; email: string }[] | null = null;
+  await page.route("**/api/members", async (route) => {
+    const res = await route.fetch();
+    if (route.request().method() === "GET") latest = (await res.json()) as typeof latest;
+    await route.fulfill({ response: res });
+  });
+  return { latest: () => latest };
+}
+
+/**
+ * Tick the picker row of one user (by id). Rows with the same display name are told apart by their place in the response the page rendered (see watchMembers);
+ * the id is looked up in that response and the number of same-named rows on screen is checked against it.
+ */
+export async function tickPersonById(page: Page, watch: Awaited<ReturnType<typeof watchMembers>>, selfId: string, person: { id: string; name: string }) {
+  const rows = page.locator("label").filter({ has: page.getByText(person.name, { exact: true }) });
+  await expect(rows.first()).toBeVisible();
+  await expect.poll(() => watch.latest()?.length ?? 0, { message: "the page received its members list" }).toBeGreaterThan(0);
+  const sameName = watch.latest()!.filter((m) => m.id !== selfId && m.name === person.name);
   const at = sameName.findIndex((m) => m.id === person.id);
-  expect(at, `${person.name} is in the member list`).toBeGreaterThanOrEqual(0);
-  await page.locator("label").filter({ has: page.getByText(person.name, { exact: true }) }).nth(at).getByRole("checkbox").check();
+  expect(at, `${person.name} (${person.id}) is in the list the picker shows`).toBeGreaterThanOrEqual(0);
+  await expect(rows).toHaveCount(sameName.length);
+  await rows.nth(at).getByRole("checkbox").check();
+}
+
+/**
+ * Like awaitLive, for a person who has other unread chat (a baseline persona shared with parallel tests, whose sidebar total can already show a number):
+ * the proof is the probe channel's own row in the open chat list getting an unread pill, then being marked read again.
+ */
+export async function awaitLiveRow(page: Page, sender: APIRequestContext, receiver: APIRequestContext, probe: { id: string; name: string }): Promise<void> {
+  const row = (re: RegExp) => channelList(page).getByRole("link", { name: re });
+  await expect(async () => {
+    await say(sender, probe.id, "live probe");
+    await expect(row(new RegExp(`^# ${probe.name} \\d+`))).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
+  await json(await receiver.post(`chat/channels/${probe.id}/read`), "mark probe read");
+  await expect(row(new RegExp(`^# ${probe.name}$`))).toBeVisible();
 }
 
 /** Wait until a realtime message is visible in the open channel. */

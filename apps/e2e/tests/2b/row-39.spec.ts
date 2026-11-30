@@ -21,6 +21,7 @@ import {
   refusal,
   say,
   tickPersonById,
+  watchMembers,
   tokenFor,
   withSql,
   composer,
@@ -36,15 +37,17 @@ async function projectWithChannel(sajol: APIRequestContext, name: string, leadId
   return { projectId: p.id, channelId: detail.stats.channelId };
 }
 
-test("TC-39-01 Create a public channel; name is slugified and it opens", async ({ as, api, baseline, uid }) => {
+test("TC-39-01 Create a public channel; name is slugified and it opens", async ({ as, api, baseline, uid, caseDrift }) => {
+  caseDrift("channel name 'Website Redesign' → 'Website Redesign <uid>' (slug website-redesign-<uid>) because channels are made fresh per test with a uid so parallel tests and reruns never share or collide on a name; the slug rule asserted is the case's. The picker row for Rafi is chosen by his user id from the members list the page itself received (other users in Org A are also named Rafi).");
   const tag = uid();
   const slug = `website-redesign-${tag}`;
   const sajolPage = await as("sajol");
+  const members = await watchMembers(sajolPage);
   await sajolPage.goto("/chat");
   await sajolPage.getByRole("button", { name: "＋ Channel" }).click();
   await sajolPage.getByPlaceholder("channel-name").fill(`Website Redesign ${tag}`);
   await expect(sajolPage.getByRole("checkbox", { name: /Private/ })).not.toBeChecked();
-  await tickPersonById(sajolPage, await api("sajol"), baseline.people.sajol.id, { id: baseline.people.rafi.id, name: "Rafi" });
+  await tickPersonById(sajolPage, members, baseline.people.sajol.id, { id: baseline.people.rafi.id, name: "Rafi" });
   const [res] = await Promise.all([sajolPage.waitForResponse(apiCall("chat/channels", "POST")), sajolPage.getByRole("button", { name: "Create", exact: true }).click()]);
   expect(res.status()).toBe(201);
   const created = (await res.json()) as Chan;
@@ -253,7 +256,8 @@ test("TC-39-09 Non-member is refused over REST and over the socket", async ({ ap
   old.close();
 });
 
-test("TC-39-10 Cross-organisation isolation of channels and DM invites", async ({ api, baseline, uid, finding }) => {
+test("TC-39-10 Cross-organisation isolation of channels and DM invites", async ({ api, baseline, uid, finding, caseDrift }) => {
+  caseDrift("Tariq (Org B) → baseline Omar (the Org B persona) because the seed has no user named Tariq; the Org B channel #general-b is a fresh `general-b-<uid>` made by Omar.");
   finding("GET /chat/channels/<Org B channel>/messages from an Org A member answers 403 \"Not a member of this channel\", not 404 \"Channel not found\" (the case: the org filter comes before membership). No data leaks, and the join call does answer 404. chat.service.ts listMessages() calls assertMember(channelId, userId) before any org check.");
   const tag = uid();
   const rafi = await api("rafi");
@@ -306,7 +310,9 @@ test("TC-39-14 Client portal has no chat surface or API access", async ({ browse
   // 1: open the portal; no chat navigation or message content
   const { page, ctx } = await anonymous(browser);
   // Opening the link is retried as a whole: on a busy full run the portal page was seen answering 200 (8 ms) and still sitting on "Opening your portal…" for 20 s, which a fresh load clears.
+  let attempts = 0;
   await expect(async () => {
+    if (++attempts === 2) test.info().annotations.push({ type: "note", description: "TC-39-14: the portal page stayed on its loading text on the first load and the retry (fresh load) was needed" });
     await page.goto(`/portal/${token}`);
     await expect(page.getByText(name).first()).toBeVisible({ timeout: 8_000 }); // the portal rendered (control)
   }).toPass({ timeout: 60_000 });

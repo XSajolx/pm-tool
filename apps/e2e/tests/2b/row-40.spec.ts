@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { test, expect } from "../../src/fixtures.js";
-import { MESSAGE_403_MEMBER, apiCall, channelOf, json, messagesOf, mkChannel, openChannel, refusal, say, type Msg } from "./helpers.js";
+import { MESSAGE_403_MEMBER, apiCall, awaitLiveRow, channelOf, json, messagesOf, mkChannel, openChannel, refusal, say, type Msg } from "./helpers.js";
 
 /** The thread side panel. */
 const threadPane = (page: Page) => page.locator("aside").filter({ has: page.getByText("Thread", { exact: true }) });
@@ -49,9 +49,11 @@ test("TC-40-04 Live reply delivery to an open thread and the parent counter", as
   const sajolApi = await api("sajol");
   const ch = await mkChannel(sajolApi, name, { memberIds: [baseline.people.rafi.id] });
   const m1 = await say(sajolApi, ch.id, `M1 ${tag}`);
+  const probe = await mkChannel(sajolApi, `probe-${tag}`, { memberIds: [baseline.people.rafi.id] });
 
   const rafi = await as("rafi");
   await openChannel(rafi, `# ${name}`);
+  await awaitLiveRow(rafi, sajolApi, await api("rafi"), { id: probe.id, name: `probe-${tag}` }); // Rafi's socket is authenticated before anything is sent live
   await openThread(rafi, m1.body);
   await expect(threadPane(rafi).getByText("0 replies", { exact: true })).toBeVisible();
 
@@ -103,7 +105,8 @@ test("TC-40-05 Non-member cannot read a thread", async ({ api, uid }) => {
   expect((await channelOf(sajol, finance.id))?.members.map((m) => m.name)).toEqual(["Sajol"]);
 });
 
-test("TC-40-06 Thread on a message of another organisation", async ({ api, baseline, uid }) => {
+test("TC-40-06 Thread on a message of another organisation", async ({ api, baseline, uid, caseDrift }) => {
+  caseDrift("Org B channel #general-b with message G1 → a fresh `general-b-<uid>` made by baseline Omar (the Org B persona) because the seed has no pre-made #general-b; Rafi's own channel stands in for #design.");
   const tag = uid();
   const rafi = await api("rafi");
   const omar = await api("omar");

@@ -107,7 +107,8 @@ test("TC-42-07 Non-member cannot mark read", async ({ api, uid }) => {
   expect((await channelOf(sajol, finance.id))?.lastReadAt).not.toBeNull();
 });
 
-test("TC-42-08 Read marks are scoped to the tenant", async ({ api, uid }) => {
+test("TC-42-08 Read marks are scoped to the tenant", async ({ api, uid, caseDrift }) => {
+  caseDrift("Org B channel #general-b → a fresh `general-b-<uid>` made by baseline Omar (the Org B persona; the seed has no pre-made #general-b).");
   const tag = uid();
   const rafi = await api("rafi");
   const omar = await api("omar");

@@ -4,7 +4,7 @@ import { WEB_URL } from "../../src/stack-env.js";
 import { apiCall, awaitLive, requestPath, channelOf, composer, inboxOf, json, mkChannel, openChannel, rowsFor, say, sendButton, signedIn, workspace, type Msg } from "./helpers.js";
 
 test("TC-41-01 Picker suggests channel members and inserts the mention", async ({ as, api, baseline, uid, caseDrift }) => {
-  caseDrift("the baseline display names are first names only: 'Sajol Ahmed' is 'Sajol' and 'Sakif …' is 'Sakif', so the popover rows read '@Sajol' / '@Sakif', the inserted text is '@Sajol ' and the inbox body is 'in #design…: @Sajol please review'. The channel is a fresh `design-<uid>`.");
+  caseDrift("the baseline display names are first names only: 'Sajol Ahmed' is 'Sajol' and 'Sakif …' is 'Sakif', so the popover rows read '@Sajol' / '@Sakif', the inserted text is '@Sajol ' and the inbox body is 'in #design…: @Sajol please review'. The channel is a fresh `design-<uid>`. Following the steps literally stores a double space ('@Sajol  please review': the picker inserts '@Sajol ' and the step types ' please review'), so the body is matched with \\s+.");
   const tag = uid();
   const name = `design-${tag}`;
   const rafiApi = await api("rafi");

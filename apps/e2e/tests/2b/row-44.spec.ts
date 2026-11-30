@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { test, expect } from "../../src/fixtures.js";
-import { MESSAGE_403_MEMBER, MESSAGE_403_ROLE, apiCall, channelOf, json, makeProject, messagesOf, mkChannel, openChannel, refusal, say, type Msg } from "./helpers.js";
+import { MESSAGE_403_MEMBER, MESSAGE_403_ROLE, apiCall, awaitLiveRow, channelOf, json, makeProject, messagesOf, mkChannel, openChannel, refusal, say, type Msg } from "./helpers.js";
 
 type Reactions = { messageId: string; reactions: { emoji: string; count: number; reacted: boolean; users: { id: string; name: string }[] }[] };
 const react = async (page: Page, text: string, emoji = "👍") => {
@@ -54,10 +54,15 @@ test("TC-44-03 Aggregation and live update for other viewers", async ({ as, api,
   const ch = await mkChannel(sajolApi, name, { memberIds: [baseline.people.rafi.id] });
   const m1 = await say(sajolApi, ch.id, `M1 ${tag}`);
 
+  const probe = await mkChannel(sajolApi, `probe-${tag}`, { memberIds: [baseline.people.rafi.id] });
+  const rafiApi = await api("rafi");
   const rafi = await as("rafi");
   const sajol = await as("sajol");
   await openChannel(rafi, `# ${name}`);
   await openChannel(sajol, `# ${name}`);
+  // both sockets are authenticated before anything is sent live
+  await awaitLiveRow(rafi, sajolApi, rafiApi, { id: probe.id, name: `probe-${tag}` });
+  await awaitLiveRow(sajol, rafiApi, sajolApi, { id: probe.id, name: `probe-${tag}` });
   await expect(sajol.getByText(m1.body, { exact: true })).toBeVisible();
 
   // 1, 2: Rafi reacts; Sajol sees a grey "👍 1" appear without reloading
@@ -115,7 +120,8 @@ test("TC-44-04 Guest role cannot react; non-member cannot react", async ({ as, a
   expect(((await ok.json()) as Reactions).reactions[0]).toMatchObject({ emoji: "👍", count: 1 });
 });
 
-test("TC-44-05 Reactions on messages of another organisation", async ({ api, uid }) => {
+test("TC-44-05 Reactions on messages of another organisation", async ({ api, uid, caseDrift }) => {
+  caseDrift("Org B message G1 in #general-b → a message by baseline Omar (the Org B persona) in a fresh `general-b-<uid>` because the seed has no pre-made #general-b; Omar also reacts to G1 first so the empty answer for Rafi is not vacuous.");
   const tag = uid();
   const rafi = await api("rafi");
   const omar = await api("omar");

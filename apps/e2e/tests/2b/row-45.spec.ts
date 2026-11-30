@@ -126,7 +126,8 @@ test("TC-45-03 Muted: no rows even for direct mentions, no badge", async ({ brow
   await ctx.close();
 });
 
-test("TC-45-06 Non-member and cross-org channel", async ({ api, uid }) => {
+test("TC-45-06 Non-member and cross-org channel", async ({ api, uid, caseDrift }) => {
+  caseDrift("Org B channel #general-b → a fresh `general-b-<uid>` made by baseline Omar (the Org B persona; the seed has no pre-made #general-b); #finance is a fresh `finance-<uid>`.");
   const tag = uid();
   const sajol = await api("sajol");
   const nadia = await api("nadia");

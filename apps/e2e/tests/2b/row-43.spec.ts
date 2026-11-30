@@ -192,7 +192,8 @@ test("TC-43-04 Guest role cannot upload; non-member cannot upload", async ({ as,
   expect((await uploadToChannel(sajol, leads.id, "ok.txt", "text/plain", Buffer.from("hello"))).status()).toBe(201);
 });
 
-test("TC-43-08 Attachment bindings are scoped to org and channel", async ({ api, uid }) => {
+test("TC-43-08 Attachment bindings are scoped to org and channel", async ({ api, uid, caseDrift }) => {
+  caseDrift("Org B attachment B1 → a file uploaded by baseline Omar (the Org B persona) to a fresh `general-b-<uid>`, and A1 → a file Rafi uploads to a fresh `general-<uid>` (the seed has no pre-made #general / Org B channel).");
   const tag = uid();
   const rafi = await api("rafi");
   const omar = await api("omar");
