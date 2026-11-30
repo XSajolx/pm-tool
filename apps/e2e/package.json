@@ -6,7 +6,7 @@
   "scripts": {
     "stack": "bash scripts/stack.sh",
     "e2e": "playwright test",
-    "results": "echo 'results reporter added in a later task' && exit 1",
+    "results": "tsx scripts/results.ts",
     "seed": "tsx src/seed.ts"
   },
   "devDependencies": {
