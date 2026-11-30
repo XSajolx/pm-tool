@@ -151,7 +151,7 @@ test("TC-77-09 Follows are per user and cannot be created or removed for someone
 });
 
 test("TC-77-10 Following an entity you cannot access must not leak its activity", async ({ baseline, uid, finding }) => {
-  finding("POST /notifications/follows accepts a project the caller cannot open: Rafi (org member, not a project member; GET /projects/P is 404 for him) is given a follow row, and every later project event is fanned out to him as project_activity, with task titles and doc names in the title. NotificationsController.follow / NotificationsService.follow (notifications.controller.ts:106, notifications.service.ts:612) have no access check and notifyFollowers (notifications.service.ts:657) fans out to every follows row without re-checking access: a P0 broken-access-control defect, as the case predicts.");
+  finding("POST /notifications/follows accepts a project the caller cannot open: The follow is accepted (201) for Rafi (org member, not a project member; GET /projects/P is 404 for him) and for guest Nadia, and, which is what fails the case (it tolerates an accepted follow only if nothing is delivered), every later project event is fanned out to him as project_activity, with task titles and doc names in the title. NotificationsController.follow / NotificationsService.follow (notifications.controller.ts:106, notifications.service.ts:612) have no access check and notifyFollowers (notifications.service.ts:657) fans out to every follows row without re-checking access: a P0 broken-access-control defect, as the case predicts.");
   const ws = await workspace(baseline.orgA.id, "Follow Leak Co");
   const rafi = await ws.add("member", "Rafi");
   const sajol = await ws.add("member", "Sajol");
@@ -176,13 +176,13 @@ test("TC-77-10 Following an entity you cannot access must not leak its activity"
   const minaRows = (await list(mina.api, "alerts")).filter((n) => n.entityId === p.id);
   expect(minaRows.map((n) => n.title).join("|")).toContain(secretTask); // control
 
-  expect.soft([403, 404], "Rafi's follow is refused").toContain(attempt.status());
-  expect.soft([403, 404], "Nadia's follow is refused").toContain(attemptN.status());
+  // The case accepts either a refused follow or, at minimum, no project_activity delivered: only a leak fails it. Whether the follow itself was accepted is context.
+  const refused = [attempt.status(), attemptN.status()].every((c) => c === 403 || c === 404);
   const leaked = JSON.stringify(await list(rafi.api, "alerts"));
   expect.soft(leaked, "no project_activity delivered to Rafi (task title)").not.toContain(secretTask);
   expect.soft(leaked, "no project_activity delivered to Rafi (doc name)").not.toContain(secretDoc);
-  expect.soft((await follows(rafi.api)).filter((f) => f.entityId === p.id), "Rafi holds no follow row for P").toEqual([]);
-  expect.soft(JSON.stringify(await list(nadia.api, "alerts")), "nothing for the guest either").not.toContain(secretTask);
+  expect.soft(JSON.stringify(await list(nadia.api, "alerts")), "nothing delivered to the guest either").not.toContain(secretTask);
+  if (!refused) console.log(`TC-77-10 context: follow accepted (Rafi ${attempt.status()}, Nadia ${attemptN.status()})`);
 });
 
 test("TC-77-11 Cross-organization follow attempts produce no notifications in either workspace", async ({ baseline, uid, finding }) => {

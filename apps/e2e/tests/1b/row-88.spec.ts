@@ -215,6 +215,15 @@ test("TC-88-13 Locked week is read-only with banner", async ({ browser, baseline
   await expect(page.getByText(`🔒 This week is approved by Sajol on ${approvedOn} and its hours are locked.`)).toBeVisible();
   await expect(page.locator("tbody input")).toHaveCount(0); // cells are plain text
   await expect(gridRow(page, "Riverside").locator("td").nth(3)).toHaveText("1h");
+  // Step 2: clicking a cell does nothing (no input appears, no write is sent).
+  let wrote = false;
+  page.on("request", (r) => { if (r.method() === "PUT" && new URL(r.url()).pathname === "/api/time/timesheet") wrote = true; });
+  await gridRow(page, "Riverside").locator("td").nth(3).click();
+  await page.keyboard.type("5");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("tbody input")).toHaveCount(0);
+  await expect(gridRow(page, "Riverside").locator("td").nth(3)).toHaveText("1h");
+  expect(wrote).toBe(false);
   await expect(page.getByRole("combobox").filter({ hasText: "+ Add row for project…" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Copy last week's rows/ })).toHaveCount(0);
 

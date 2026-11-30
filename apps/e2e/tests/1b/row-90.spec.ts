@@ -42,8 +42,7 @@ test("TC-90-01 Start and stop a timer from the sidebar", async ({ browser, basel
   await ctx.close();
 });
 
-test("TC-90-02 Start from a task card attributes the task and infers the project", async ({ browser, baseline, caseDrift }) => {
-  caseDrift("the task card's button is \"Start timer\" / \"Stop timer\" (a toggle with title \"Start timing this task\" / \"Stop the timer\"), not \"▶ Track time\" turning into a disabled \"● Tracking\" with title \"Timer running on this task\" (TaskTimerButton.tsx: its own comment says start / stop straight from a task card). The assertions follow the product's wording and toggle; the sidebar and API clauses are as written.");
+test("TC-90-02 Start from a task card attributes the task and infers the project", async ({ browser, baseline }) => {
   const ws = await workspace(baseline.orgA.id, "Task Timer Co");
   const rafi = await ws.add("member", "Rafi");
   const p = await project(ws, "Riverside", [{ acct: rafi.acct }]);
@@ -51,14 +50,19 @@ test("TC-90-02 Start from a task card attributes the task and infers the project
   const color = (await json<{ color: string }[]>(await rafi.api.get("projects"), "projects")).find((x: any) => x.id === p.id)!.color;
 
   const { page, ctx } = await signedInAt(browser, rafi.acct);
-  await page.goto(`/t/${task.id}`);
+  await page.goto(`/l/${p.listId}`);
+  await page.getByText("Homepage QA", { exact: true }).click(); // opens the task panel
+  const track = page.getByRole("button", { name: "▶ Track time" });
+  await expect(track).toBeEnabled();
   const started = page.waitForResponse(path("time/start", "POST"));
-  await page.getByRole("button", { name: "Start timer" }).click();
+  await track.click();
   const res = await started;
   expect(res.status()).toBe(201);
   expect(await res.json()).toMatchObject({ source: "timer", taskId: task.id, projectId: p.id });
-  await expect(page.getByRole("button", { name: "Stop timer" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Stop timer" })).toHaveAttribute("title", "Stop the timer");
+  const tracking = page.getByRole("button", { name: "● Tracking" });
+  await expect(tracking).toBeVisible();
+  await expect(tracking).toBeDisabled();
+  await expect(tracking).toHaveAttribute("title", "Timer running on this task");
   // Sidebar: the task's title, with the project's colour on the dot.
   await expect(page.getByTitle("Riverside · Homepage QA")).toHaveText("Homepage QA");
   const dot = page.locator(".animate-pulse").first();
@@ -75,33 +79,48 @@ test("TC-90-02 Start from a task card attributes the task and infers the project
 });
 
 test("TC-90-03 Starting a second timer stops the first", async ({ browser, baseline, caseDrift }) => {
-  caseDrift("the case picks \"Admin\" in the sidebar and clicks ▶ while a timer runs, but the sidebar replaces its picker with the running timer's Stop button, so there is no picker to use (TimerBar.tsx); the second start is the same POST /time/start the ▶ sends. The elapsed 10 minutes is arranged by moving the first timer's start back (never waited for) and asserted as 600 s plus the seconds the test itself takes (600 to 630).");
+  caseDrift("the case picks \"Admin\" in the sidebar and clicks ▶ while a timer runs, but the sidebar replaces its picker with the running timer's Stop button, so there is no picker to use (TimerBar.tsx). The second start is driven through the UI with the task card's ▶ Track time (which stops the current timer; internal codes have no task card, so the Admin / billable=false clause is then checked with the same POST /time/start the ▶ sends). The elapsed 10 minutes is arranged by moving the first timer's start back (never waited for) and asserted as 600 s plus the seconds the test itself takes (600 to 630).");
   const ws = await workspace(baseline.orgA.id, "Second Timer Co");
   const rafi = await ws.add("member", "Rafi");
   const p = await project(ws, "Riverside", [{ acct: rafi.acct }]);
+  const other = await project(ws, "Admin work", [{ acct: rafi.acct }]);
+  await makeTask(ws.ownerApi, other.listId, "Admin chores");
   const codes = await json<{ id: string; name: string }[]>(await rafi.api.get("time/codes"), "codes");
   const admin = codes.find((c) => c.name === "Admin")!;
   const first = await json<Entry>(await rafi.api.post("time/start", { data: { projectId: p.id } }), "start Riverside");
   await backdate(first.id, 600);
 
   const { page, ctx } = await signedInAt(browser, rafi.acct);
+  await expect(page.locator(".animate-pulse")).toBeVisible(); // sidebar loaded and showing the running timer
   await expect(picker(page)).toHaveCount(0); // a timer is running: the sidebar shows Stop, not the picker
-  const second = await rafi.api.post("time/start", { data: { projectId: admin.id } });
+  // "No error shown": the app renders failures as .text-red-600 (TC-87-09 sees its 403 there); the UI start's 201 below is the positive side of that check.
+  await page.goto(`/l/${other.listId}`);
+  await page.getByText("Admin chores", { exact: true }).click();
+  const secondStart = page.waitForResponse(path("time/start", "POST"));
+  await page.getByRole("button", { name: "▶ Track time" }).click();
+  const second = await secondStart;
   expect(second.status()).toBe(201);
+  await expect(page.getByRole("button", { name: "● Tracking" })).toBeVisible();
   const running = await json<Entry | null>(await rafi.api.get("time/running"), "running");
-  expect(running).toMatchObject({ projectId: admin.id, billable: false, running: true });
+  expect(running).toMatchObject({ projectId: other.id, running: true });
   const all = await json<Entry[]>(await rafi.api.get(`time/entries?userId=${rafi.acct.id}`), "entries");
   expect(all).toHaveLength(2);
   const open = all.filter((e) => e.endedAt === null);
   expect(open).toHaveLength(1);
-  expect(open[0]).toMatchObject({ projectId: admin.id, billable: false });
+  expect(open[0]).toMatchObject({ projectId: other.id });
   const closed = all.find((e) => e.id === first.id)!;
   expect(closed.endedAt).not.toBeNull();
   expect(closed.durationSeconds).toBeGreaterThanOrEqual(600);
   expect(closed.durationSeconds).toBeLessThanOrEqual(630);
 
-  await page.reload();
-  await expect(page.getByTitle("Admin", { exact: true })).toHaveText("Admin"); // the sidebar now tracks Admin
+  await expect(page.getByTitle("Admin work · Admin chores")).toHaveText("Admin chores"); // the sidebar now tracks the second timer
+  // The case's own second timer: Admin (Internal), billable=false, stops the one just started.
+  expect((await rafi.api.post("time/start", { data: { projectId: admin.id } })).status()).toBe(201);
+  const after = await json<Entry[]>(await rafi.api.get(`time/entries?userId=${rafi.acct.id}`), "entries after Admin");
+  expect(after).toHaveLength(3);
+  const openNow = after.filter((e) => e.endedAt === null);
+  expect(openNow).toHaveLength(1);
+  expect(openNow[0]).toMatchObject({ projectId: admin.id, billable: false });
   await expect(page.locator(".text-red-600")).toHaveCount(0); // no error shown
   await ctx.close();
 });
