@@ -53,6 +53,28 @@ export async function apiSignIn(email: string, password: string) {
   }
 }
 
+/** GET /auth/sign-in/status: is the address locked, and until when. */
+export async function signInStatus(email: string): Promise<{ locked: boolean; lockedUntil: string | null }> {
+  const ctx = await request.newContext();
+  try {
+    return (await (await ctx.get(`${API_URL}/auth/sign-in/status`, { params: { email } })).json()) as { locked: boolean; lockedUntil: string | null };
+  } finally {
+    await ctx.dispose();
+  }
+}
+
+/** last_sign_in_at of a Supabase account, read through the local Supabase admin API (service-role key, local stack only). */
+export async function supabaseLastSignIn(authId: string): Promise<string | null> {
+  const env = stackEnv();
+  const ctx = await request.newContext();
+  try {
+    const res = await ctx.get(`${env.SUPABASE_URL}/auth/v1/admin/users/${authId}`, { headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}` } });
+    return ((await res.json()) as { last_sign_in_at?: string | null }).last_sign_in_at ?? null;
+  } finally {
+    await ctx.dispose();
+  }
+}
+
 export async function tokenFor(a: Account): Promise<string> {
   const r = await apiSignIn(a.email, a.password);
   if (!r.token) throw new Error(`sign-in failed for a fresh account (HTTP ${r.status})`);

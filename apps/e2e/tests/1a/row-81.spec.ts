@@ -200,8 +200,10 @@ test("TC-81-10 Disabling 2FA requires a verified session", async ({ page, baseli
   expect(await isEnrolled(u)).toBe(false);
   // Factors unenrolled in Supabase: Supabase's own /user endpoint lists none.
   const sess = await apiSignIn(u.email, u.password);
-  const sbUser = await (await request.newContext()).get(`${stackEnv().SUPABASE_URL}/auth/v1/user`, { headers: { apikey: stackEnv().SUPABASE_ANON_KEY, authorization: `Bearer ${sess.token}` } });
+  const sb = await request.newContext();
+  const sbUser = await sb.get(`${stackEnv().SUPABASE_URL}/auth/v1/user`, { headers: { apikey: stackEnv().SUPABASE_ANON_KEY, authorization: `Bearer ${sess.token}` } });
   expect(((await sbUser.json()) as { factors?: unknown[] }).factors ?? []).toHaveLength(0);
+  await sb.dispose();
   // Verifies "mfa_backup_codes and mfa_backup_sessions rows deleted": named by the case; no API exposes the sessions table.
   expect(await withSql((sql) => sql`select 1 from mfa_backup_codes where user_id = ${u.id}`)).toHaveLength(0);
   expect(await withSql((sql) => sql`select 1 from mfa_backup_sessions where user_id = ${u.id}`)).toHaveLength(0);

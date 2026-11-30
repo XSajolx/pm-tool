@@ -2,7 +2,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { request } from "@playwright/test";
 import { test, expect } from "../../src/fixtures.js";
 import { API_URL } from "../../src/stack-env.js";
-import { PASSWORD_NEW, apiLog, apiSignIn, bearer, forgeToken, fresh, mailTo, uiSignIn, withSql } from "./auth-helpers.js";
+import { PASSWORD_NEW, apiLog, apiSignIn, bearer, forgeToken, fresh, mailTo, signInStatus, subjectOf, supabaseLastSignIn, uiSignIn, withSql } from "./auth-helpers.js";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const signInPath = (u: string) => new URL(u).pathname === "/api/auth/sign-in";
@@ -54,10 +54,11 @@ test("TC-79-02 Wrong password shows remaining-attempt countdown", async ({ page,
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     expect((await res).status()).toBe(401);
     await expect(page.getByText(expected[i]!, { exact: true })).toBeVisible();
-    // Verifies "sign_in_attempts.failed_count increments 1->4; locked_until null": the case names the row and no API exposes the counter.
-    const [row] = await withSql((sql) => sql<{ failed_count: number; locked_until: Date | null }[]>`select failed_count, locked_until from sign_in_attempts where email = ${u.email}`);
+    // Verifies "sign_in_attempts.failed_count increments 1->4": the case names the column and no API exposes the counter.
+    const [row] = await withSql((sql) => sql<{ failed_count: number }[]>`select failed_count from sign_in_attempts where email = ${u.email}`);
     expect(row!.failed_count).toBe(i + 1);
-    expect(row!.locked_until).toBeNull();
+    // "locked_until stays null" is exposed by the status endpoint.
+    expect(await signInStatus(u.email)).toEqual({ locked: false, lockedUntil: null });
   }
 });
 
@@ -73,10 +74,13 @@ test("TC-79-03 Fifth consecutive failure locks the address for 15 minutes", asyn
   expect(fifth.status).toBe(423);
   expect(fifth.body.message).toBe("Too many failed attempts. Try again in 15 minutes.");
 
-  // Verifies "row has failed_count reset to 0 and locked_until ~ now + 15 min": named by the case, not exposed by any API (status only says locked).
-  const [row] = await withSql((sql) => sql<{ failed_count: number; locked_until: Date }[]>`select failed_count, locked_until from sign_in_attempts where email = ${u.email}`);
+  // Verifies "failed_count reset to 0": named by the case, no API exposes the counter.
+  const [row] = await withSql((sql) => sql<{ failed_count: number }[]>`select failed_count from sign_in_attempts where email = ${u.email}`);
   expect(row!.failed_count).toBe(0);
-  const delta = row!.locked_until.getTime() - before;
+  // "locked_until ~ now + 15 min" is exposed by the status endpoint.
+  const st = await signInStatus(u.email);
+  expect(st.locked).toBe(true);
+  const delta = new Date(st.lockedUntil!).getTime() - before;
   expect(delta).toBeGreaterThan(14.5 * 60_000);
   expect(delta).toBeLessThan(15.5 * 60_000);
 
@@ -89,8 +93,7 @@ test("TC-79-04 Locked address rejects even the correct password without contacti
   for (let i = 0; i < 5; i++) await apiSignIn(u.email, `wrong-${i}`);
   // Arrange: 7.5 minutes left on the lock, so "rounded up" (8) is distinguishable from the full 15.
   await withSql((sql) => sql`update sign_in_attempts set locked_until = now() + interval '450 seconds' where email = ${u.email}`);
-  const statusOf = async () => (await (await (await request.newContext()).get(`${API_URL}/auth/sign-in/status`, { params: { email: u.email } })).json()) as { locked: boolean; lockedUntil: string | null };
-  const lockBefore = await statusOf();
+  const lockBefore = await signInStatus(u.email);
   expect(lockBefore.locked).toBe(true);
 
   const res = await apiSignIn(u.email, u.password);
@@ -98,11 +101,10 @@ test("TC-79-04 Locked address rejects even the correct password without contacti
   expect(res.body.message).toBe("Too many failed attempts. Try again in 8 minutes.");
   expect(res.token).toBeUndefined();
 
-  // No password grant reached Supabase (no API shows outbound calls; auth.users.last_sign_in_at is the stored trace the case's "no request" clause leaves): it stamps last_sign_in_at on any successful password grant, and the correct password was used.
-  const [au] = await withSql((sql) => sql<{ last_sign_in_at: Date | null }[]>`select last_sign_in_at from auth.users where email = ${u.email}`);
-  expect(au!.last_sign_in_at).toBeNull();
+  // Proxy for "no request to Supabase" (nothing exposes outbound calls): Supabase stamps last_sign_in_at on any successful password grant and the correct password was used. Read through the Supabase admin API.
+  expect(await supabaseLastSignIn(await subjectOf(u.id))).toBeNull();
   // The lock is not extended.
-  const lockAfter = await statusOf();
+  const lockAfter = await signInStatus(u.email);
   expect(lockAfter.lockedUntil).toBe(lockBefore.lockedUntil);
 });
 
@@ -149,14 +151,16 @@ test("TC-79-14 Forged, tampered, expired or wrong-audience JWT is rejected with 
 
   // Control: the same claims signed with the real key are accepted, so the rejections below are about the defect named, not a bad signature.
   const control = forgeToken({ sub: payload.sub, email: payload.email });
-  expect((await (await bearer(control.token, baseline.orgA.id)).get("members")).status()).toBe(200);
+  const controlCtx = await bearer(control.token, baseline.orgA.id);
+  expect((await controlCtx.get("members")).status()).toBe(200);
+  await controlCtx.dispose();
 
   const tokens: [string, string, RegExp][] = [
-    ["tampered payload", `${h}.${Buffer.from(JSON.stringify({ ...payload, email: "sakif@orbit-e2e.test" })).toString("base64url")}.${s}`, /signature/i],
-    ["different key / unknown kid", forgeToken({ sub: payload.sub, email: payload.email }, { key: strangerKey, kid: "not-a-known-kid" }).token, /no applicable key|signature/i],
-    ["expired", forgeToken({ sub: payload.sub, email: payload.email, iat: now - 7200, exp: now - 3600 }).token, /exp/i],
-    ["aud=anon", forgeToken({ sub: payload.sub, email: payload.email, aud: "anon" }).token, /aud/i],
-    ["foreign issuer", forgeToken({ sub: payload.sub, email: payload.email, iss: "https://evil.example/auth/v1" }).token, /iss/i],
+    ["tampered payload", `${h}.${Buffer.from(JSON.stringify({ ...payload, email: "sakif@orbit-e2e.test" })).toString("base64url")}.${s}`, /signature verification failed/i],
+    ["different key / unknown kid", forgeToken({ sub: payload.sub, email: payload.email }, { key: strangerKey, kid: "not-a-known-kid" }).token, /no applicable key/i],
+    ["expired", forgeToken({ sub: payload.sub, email: payload.email, iat: now - 7200, exp: now - 3600 }).token, /"exp" claim/i],
+    ["aud=anon", forgeToken({ sub: payload.sub, email: payload.email, aud: "anon" }).token, /"aud" claim/i],
+    ["foreign issuer", forgeToken({ sub: payload.sub, email: payload.email, iss: "https://evil.example/auth/v1" }).token, /"iss" claim/i],
   ];
   for (const [label, tok, reason] of tokens) {
     const logFrom = apiLog().length; // only text written after this request counts

@@ -8,26 +8,24 @@ test("TC-80-01 Owner sets the Google Workspace domain", async ({ page, baseline 
   // Throwaway workspace (its owner plays Sakif): Org A's ssoDomain is read by other tests running in parallel.
   const ws = await newWorkspace(baseline.orgA.id, "SSO Owner Co");
   const sakif = await bearer(await tokenFor(ws.owner), ws.orgId);
-  {
-    await uiSignIn(page, ws.owner.email, ws.owner.password);
-    await openSettingsSection(page, "Sign-in & SSO");
-    const input = page.getByLabel("Google Workspace domain");
-    await expect(input).toHaveValue("");
-    await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0); // only once the value differs
-    await input.fill("4s.digital");
-    const save = page.getByRole("button", { name: "Save", exact: true });
-    await expect(save).toBeVisible();
-    const res = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/auth/sso" && r.request().method() === "PATCH");
-    await save.click();
-    const r = await res;
-    expect(r.status()).toBe(200);
-    const body = await r.json();
-    expect(body.ssoDomain).toBe("4s.digital");
-    expect(body).toHaveProperty("googleProviderHint");
-    await expect(input).toHaveValue("4s.digital");
-    await expect(save).toHaveCount(0);
-    expect((await (await sakif.get("auth/sso")).json()).ssoDomain).toBe("4s.digital"); // persisted on the organization
-  }
+  await uiSignIn(page, ws.owner.email, ws.owner.password);
+  await openSettingsSection(page, "Sign-in & SSO");
+  const input = page.getByLabel("Google Workspace domain");
+  await expect(input).toHaveValue("");
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0); // only once the value differs
+  await input.fill("4s.digital");
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await expect(save).toBeVisible();
+  const res = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/auth/sso" && r.request().method() === "PATCH");
+  await save.click();
+  const r = await res;
+  expect(r.status()).toBe(200);
+  const body = await r.json();
+  expect(body.ssoDomain).toBe("4s.digital");
+  expect(body).toHaveProperty("googleProviderHint");
+  await expect(input).toHaveValue("4s.digital");
+  await expect(save).toHaveCount(0);
+  expect((await (await sakif.get("auth/sso")).json()).ssoDomain).toBe("4s.digital"); // persisted on the organization
 });
 
 test("TC-80-05 Google sign-in on the configured domain auto-joins as Team member", async ({ blocked }) => {
