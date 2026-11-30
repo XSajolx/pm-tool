@@ -1,6 +1,6 @@
 # P0 acceptance results
 
-647 cases: 328 pass, 65 fail, 7 blocked, 247 not_run
+647 cases: 327 pass, 65 fail, 8 blocked, 247 not_run
 
 ## By phase
 
@@ -10,12 +10,12 @@
 | 1b | 90 | 30 | 2 | 0 | 122 |
 | 1c | 52 | 12 | 0 | 0 | 64 |
 | 2a | 58 | 12 | 0 | 0 | 70 |
-| 2b | 65 | 4 | 3 | 0 | 72 |
+| 2b | 64 | 4 | 4 | 0 | 72 |
 | 2c | 0 | 0 | 0 | 91 | 91 |
 | 3a | 0 | 0 | 0 | 39 | 39 |
 | 4a | 0 | 0 | 0 | 43 | 43 |
 | 5a | 0 | 0 | 0 | 74 | 74 |
-| **Total** | 328 | 65 | 7 | 247 | 647 |
+| **Total** | 327 | 65 | 8 | 247 | 647 |
 
 ## By module
 
@@ -28,14 +28,14 @@
 | CRM | 0 | 0 | 0 | 43 | 43 |
 | Dashboards | 9 | 3 | 0 | 19 | 31 |
 | Docs | 110 | 24 | 0 | 0 | 134 |
-| Inbox | 26 | 4 | 4 | 0 | 34 |
+| Inbox | 25 | 4 | 5 | 0 | 34 |
 | Other | 13 | 2 | 1 | 44 | 60 |
 | Productivity | 18 | 2 | 0 | 39 | 59 |
 | Reporting | 0 | 0 | 0 | 14 | 14 |
 | Resource Planning | 0 | 0 | 0 | 10 | 10 |
 | Settings | 17 | 0 | 0 | 34 | 51 |
 | Tasks | 40 | 20 | 0 | 18 | 78 |
-| **Total** | 328 | 65 | 7 | 247 | 647 |
+| **Total** | 327 | 65 | 8 | 247 | 647 |
 
 ## Failures (65)
 
@@ -76,7 +76,7 @@
 
 ### TC-25-01 Create a project with client and lead
 
-- Reason: After Create the dialog closes but the app stays on /projects instead of opening /projects/e8c2db62-2544-483b-acae-3d4438f5b454: NewProjectDialog's create.onSuccess (ProjectsPage.tsx) only invalidates queries and calls onClose(), it never navigates. Every other clause below was checked from the project page opened by clicking the new card.
+- Reason: After Create the dialog closes but the app stays on /projects instead of opening /projects/542666d1-0a5a-44f7-a6a5-b091972ebf73: NewProjectDialog's create.onSuccess (ProjectsPage.tsx) only invalidates queries and calls onClose(), it never navigates. Every other clause below was checked from the project page opened by clicking the new card.
 - Evidence: test-results/artifacts/1b-row-25-TC-25-01-Create-a-project-with-client-and-lead-desktop/trace.zip
 
 ### TC-26-02 Start and complete a stage posts to the channel
@@ -301,7 +301,7 @@
 
 ### TC-84-03 Direct URL to a hidden project shows not-found
 
-- Reason: Opening a hidden project's URL makes the page call sub-resources that SUCCEED for a member who is not on the project: /api/time/entries -> 200, /api/time/summary/9787f1db-c63d-4b76-b834-4aba06124a37 -> 200. The case expects 404 for the project and no successful sub-resource call, and no budget in any response. GET /api/time/summary/:projectId has no ProjectAccessService check and returns the hidden project's budgetAmount (98765 in this test) to the non-member; GET /api/time/entries?projectId=<id> also answers 200.
+- Reason: Opening a hidden project's URL makes the page call sub-resources that SUCCEED for a member who is not on the project: /api/time/entries -> 200, /api/time/summary/ea1d1c5b-3932-445a-acb4-486eb36d6465 -> 200. The case expects 404 for the project and no successful sub-resource call, and no budget in any response. GET /api/time/summary/:projectId has no ProjectAccessService check and returns the hidden project's budgetAmount (98765 in this test) to the non-member; GET /api/time/entries?projectId=<id> also answers 200.
 - Evidence: test-results/artifacts/1a-row-84-TC-84-03-Direct--97721-den-project-shows-not-found-desktop/trace.zip
 
 ### TC-84-04 Lists and tasks inside a hidden project are 404
