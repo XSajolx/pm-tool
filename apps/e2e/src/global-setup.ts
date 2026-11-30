@@ -23,6 +23,10 @@ export default async function globalSetup(_config: FullConfig) {
 
   const sql = postgres(env.DATABASE_URL, { max: 1, onnotice: () => {} });
   try {
+    // Prune throwaway users made by freshUser() (fresh-<8 hex>@orbit-e2e.test) so the seed's auth-user paging cap (10,000) is never reached.
+    // Local DB only (assertLocalStack above); baseline personas do not match the pattern. App rows that reference them live in `public`, which is dropped just below.
+    const pruned = await sql`delete from auth.users where email ~ ${"^fresh-[0-9a-f]{8}@orbit-e2e\\.test$"}`;
+    console.log(`global setup: pruned ${pruned.count} throwaway auth users`);
     // Wipe only what the app owns; Supabase's own schemas (auth, storage, ...) stay. Drizzle's journal lives in `drizzle`.
     await sql.unsafe("drop schema if exists drizzle cascade; drop schema if exists public cascade; create schema public;");
     await sql.unsafe("grant usage on schema public to postgres, anon, authenticated, service_role; grant all on schema public to postgres, service_role;");
