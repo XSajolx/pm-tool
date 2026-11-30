@@ -26,24 +26,38 @@ type Fixtures = {
 
 const loadBaseline = (): Baseline => JSON.parse(readFileSync(BASELINE_PATH, "utf8"));
 
-const tokenCache = new Map<string, Promise<string>>(); // per worker process = per run
-function accessToken(persona: Persona, email: string, password: string): Promise<string> {
-  let t = tokenCache.get(persona);
-  if (!t) {
-    t = (async () => {
-      const ctx = await request.newContext();
-      try {
-        const res = await ctx.post(`${API_URL}/auth/sign-in`, { data: { email, password } });
-        if (!res.ok()) throw new Error(`api(${persona}): sign-in failed (HTTP ${res.status()})`);
-        return ((await res.json()) as { access_token: string }).access_token;
-      } finally {
-        await ctx.dispose();
-      }
-    })();
-    tokenCache.set(persona, t);
-    t.catch(() => tokenCache.delete(persona));
+// One sign-in per persona per worker, shared by parallel callers; re-signed-in when under 5 minutes of life remain.
+const REFRESH_MARGIN_MS = 5 * 60_000;
+const tokenCache = new Map<string, { promise: Promise<{ token: string; expMs: number }> }>();
+const jwtExpMs = (jwt: string) => (JSON.parse(Buffer.from(jwt.split(".")[1]!, "base64url").toString()) as { exp: number }).exp * 1000;
+
+async function signInToken(persona: Persona, email: string, password: string) {
+  const ctx = await request.newContext();
+  try {
+    const res = await ctx.post(`${API_URL}/auth/sign-in`, { data: { email, password } });
+    if (!res.ok()) throw new Error(`api(${persona}): sign-in failed (HTTP ${res.status()})`);
+    const token = ((await res.json()) as { access_token: string }).access_token;
+    return { token, expMs: jwtExpMs(token) };
+  } finally {
+    await ctx.dispose();
   }
-  return t;
+}
+
+async function accessToken(persona: Persona, email: string, password: string): Promise<string> {
+  const cached = tokenCache.get(persona);
+  if (cached) {
+    try {
+      const t = await cached.promise;
+      if (t.expMs - Date.now() > REFRESH_MARGIN_MS) return t.token;
+    } catch {
+      /* failed sign-in: fall through and retry */
+    }
+    // Another caller may already have replaced the stale entry; only the first replaces it.
+    if (tokenCache.get(persona) !== cached) return accessToken(persona, email, password);
+  }
+  const entry = { promise: signInToken(persona, email, password) };
+  tokenCache.set(persona, entry);
+  return (await entry.promise).token;
 }
 
 /** Playwright resolves "/projects" against the origin and drops the /api base path; make a leading slash mean "under baseURL". */

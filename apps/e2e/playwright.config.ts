@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { API_PORT, API_URL, E2E_DIR, WEB_PORT, WEB_URL, assertLocalStack, stackEnv } from "./src/stack-env.js";
 
@@ -6,8 +7,21 @@ const s = stackEnv();
 assertLocalStack(s);
 const REPO = join(E2E_DIR, "..", "..");
 
-// Both servers get the LOCAL stack explicitly: the repo-root .env points at hosted services, so nothing is left to dotenv.
-const apiEnv = ({
+// Both servers run under `env -i`: nothing is inherited from the developer shell or the repo-root .env (hosted DB, S3, Stripe, mail...).
+// Only an allowlist of what Node needs plus the explicit LOCAL values below.
+const sh = (v: string) => `'${v.replace(/'/g, `'\\''`)}'`;
+const cleanEnv = (vars: Record<string, string>) =>
+  "env -i " + Object.entries({ PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", TMPDIR: process.env.TMPDIR ?? "/tmp", LANG: "en_US.UTF-8", NODE_ENV: "development", ...vars }).map(([k, v]) => `${k}=${sh(v)}`).join(" ");
+
+// The API loads <cwd>/.env, else <cwd>/../../.env (dotenv never overrides, so a var left unset could still come from the hosted .env).
+// Run it from a scratch cwd holding an EMPTY .env so the repo-root file is never read.
+const API_CWD = join(E2E_DIR, ".api-run");
+mkdirSync(API_CWD, { recursive: true });
+writeFileSync(join(API_CWD, ".env"), "");
+// the swc loader resolves its own package from cwd
+if (!existsSync(join(API_CWD, "node_modules"))) symlinkSync(join(REPO, "apps", "api", "node_modules"), join(API_CWD, "node_modules"));
+
+const apiEnv = {
   API_PORT: String(API_PORT),
   DATABASE_URL: s.DATABASE_URL,
   SUPABASE_URL: s.SUPABASE_URL,
@@ -15,15 +29,17 @@ const apiEnv = ({
   CORS_ORIGIN: WEB_URL,
   WEB_URL,
   PUBLIC_API_URL: `http://localhost:${API_PORT}`,
+  API_URL: `http://localhost:${API_PORT}`,
   BACKGROUND_JOBS: "off",
   UPLOAD_DIR: join(E2E_DIR, ".uploads"),
-});
-const webEnv = ({
+  SWC_NODE_PROJECT: join(REPO, "apps", "api", "tsconfig.json"),
+};
+const webEnv = {
   VITE_API_URL: `http://localhost:${API_PORT}`, // the app appends /api itself
   VITE_SUPABASE_URL: s.SUPABASE_URL,
   VITE_SUPABASE_ANON_KEY: s.SUPABASE_ANON_KEY,
   VITE_REALTIME: "on",
-});
+};
 
 export default defineConfig({
   testDir: "./tests",
@@ -40,18 +56,16 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: "node --import @swc-node/register/esm-register src/main.ts",
-      cwd: join(REPO, "apps", "api"),
+      command: `${cleanEnv(apiEnv)} node --import ${sh(join(REPO, "apps", "api", "node_modules", "@swc-node", "register", "esm", "esm-register.mjs"))} ${sh(join(REPO, "apps", "api", "src", "main.ts"))}`,
+      cwd: API_CWD,
       port: API_PORT,
-      env: apiEnv,
       reuseExistingServer: false,
       timeout: 120_000,
     },
     {
-      command: `pnpm exec vite --port ${WEB_PORT} --strictPort`,
+      command: `${cleanEnv(webEnv)} pnpm exec vite --port ${WEB_PORT} --strictPort`,
       cwd: join(REPO, "apps", "web"),
       port: WEB_PORT,
-      env: webEnv,
       reuseExistingServer: false,
       timeout: 120_000,
     },
