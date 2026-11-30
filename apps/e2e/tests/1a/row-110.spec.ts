@@ -8,10 +8,24 @@ type Calendar = { standardWeeklyHours: number; workingDays: number[]; holidays: 
 const ACC = "case says 200; POST answers 201 (NestJS default, no @HttpCode)";
 
 test("TC-110-01 Set standard weekly hours and working days", async ({ browser, baseline, caseDrift }) => {
-  caseDrift("The case also says 'timesheet and workload queries refetch'. Those are React-Query invalidations of queries that are not mounted on the Settings page, so there is no request to observe; the effect is asserted through the API instead (GET /api/time/calendar returns the saved values and a member's expected hours follow the new working days).");
+  caseDrift("The case says 'timesheet and workload queries refetch'. That is a React-Query invalidation of queries that are not mounted on the Settings page, so no request exists to observe in the browser. The observable consequence is asserted instead: after the edits, a member's expected hours (GET /time/timesheet) and the workload figure (GET /time/workload) change from the 7-day arithmetic to the Mon-Fri arithmetic. The refetch itself is not asserted.");
   const ws = await workspace(baseline.orgA.id, "Hours Co", "Sakif");
   // Arrange: a week that needs changing (35h, Sat and Sun on), so the case's edits are real changes.
   expect((await ws.ownerApi.patch("time/calendar", { data: { standardWeeklyHours: 35, workingDays: [0, 1, 2, 3, 4, 5, 6] } })).status()).toBe(200);
+  // Observable effect: a member and a Saturday holiday two weeks ahead. With Sat/Sun working days the holiday costs a day (40 - 40/7 = 34.3h); with Mon-Fri it costs nothing (40h).
+  const member = await ws.add("member", "Mem");
+  const DAY = 86_400_000;
+  const now = new Date();
+  const monday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - ((now.getUTCDay() + 6) % 7)) + 14 * DAY);
+  const week = monday.toISOString().slice(0, 10);
+  const sat = new Date(monday.getTime() + 5 * DAY).toISOString().slice(0, 10);
+  expect((await ws.ownerApi.post("time/calendar/holidays", { data: { date: `${sat}T00:00:00.000Z`, name: "Saturday closure", kind: "closure" } })).status()).toBeLessThan(300);
+  const expectedFor = async () => ({
+    sheet: (await json<{ expectedHours: number }>(await ws.ownerApi.get(`time/timesheet?week=${week}&userId=${member.acct.id}`))).expectedHours,
+    load: (await json<{ people: { userId: string; expected: number }[] }>(await ws.ownerApi.get(`time/workload?week=${week}`))).people.find((p) => p.userId === member.acct.id)!.expected,
+  });
+  expect(await expectedFor()).toEqual({ sheet: 34.3, load: 34.3 });
+
   const ctx = await browser.newContext({ baseURL: WEB_URL });
   const page = await ctx.newPage();
   await uiSignIn(page, ws.owner.email, ws.owner.password);
@@ -47,6 +61,7 @@ test("TC-110-01 Set standard weekly hours and working days", async ({ browser, b
 
   const saved = await json<Calendar>(await ws.ownerApi.get("time/calendar"));
   expect(saved).toMatchObject({ standardWeeklyHours: 40, workingDays: [1, 2, 3, 4, 5] });
+  expect(await expectedFor(), "expected hours follow the new working days").toEqual({ sheet: 40, load: 40 });
   await ctx.close();
 });
 
@@ -93,38 +108,45 @@ test("TC-110-02 Add a public holiday and a company closure", async ({ browser, b
   await ctx.close();
 });
 
-test("TC-110-04 Expected hours drop on a holiday", async ({ browser, baseline }) => {
+test("TC-110-04 Expected hours drop on a holiday", async ({ browser, baseline, caseDrift }) => {
+  caseDrift("case fixes the week of Dec 14 with a Wednesday Dec 16 holiday. The Resourcing board only shows the 12 weeks from now, so the target week is computed from the run date instead: the week starting two Mondays after this week, with the holiday on its Wednesday. Same arithmetic (40 - 1 x 8 = 32), no dependence on the calendar date of the run.");
   const ws = await workspace(baseline.orgA.id, "Expected Co");
   const rafi = await ws.add("member", "Rafi");
   const karim = await ws.add("member", "Karim");
-  const week = "2026-12-14";
+  const DAY = 86_400_000;
+  const mondayNow = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate() - ((new Date().getUTCDay() + 6) % 7)));
+  const monday = new Date(mondayNow.getTime() + 14 * DAY);
+  const week = monday.toISOString().slice(0, 10);
+  const wed = new Date(monday.getTime() + 2 * DAY).toISOString().slice(0, 10);
+  const label = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  const weekLabel = label(monday);
   // Rafi: 40h, Mon-Fri (the workspace default). Karim: 40h but not Wednesdays.
   expect((await ws.ownerApi.patch(`time/calendar/members/${rafi.acct.id}`, { data: { weeklyCapacityHours: 40 } })).status()).toBe(200);
   expect((await ws.ownerApi.patch(`time/calendar/members/${karim.acct.id}`, { data: { weeklyCapacityHours: 40, workingDays: [1, 2, 4, 5] } })).status()).toBe(200);
   const control = await json<{ expectedHours: number; holidays: unknown[] }>(await ws.ownerApi.get(`time/timesheet?week=${week}&userId=${rafi.acct.id}`));
   expect(control.expectedHours, "before the holiday exists the week is a full 40").toBe(40);
-  expect((await ws.ownerApi.post("time/calendar/holidays", { data: { date: "2026-12-16T00:00:00.000Z", name: "Victory Day", kind: "holiday" } })).status()).toBeLessThan(300);
+  expect((await ws.ownerApi.post("time/calendar/holidays", { data: { date: `${wed}T00:00:00.000Z`, name: "Victory Day", kind: "holiday" } })).status()).toBeLessThan(300);
 
-  // 1: Rafi's timesheet for the week of Dec 14 (two weeks ahead of the current week).
+  // 1: Rafi's timesheet for the target week: click the week arrows until the header reads that week (no assumption about where we start).
   const ctx = await browser.newContext({ baseURL: WEB_URL });
   const page = await ctx.newPage();
   await uiSignIn(page, rafi.acct.email, rafi.acct.password);
   await page.goto("/timesheets");
-  const next = page.getByRole("button", { name: "›", exact: true });
-  const sheet = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/time/timesheet" && new URL(r.url()).searchParams.get("week")!.slice(0, 10) >= week && r.status() === 200);
-  await next.click();
-  await next.click();
-  await sheet;
-  await expect(page.getByText("Dec 14 – Dec 20")).toBeVisible();
+  const header = page.getByText(new RegExp(`^${weekLabel} – `));
+  for (let i = 0; i < 6 && !(await header.isVisible()); i++) {
+    await page.getByRole("button", { name: "›", exact: true }).click();
+    await page.waitForResponse((r) => new URL(r.url()).pathname === "/api/time/timesheet");
+  }
+  await expect(header).toBeVisible();
   const badge = page.getByTitle(/Logged this week vs your expected hours/);
   await expect(badge).toContainText("/32h");
   await expect(badge).toHaveAttribute("title", /after Victory Day/);
   await expect(page.getByText("🎌 Victory Day")).toBeVisible();
-  const mine = await json<{ expectedHours: number; holidays: { name: string }[] }>(await (await ws.ownerApi.get(`time/timesheet?week=${week}&userId=${rafi.acct.id}`)));
+  const mine = await json<{ expectedHours: number; holidays: { name: string }[] }>(await ws.ownerApi.get(`time/timesheet?week=${week}&userId=${rafi.acct.id}`));
   expect(mine.expectedHours).toBe(32);
   expect(mine.holidays.map((h) => h.name)).toEqual(["Victory Day"]);
 
-  // 2: Resourcing for the same week (the board starts at the current week; Dec 14 is the third column).
+  // 2: Resourcing for the same week: the column whose header is the target week.
   const board = await json<{ weeks: string[]; members: { userId: string; cells: { weekStart: string; available: number }[] }[] }>(await ws.ownerApi.get(`resourcing?from=${week}&weeks=1`));
   const cellOf = (id: string) => board.members.find((m) => m.userId === id)!.cells[0]!;
   expect(cellOf(rafi.acct.id).available).toBe(32);
@@ -132,11 +154,14 @@ test("TC-110-04 Expected hours drop on a holiday", async ({ browser, baseline })
   const k = await json<{ expectedHours: number }>(await ws.ownerApi.get(`time/timesheet?week=${week}&userId=${karim.acct.id}`));
   expect(k.expectedHours).toBe(40);
   await page.goto("/resourcing");
-  const row = page.getByRole("row").filter({ hasText: "Rafi" });
-  await expect(row.locator("[title*='32h available']").first()).toBeVisible(); // the Dec 14 cell: capacity bar uses 32h
-  await expect(row.locator("[title*='40h available']").first()).toBeVisible(); // the other weeks stay at 40
-  const krow = page.getByRole("row").filter({ hasText: "Karim" });
-  await expect(krow.locator("[title*='32h available']")).toHaveCount(0);
+  await expect(page.locator("thead th").nth(3)).toBeVisible();
+  const col = await page.locator("thead th").evaluateAll((ths, l) => ths.findIndex((t) => t.textContent?.trim() === l), weekLabel);
+  expect(col, `Resourcing has a column for ${weekLabel}`).toBeGreaterThan(1);
+  const cellTitle = (name: string, i: number) => page.getByRole("row").filter({ hasText: name }).locator("td").nth(i);
+  await expect(cellTitle("Rafi", col).locator("[title*='32h available']")).toHaveCount(1); // capacity bar of that column uses 32h
+  await expect(cellTitle("Karim", col).locator("[title*='40h available']")).toHaveCount(1);
+  await expect(cellTitle("Rafi", col + 1).locator("[title*='40h available']")).toHaveCount(1); // the neighbouring week is untouched
+  await expect(cellTitle("Karim", col).locator("[title*='32h available']")).toHaveCount(0);
   await ctx.close();
 });
 

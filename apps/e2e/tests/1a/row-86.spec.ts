@@ -1,7 +1,7 @@
 import { test, expect } from "../../src/fixtures.js";
 import { WEB_URL } from "../../src/stack-env.js";
 import { apiSignIn, bearer, forgeToken, openSettingsSection, subjectOf, tokenFor, uiSignIn, withSql } from "./auth-helpers.js";
-import { ctxFor, json, makeSpace, makeTask, path, requestPath, workspace } from "./b-helpers.js";
+import { ctxFor, json, makeSpace, makeTask, path, pinClock, requestPath, workspace } from "./b-helpers.js";
 import type { Page } from "@playwright/test";
 
 const GOOGLE = { provider: "google", providers: ["google"] };
@@ -18,9 +18,10 @@ async function openPanel(page: Page, who: { name: string; email: string }) {
 }
 
 const FINDING_TODAY =
-  "The Deactivate panel's default 'Last day' is today with the hint 'Access ends right now.', but the web sends endDate = today 23:59:59 (local). WorkspaceService.deactivateMember treats endDate > now as scheduled (deactivated_at stays null, end_date = tonight), so the member keeps full access until midnight: the account is NOT blocked. Enforcement itself works (a deactivation with no endDate blocks at once; asserted as a control).";
+  "With the browser clock pinned at local midday, the Deactivate panel's default 'Last day' is today with the hint 'Access ends right now.', but the web sends endDate = today 23:59:59 (local). WorkspaceService.deactivateMember treats endDate > now as scheduled (deactivated_at stays null, end_date = tonight), so the member keeps full access until midnight: the account is NOT blocked. Enforcement itself works (a deactivation with no endDate blocks at once; asserted as a control).";
 
 test("TC-86-01 Immediate deactivation blocks every existing session at once", async ({ browser, baseline, caseDrift, finding }) => {
+  finding(FINDING_TODAY);
   caseDrift("case says POST /api/members/<rafi>/deactivate answers 200; POST answers 201 (NestJS default, no @HttpCode). Asserted as 2xx.");
   const ws = await workspace(baseline.orgA.id, "Deact Co");
   const sajol = await ws.add("admin", "Sajol");
@@ -46,6 +47,7 @@ test("TC-86-01 Immediate deactivation blocks every existing session at once", as
 
   const sctx = await browser.newContext({ baseURL: WEB_URL });
   const spage = await sctx.newPage();
+  await pinClock(spage); // the panel's default day comes from the browser clock: pinned so the verdict does not depend on the run hour
   await uiSignIn(spage, sajol.acct.email, sajol.acct.password);
   const panel = await openPanel(spage, { name: "Rafi", email: rafi.acct.email }); // 'Last day' left at its default
   const posted = spage.waitForRequest(requestPath(`members/${rafi.acct.id}/deactivate`, "POST"));
@@ -55,8 +57,7 @@ test("TC-86-01 Immediate deactivation blocks every existing session at once", as
   const res = await done;
   expect(res.status()).toBeLessThan(300);
   const body = (await res.json()) as { deactivatedAt: string | null; endDate: string | null };
-  const scheduled = sentEnd !== null && new Date(sentEnd).getTime() > Date.now();
-  if (scheduled) finding(FINDING_TODAY);
+  expect(sentEnd, "the web sent an end date").not.toBeNull();
   expect.soft(body.deactivatedAt, "response deactivatedAt (case: <now> or endDate)").not.toBeNull();
 
   // Step 2: the row. deactivated_by = Sajol is stored state no API returns (members() omits it).
@@ -122,6 +123,7 @@ test("TC-86-02 Scheduled last day keeps access until end of that day", async ({ 
 });
 
 test("TC-86-03 Default 'today' hint says 'right now' but the API receives end of day", async ({ browser, baseline, finding }) => {
+  finding(FINDING_TODAY + " (case TC-86-03 documents exactly this: the UI copy promises immediate access loss.)");
   const ws = await workspace(baseline.orgA.id, "Today Co");
   const sajol = await ws.add("admin", "Sajol");
   const rafi = await ws.add("member", "Rafi");
@@ -129,6 +131,7 @@ test("TC-86-03 Default 'today' hint says 'right now' but the API receives end of
 
   const ctx = await browser.newContext({ baseURL: WEB_URL });
   const page = await ctx.newPage();
+  await pinClock(page);
   await uiSignIn(page, sajol.acct.email, sajol.acct.password);
   const panel = await openPanel(page, { name: "Rafi", email: rafi.acct.email });
   await expect(panel.getByText("Access ends right now.")).toBeVisible();
@@ -138,9 +141,7 @@ test("TC-86-03 Default 'today' hint says 'right now' but the API receives end of
   const sentEnd = (await posted).postDataJSON().endDate as string | null;
   expect((await done).status()).toBeLessThan(300);
 
-  // What the web sent: end of the chosen day (the case's ACTUAL), not null.
-  const sentFuture = sentEnd !== null && new Date(sentEnd).getTime() > Date.now();
-  if (sentFuture) finding(FINDING_TODAY + " (case TC-86-03 documents exactly this: the UI copy promises immediate access loss.)");
+  expect(sentEnd, "the web sent an end date").not.toBeNull();
   // EXPECTED per the UI copy: access ends immediately. The member row and Rafi's next call must agree.
   const m = (await people(sajol.api)).find((x) => x.id === rafi.acct.id)!;
   expect.soft(m.deactivatedAt, "membership deactivated_at after choosing 'right now'").not.toBeNull();

@@ -72,3 +72,28 @@ export const path = (p: string, method: string) => (r: { url(): string; request(
 
 /** Same as `path`, for page.waitForRequest (the predicate receives a Request, not a Response). */
 export const requestPath = (p: string, method: string) => (r: { url(): string; method(): string }) => new URL(r.url()).pathname === `/api/${p}` && r.method() === method;
+
+/**
+ * Pin what the page's `new Date()` returns to a fixed local time on the run's own local date (default 12:00), so what the web derives from "today"
+ * (the Deactivate panel's default date comes from the UTC date, and the end of day is built from it) does not depend on the hour the suite runs at.
+ * Playwright's page.clock.install was tried first and does not work for this: with the page clock ahead of the real clock by over an hour (any run before ~11:00
+ * with a 12:00 pin) supabase-js sees its access token as expired and the app never settles (TC-86-01/03 timed out at 30 s). So only the no-argument
+ * `new Date()` is pinned (it keeps ticking from the pinned instant); Date.now() stays real, which is what token expiry uses.
+ * The server keeps its real clock; the pinned instant is on today's date so the end of that day is always after the server's now.
+ * E2E_CLOCK_HOUR overrides the hour (used for the stability check in the report).
+ */
+export async function pinClock(page: import("@playwright/test").Page) {
+  const d = new Date();
+  d.setHours(Number(process.env.E2E_CLOCK_HOUR ?? 12), 0, 0, 0);
+  await page.addInitScript((fixed: number) => {
+    const Real = Date;
+    const offset = fixed - Real.now();
+    class PinnedDate extends Real {
+      constructor(...args: any[]) {
+        if (args.length === 0) super(Real.now() + offset);
+        else super(...(args as [any]));
+      }
+    }
+    (window as any).Date = PinnedDate;
+  }, d.getTime());
+}

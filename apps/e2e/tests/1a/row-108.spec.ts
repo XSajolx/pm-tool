@@ -67,7 +67,7 @@ test("TC-108-07 Member cannot change branding", async ({ browser, baseline }) =>
 });
 
 test("TC-108-08 Branding is per organisation", async ({ browser, baseline, caseDrift }) => {
-  caseDrift("'org A' and 'org B' are two throwaway workspaces with Sakif owner of A and a member of B. The 'B invoice PDF' clause is checked on the invoice PDF bytes (the PDF renderer writes uncompressed text, so the brand colour, workspace name and footer can be read) for a draft invoice created in each workspace; the invoice PDF has no logo slot, so the logo is checked in the app's sidebar only.");
+  caseDrift("Four differences from the case. (1) 'org A' and 'org B' are two throwaway workspaces (Teal Org A, #0f766e, with a logo and footer; Indigo Org B, default #6366f1) so the baseline orgs stay untouched; Sakif is the owner of A and became a member of B through POST /members/invite. (2) The org switcher is clicked and --brand-hex, the sidebar name and the logo are asserted in A, in B and back in A, as the case says. (3) 'open a B invoice PDF' is done by fetching GET /finance/invoices/:id/pdf for a draft invoice in each workspace and reading the PDF bytes (the renderer writes uncompressed text), asserting B's PDF has B's name and colour and none of A's name, footer or colour, with A's own PDF as the control. (4) The invoice PDF has no logo slot, so 'no bleed of A's logo' is asserted on the sidebar only; the PDF clause covers the footer, name and colour.");
   const A = await workspace(baseline.orgA.id, "Teal Org A", "Sakif");
   const B = await workspace(baseline.orgA.id, "Indigo Org B", "Bob");
   // Sakif is also a member of B (inviting an existing account adds the membership at once).

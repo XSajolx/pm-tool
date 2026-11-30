@@ -81,7 +81,7 @@ test("TC-83-02 Invitee accepts by signing up with the invited address", async ({
   await expect.poll(() => apiLog().slice(logFrom), { timeout: 5000 }).toContain(`linked existing user ${newhire} to subject ${sub}`);
 });
 
-test("TC-83-05 Member and guest cannot invite, list, resend or revoke", async ({ as, api, baseline }) => {
+test("TC-83-05 Member and guest cannot invite, list, resend or revoke", async ({ browser, api, baseline }) => {
   // Positive control: an admin can do all four on a real invitation.
   const ws = await workspace(baseline.orgA.id, "Invite RBAC Co");
   const admin = await ws.add("admin", "Sajol");
@@ -89,13 +89,26 @@ test("TC-83-05 Member and guest cannot invite, list, resend or revoke", async ({
   expect((await admin.api.get("invitations")).status()).toBe(200);
   expect((await admin.api.post(`invitations/${inv.invitationId}/resend`)).status()).toBeLessThan(300);
 
-  const page = await as("rafi");
-  await page.goto("/");
+  // UI: the admin sees the invite form and the pending list (control); a member of the same workspace sees neither.
+  const member = await ws.add("member", "Rafi");
+  const actx = await browser.newContext({ baseURL: WEB_URL });
+  const apage = await actx.newPage();
+  await uiSignIn(apage, admin.acct.email, admin.acct.password);
+  await openSettingsSection(apage, "People & roles");
+  await expect(apage.getByRole("heading", { name: "Invite by e-mail" })).toBeVisible();
+  await expect(apage.getByRole("button", { name: "Send invite" })).toBeVisible();
+  await expect(apage.getByText("Pending invitations · 1")).toBeVisible();
+  await actx.close();
+  const mctx = await browser.newContext({ baseURL: WEB_URL });
+  const page = await mctx.newPage();
+  await uiSignIn(page, member.acct.email, member.acct.password);
   await openSettingsSection(page, "People & roles");
   await expect(page.getByRole("heading", { name: "People & roles" })).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: admin.acct.email })).toBeVisible(); // the page did render its people table
   await expect(page.getByRole("heading", { name: "Invite by e-mail" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Send invite" })).toHaveCount(0);
   await expect(page.getByText(/Pending invitations/)).toHaveCount(0);
+  await mctx.close();
 
   const someId = inv.invitationId; // another workspace's id: the role check must reject before any lookup
   for (const who of ["rafi", "nadia"] as const) {

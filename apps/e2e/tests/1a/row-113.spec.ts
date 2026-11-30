@@ -18,6 +18,7 @@ test("TC-113-01 Create a tag from Settings", async ({ browser, baseline }) => {
   const page = await ctx.newPage();
   await uiSignIn(page, sajol.acct.email, sajol.acct.password);
   await openSettingsSection(page, "Tags");
+  await expect(page.getByText("0 tasks")).toHaveCount(2); // the two existing tags have loaded (the palette colour is picked from their count)
   const input = page.getByPlaceholder("New tag (e.g. client-review)…");
   await input.fill("client-review");
   const created = page.waitForResponse(path("tags", "POST"));
@@ -97,7 +98,8 @@ test("TC-113-03 Merge a tag into another", async ({ browser, baseline, caseDrift
   await ctx.close();
 });
 
-test("TC-113-09 Member may create but not manage tags", async ({ browser, baseline }) => {
+test("TC-113-09 Member may create but not manage tags", async ({ browser, baseline, api, caseDrift }) => {
+  caseDrift("case says 'guest and client roles get 403' on POST /api/tags. Orbit has no client membership role (enum owner|admin|member|guest; clients use token-link portal access, no account). Both seeded stand-ins are guests: a throwaway guest (Nadia) and the seed's Kim (the client stand-in), each tested for 403.");
   const ws = await workspace(baseline.orgA.id, "Tag RBAC Co");
   const sajol = await ws.add("admin", "Sajol");
   const rafi = await ws.add("member", "Rafi");
@@ -138,6 +140,9 @@ test("TC-113-09 Member may create but not manage tags", async ({ browser, baseli
   const g = await nadia.api.post("tags", { data: { name: "from-guest" } });
   expect(g.status()).toBe(403);
   expect((await g.json()).message).toBe("Requires role: owner or admin or member");
+  const k = await (await api("kim")).post("/tags", { data: { name: `from-client-${Date.now()}` } });
+  expect(k.status()).toBe(403);
+  expect((await k.json()).message).toBe("Requires role: owner or admin or member");
   // Nothing was touched.
   const now = await json<Tag[]>(await sajol.api.get("tags"));
   expect(now.map((t) => t.name).sort()).toEqual(["design", "existing", "other"]);

@@ -46,7 +46,7 @@
 
 ### TC-84-03 Direct URL to a hidden project shows not-found
 
-- Reason: Opening a hidden project's URL makes the page call sub-resources that SUCCEED for a member who is not on the project: /api/time/entries -> 200, /api/time/summary/f87beb44-11b9-4e2c-9282-f4b16e150c86 -> 200. The case expects 404 for the project and no successful sub-resource call, and no budget in any response. GET /api/time/summary/:projectId has no ProjectAccessService check and returns the hidden project's budgetAmount (98765 in this test) to the non-member; GET /api/time/entries?projectId=<id> also answers 200.
+- Reason: Opening a hidden project's URL makes the page call sub-resources that SUCCEED for a member who is not on the project: /api/time/summary/1b60afb5-382f-4ddc-8c94-368d5ce3ebf0 -> 200, /api/time/entries -> 200. The case expects 404 for the project and no successful sub-resource call, and no budget in any response. GET /api/time/summary/:projectId has no ProjectAccessService check and returns the hidden project's budgetAmount (98765 in this test) to the non-member; GET /api/time/entries?projectId=<id> also answers 200.
 - Evidence: test-results/artifacts/1a-row-84-TC-84-03-Direct--97721-den-project-shows-not-found-desktop/trace.zip
 
 ### TC-84-04 Lists and tasks inside a hidden project are 404
@@ -66,11 +66,11 @@
 
 ### TC-86-01 Immediate deactivation blocks every existing session at once
 
-- Reason: The Deactivate panel's default 'Last day' is today with the hint 'Access ends right now.', but the web sends endDate = today 23:59:59 (local). WorkspaceService.deactivateMember treats endDate > now as scheduled (deactivated_at stays null, end_date = tonight), so the member keeps full access until midnight: the account is NOT blocked. Enforcement itself works (a deactivation with no endDate blocks at once; asserted as a control). \| case-drift: case says POST /api/members/<rafi>/deactivate answers 200; POST answers 201 (NestJS default, no @HttpCode). Asserted as 2xx.
+- Reason: With the browser clock pinned at local midday, the Deactivate panel's default 'Last day' is today with the hint 'Access ends right now.', but the web sends endDate = today 23:59:59 (local). WorkspaceService.deactivateMember treats endDate > now as scheduled (deactivated_at stays null, end_date = tonight), so the member keeps full access until midnight: the account is NOT blocked. Enforcement itself works (a deactivation with no endDate blocks at once; asserted as a control). \| case-drift: case says POST /api/members/<rafi>/deactivate answers 200; POST answers 201 (NestJS default, no @HttpCode). Asserted as 2xx.
 - Evidence: test-results/artifacts/1a-row-86-TC-86-01-Immedia-dba9c-ry-existing-session-at-once-desktop/trace.zip
 
 ### TC-86-03 Default 'today' hint says 'right now' but the API receives end of day
 
-- Reason: The Deactivate panel's default 'Last day' is today with the hint 'Access ends right now.', but the web sends endDate = today 23:59:59 (local). WorkspaceService.deactivateMember treats endDate > now as scheduled (deactivated_at stays null, end_date = tonight), so the member keeps full access until midnight: the account is NOT blocked. Enforcement itself works (a deactivation with no endDate blocks at once; asserted as a control). (case TC-86-03 documents exactly this: the UI copy promises immediate access loss.)
+- Reason: With the browser clock pinned at local midday, the Deactivate panel's default 'Last day' is today with the hint 'Access ends right now.', but the web sends endDate = today 23:59:59 (local). WorkspaceService.deactivateMember treats endDate > now as scheduled (deactivated_at stays null, end_date = tonight), so the member keeps full access until midnight: the account is NOT blocked. Enforcement itself works (a deactivation with no endDate blocks at once; asserted as a control). (case TC-86-03 documents exactly this: the UI copy promises immediate access loss.)
 - Evidence: test-results/artifacts/1a-row-86-TC-86-03-Default-60fa1-the-API-receives-end-of-day-desktop/trace.zip
 

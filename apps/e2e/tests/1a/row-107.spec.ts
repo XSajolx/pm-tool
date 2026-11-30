@@ -183,14 +183,16 @@ test("TC-107-08 Status ids from another organisation are rejected", async ({ bas
   const del = await adminA.api.delete(`statuses/${sB.id}`);
   expect(del.status()).toBe(404);
   expect((await del.json()).message).toBe("Status not found");
-  const order = await adminA.api.put(`spaces/${spA.id}/statuses/order`, { data: { ids: [sB.id, ...stA.map((x) => x.id)] } });
+  const reversed = [...stA].reverse().map((x) => x.id);
+  const order = await adminA.api.put(`spaces/${spA.id}/statuses/order`, { data: { ids: [sB.id, ...reversed] } });
   expect(order.status()).toBeLessThan(300);
   // B's row did not move or change.
   const stBAfter = await statusesOf(b.ownerApi, spB.id);
   expect(stBAfter).toEqual(stB);
   expect(stBAfter.find((x) => x.id === sB.id)?.name).not.toBe("Hacked");
-  // A's own list was reordered by the call (so the call really ran) with the foreign id skipped.
-  expect((await statusesOf(a.ownerApi, spA.id)).map((x) => x.id)).not.toContain(sB.id);
+  // Positive control in the same call: A's own statuses took the new (reversed) order, so the call ran and only the foreign id was skipped.
+  expect((await statusesOf(a.ownerApi, spA.id)).map((x) => x.id)).toEqual(reversed);
+  expect((await json<Status[]>(order)).map((x) => x.id)).toEqual(reversed);
   // Step 4: B's space through A's workspace.
   const peek = await adminA.api.get(`spaces/${spB.id}/statuses`);
   if (peek.status() === 200) expect(await peek.json()).toEqual([]);
