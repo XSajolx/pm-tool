@@ -4,7 +4,7 @@ import { caretIn, contentPatch, docOf, editorOf, emptyPara, expectNotFound, getD
 const MESSAGE_403 = "Requires role: owner or admin or member";
 const GRID = [["r1c1", "r1c2", "r1c3"], ["r2c1", "r2c2", "r2c3"], ["r3c1", "r3c2", "r3c3"]];
 
-test("TC-10-01 Insert a 3 x 3 table with header row from the slash menu", async ({ as, api }) => {
+test("TC-10-01 Insert a 3 × 3 table with header row from the slash menu", async ({ as, api }) => {
   const sajol = await api("sajol");
   const doc = await makeDoc(sajol, `Table insert ${Date.now()}`, docOf(emptyPara()));
   const page = await as("sajol");
