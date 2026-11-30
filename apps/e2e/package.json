@@ -1,0 +1,14 @@
+{
+  "name": "@pm/e2e",
+  "version": "0.0.1",
+  "private": true,
+  "description": "P0 acceptance runs on a fully local stack",
+  "scripts": {
+    "stack": "bash scripts/stack.sh",
+    "e2e": "echo 'e2e runner added in a later task' && exit 1",
+    "results": "echo 'results reporter added in a later task' && exit 1"
+  },
+  "devDependencies": {
+    "supabase": "2.122.1"
+  }
+}
