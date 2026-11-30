@@ -1,7 +1,7 @@
 import { test, expect } from "../../src/fixtures.js";
 import { uiSignIn } from "../1a/auth-helpers.js";
 import { WEB_URL } from "../../src/stack-env.js";
-import { apiCall, awaitLive, requestPath, channelOf, composer, inboxOf, json, mkChannel, openChannel, rowsFor, say, sendButton, signedIn, workspace, type Msg } from "./helpers.js";
+import { apiCall, awaitLive, requestPath, sidebarChat, channelOf, composer, inboxOf, json, mkChannel, openChannel, rowsFor, say, sendButton, signedIn, workspace, type Msg } from "./helpers.js";
 
 test("TC-41-01 Picker suggests channel members and inserts the mention", async ({ as, api, baseline, uid, caseDrift }) => {
   caseDrift("the baseline display names are first names only: 'Sajol Ahmed' is 'Sajol' and 'Sakif …' is 'Sakif', so the popover rows read '@Sajol' / '@Sakif', the inserted text is '@Sajol ' and the inbox body is 'in #design…: @Sajol please review'. The channel is a fresh `design-<uid>`. Following the steps literally stores a double space ('@Sajol  please review': the picker inserts '@Sajol ' and the step types ' please review'), so the body is matched with \\s+.");
@@ -68,11 +68,11 @@ test("TC-41-04 @here reaches only members with an open socket", async ({ browser
   const rafi = await ws.add("member", "Rafi");
   const nadia = await ws.add("guest", "Nadia");
   const channel = await mkChannel(ws.ownerApi, `design-${tag}`, { memberIds: [rafi.acct.id, nadia.acct.id] });
-  const probe = await mkChannel(ws.ownerApi, `probe-${tag}`, { memberIds: [rafi.acct.id] });
+  const probe = await mkChannel(ws.ownerApi, `probe-${tag}`, { memberIds: [rafi.acct.id, nadia.acct.id] });
 
   // 1, 2: Rafi has a tab open (his socket is connected); Nadia is signed out
   const { page, ctx } = await signedIn(browser, rafi.acct);
-  await page.goto("/inbox");
+  await page.getByRole("link", { name: /^Home/ }).click(); // in-app navigation: a reload would drop the socket the app opened at sign-in (see the T13 note below)
   await awaitLive(page, ws.ownerApi, rafi.api, probe.id);
   const here = await say(ws.ownerApi, channel.id, "@here quick sync?");
   await expect(page.getByRole("listitem").filter({ hasText: `Sajol mentioned @here in #design-${tag}` })).toBeVisible(); // live, no reload
@@ -82,14 +82,38 @@ test("TC-41-04 @here reaches only members with an open socket", async ({ browser
   expect(await rowsFor(nadia.api, here.id)).toHaveLength(0);
   // ...and still none after she signs in and opens her inbox
   const n = await signedIn(browser, nadia.acct);
-  await n.page.goto("/inbox");
+  await n.page.getByRole("link", { name: /^Home/ }).click();
   await expect(n.page.getByText("You are all caught up.")).toBeVisible();
   await expect(n.page.getByText("mentioned @here")).toHaveCount(0);
+  // Let her socket finish authenticating before the tab is closed. T13 (product, task 8c): if a tab closes while the gateway is still verifying its token, handleConnection
+  // adds the identity after handleDisconnect has already run (chat.gateway.ts:45-80), so the person stays in the online set for good (seen: @here reached an offline Nadia for 20 s+).
+  // The case does not close a tab that early, so this test does not either.
+  // (Her sidebar total already counts the unread @here post, so the proof is that a probe message raises it, which only a live authenticated socket can do.)
+  const chatTotal = async () => Number((await sidebarChat(n.page).innerText()).replace(/\D/g, "") || 0);
+  await expect(async () => {
+    const before = await chatTotal();
+    await say(ws.ownerApi, probe.id, "live probe");
+    await expect.poll(chatTotal, { timeout: 2_000 }).toBeGreaterThan(before);
+  }).toPass({ timeout: 30_000 });
   expect(await rowsFor(nadia.api, here.id)).toHaveLength(0);
   await n.ctx.close();
   await ctx.close();
 
-  // 3: no socket for anyone in the channel
+  // 3: no socket for anyone in the channel.
+  // Ruling (task 8c): the race was test-side. The case's precondition is that nobody in the channel has a socket, but the two contexts closed just above are still in the
+  // server's online set (chat.controller.ts onlineUserIds) until it processes their disconnect, so an @here sent at once could still reach them. The case states no time within
+  // which a closed socket must be dropped, so this is not a product defect. No API or UI exposes presence (it is in memory only), so the precondition is awaited through the
+  // product's own audience rule: an @here in a throwaway probe channel, repeated until it reaches neither Rafi nor Nadia. A socket the server never drops fails this wait.
+  const offlineProbe = await mkChannel(ws.ownerApi, `offline-probe-${tag}`, { memberIds: [rafi.acct.id, nadia.acct.id] });
+  await expect
+    .poll(
+      async () => {
+        const m = await say(ws.ownerApi, offlineProbe.id, "@here anyone?");
+        return (await rowsFor(rafi.api, m.id)).length + (await rowsFor(nadia.api, m.id)).length;
+      },
+      { message: "the server no longer counts Rafi or Nadia as online", timeout: 20_000 },
+    )
+    .toBe(0);
   const channel2 = await mkChannel(ws.ownerApi, `design2-${tag}`, { memberIds: [rafi.acct.id, nadia.acct.id] });
   const offCtx = await browser.newContext({ baseURL: WEB_URL });
   await offCtx.route("**/socket.io/**", (r) => r.abort());
