@@ -126,8 +126,8 @@ test("TC-74-05 Mute a task from the task panel silences comments, status changes
   blocked("no-email-sink: the case also expects that Rafi gets no e-mail and Sajol gets a mention e-mail; app e-mails go through Resend, which has no local sink and no Mailpit route, so those two clauses cannot be checked. Everything else (mute POST, button state, rows, socket events, Nadia gets nothing, the unmute control) passed before this point.");
 });
 
-test("TC-74-06 Project mute covers its tasks, docs, milestones and project activity", async ({ browser, baseline, caseDrift }) => {
-  caseDrift("a throwaway workspace (owner 'Sajol', member 'Rafi' who is lead of project 'Riverside', so he follows it, and who is assigned task T in a stage of the project and follows docs D0-D2). Each of three rounds (before the mute = control, muted, after unmute) fires the five events with fresh docs and milestones (a doc edit by the same actor inside an hour is not announced twice, and a milestone is claimed once per reminder). The reminder sweep is the global POST /notifications/reminders/sweep (every org); the ledger rows are read by SQL because no API lists them.");
+test("TC-74-06 Project mute covers its tasks, docs, milestones and project activity", async ({ browser, baseline, caseDrift, blocked }) => {
+  caseDrift("a throwaway workspace (owner 'Sajol', member 'Rafi' who is lead of project 'Riverside', so he follows it, and who is assigned task T in a stage of the project and follows docs D0-D2). Each of three rounds (before the mute = control, muted, after unmute) fires the five events with fresh docs and milestones (a doc edit by the same actor inside an hour is not announced twice, and a milestone is claimed once per reminder). The reminder sweep is NOT called (it is global across organizations and can disturb 1b row 72); the due_soon clauses are blocked.");
   test.slow();
   const ws = await workspace(baseline.orgA.id, "Mute Project Co", "Sajol");
   const rafi = await ws.add("member", "Rafi");
@@ -146,20 +146,16 @@ test("TC-74-06 Project mute covers its tasks, docs, milestones and project activ
     await json(await ws.ownerApi.post(`tasks/${taskT.id}/comments`, { data: { body: `comment ${n}` } }), "comment on T"); // commented
     await json(await ws.ownerApi.patch(`documents/${doc.id}`, { data: { body: `edited ${n}` } }), "edit doc"); // doc_edited
     await json(await ws.ownerApi.post(`milestones/${ms.id}/signoff`, { data: { approverId: rafi.acct.id } }), "request sign-off"); // milestone_signoff_requested
-    const sw = await json<{ sent: number }>(await ws.ownerApi.post("notifications/reminders/sweep"), "sweep"); // due_soon (lead)
-    expect(sw.sent).toBeGreaterThanOrEqual(1);
-    const ledger = await withSql((sql) => sql`select kind from reminders where receiver_id = ${rafi.acct.id} and entity_type = 'milestone' and entity_id = ${ms.id}`); // DB read: the reminder ledger is not exposed by any API
-    return { doc: doc.id, ms: ms.id, ledger: ledger.map((r) => r.kind) };
+    return { doc: doc.id, ms: ms.id };
   };
   const verbsSince = async (known: Set<string>) => (await rowsOf(rafi.api)).filter((n) => !known.has(n.id)).map((n) => n.verb).sort();
   const known = async () => new Set((await rowsOf(rafi.api)).map((n) => n.id));
 
   // round 0 (control): nothing muted, every event reaches him
   const k0 = await known();
-  const r0 = await fire(0);
+  await fire(0);
   const delivered = await verbsSince(k0);
-  for (const v of ["project_activity", "commented", "doc_edited", "milestone_signoff_requested", "due_soon"]) expect(delivered, `control round delivers ${v}`).toContain(v);
-  expect(r0.ledger).toEqual(["due_soon"]);
+  for (const v of ["project_activity", "commented", "doc_edited", "milestone_signoff_requested"]) expect(delivered, `control round delivers ${v}`).toContain(v);
 
   // round 1: Rafi mutes the project from its header
   const { page, ctx } = await signedIn(browser, rafi.acct);
@@ -170,9 +166,8 @@ test("TC-74-06 Project mute covers its tasks, docs, milestones and project activ
   const mutes = await json<{ entityType: string; entityId: string; name: string }[]>(await rafi.api.get("notifications/mutes"), "mutes");
   expect(mutes.map((m) => [m.entityType, m.entityId, m.name])).toEqual([["project", proj.id, "Riverside"]]);
   const k1 = await known();
-  const r1 = await fire(1);
+  await fire(1);
   expect(await verbsSince(k1)).toEqual([]);
-  expect(r1.ledger, "the sweep still wrote its ledger row for Rafi's milestone").toEqual(["due_soon"]);
 
   // round 2: unmute restores delivery
   const [ures] = await Promise.all([page.waitForResponse(apiCall(`notifications/mutes/project/${proj.id}`, "DELETE")), page.getByTitle("Unmute this project").click()]);
@@ -181,8 +176,9 @@ test("TC-74-06 Project mute covers its tasks, docs, milestones and project activ
   const k2 = await known();
   await fire(2);
   const after = await verbsSince(k2);
-  for (const v of ["project_activity", "commented", "doc_edited", "milestone_signoff_requested", "due_soon"]) expect(after, `after unmute: ${v}`).toContain(v);
+  for (const v of ["project_activity", "commented", "doc_edited", "milestone_signoff_requested"]) expect(after, `after unmute: ${v}`).toContain(v);
   await ctx.close();
+  blocked("no-safe-trigger: the clauses 'run the reminder sweep with M due tomorrow', 'due_soon is not delivered while muted' and 'Sweep still writes ledger rows' need POST /notifications/reminders/sweep, which is global across every organization and can flip 1b row 72's sweep checks (and add stray due_soon rows to other tests), with no per-org trigger. Checked before this point: mutes list shows project P; project_activity, commented, doc_edited and milestone_signoff_requested are delivered in the control round, none arrive while muted, and all arrive again after unmute.");
 });
 
 test("TC-74-10 A user cannot snooze/restore another user's row or unmute on their behalf", async ({ baseline, caseDrift }) => {
