@@ -156,7 +156,7 @@ test("TC-112-09 Member cannot connect, check or disconnect", async ({ browser, b
   }
 });
 
-test("TC-112-10 Connections are per organisation", async ({ browser, baseline, uid, caseDrift }) => {
+test("TC-112-10 Connections are per organisation", async ({ browser, baseline, uid, caseDrift, blocked }) => {
   caseDrift("two throwaway workspaces: A (owner 'Sakif', Drive 'connected' by a planted row, because a real connect needs Google) and B (owner 'Omar', with Sakif added as admin by a DB insert - arrangement). The last clause 'connecting in org B creates a separate row (unique org+provider)' cannot be done through OAuth here, so B's connection is planted by a second DB insert for the same provider; the test then shows the two organisations' lists each carry their own account, and A's is untouched. The connect action itself is not exercised.");
   const tag = uid();
   const nameA = `Conn Tenant A ${tag}`;
@@ -201,6 +201,7 @@ test("TC-112-10 Connections are per organisation", async ({ browser, baseline, u
   expect(providerOf(await integrationsOf(inA), "google_drive")).toMatchObject({ status: "connected", accountEmail: emailA, accountName: `Account A ${tag}` });
   const rows = await withSql((sql) => sql<{ organization_id: string }[]>`select organization_id from integrations where provider = 'google_drive' and organization_id in (${a.orgId}, ${b.orgId})`);
   expect(rows.map((r) => r.organization_id).sort()).toEqual([a.orgId, b.orgId].sort());
+  blocked("third-party-oauth: connecting in org B creates a separate row - the connect action needs a live Google/Dropbox OAuth round-trip; B's row here is a DB insert. Checked before this point: org B shows Not connected for both providers (UI and API) with no org A email or connectedBy, and with a row in each org the two lists carry their own accounts.");
 });
 
 test("TC-112-11 Tokens are encrypted at rest and never returned", async ({ baseline, caseDrift, blocked }) => {
