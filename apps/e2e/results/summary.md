@@ -76,7 +76,7 @@
 
 ### TC-25-01 Create a project with client and lead
 
-- Reason: After Create the dialog closes but the app stays on /projects instead of opening /projects/8add5611-b120-4551-8c0a-db4e861be2fa: NewProjectDialog's create.onSuccess (ProjectsPage.tsx) only invalidates queries and calls onClose(), it never navigates. Every other clause below was checked from the project page opened by clicking the new card.
+- Reason: After Create the dialog closes but the app stays on /projects instead of opening /projects/199b3521-25f1-428b-9c93-7cc4c427dd79: NewProjectDialog's create.onSuccess (ProjectsPage.tsx) only invalidates queries and calls onClose(), it never navigates. Every other clause below was checked from the project page opened by clicking the new card.
 - Evidence: test-results/artifacts/1b-row-25-TC-25-01-Create-a-project-with-client-and-lead-desktop/trace.zip
 
 ### TC-26-02 Start and complete a stage posts to the channel
@@ -371,7 +371,7 @@
 
 ### TC-84-03 Direct URL to a hidden project shows not-found
 
-- Reason: Opening a hidden project's URL makes the page call sub-resources that SUCCEED for a member who is not on the project: /api/time/summary/e6064d72-2910-46be-8d24-828feb9ef8d1 -> 200, /api/time/entries -> 200. The case expects 404 for the project and no successful sub-resource call, and no budget in any response. GET /api/time/summary/:projectId has no ProjectAccessService check and returns the hidden project's budgetAmount (98765 in this test) to the non-member; GET /api/time/entries?projectId=<id> also answers 200.
+- Reason: Opening a hidden project's URL makes the page call sub-resources that SUCCEED for a member who is not on the project: /api/time/summary/48026bfe-cb5f-4b8c-ad2b-e6b79c31f41f -> 200, /api/time/entries -> 200. The case expects 404 for the project and no successful sub-resource call, and no budget in any response. GET /api/time/summary/:projectId has no ProjectAccessService check and returns the hidden project's budgetAmount (98765 in this test) to the non-member; GET /api/time/entries?projectId=<id> also answers 200.
 - Evidence: test-results/artifacts/1a-row-84-TC-84-03-Direct--97721-den-project-shows-not-found-desktop/trace.zip
 
 ### TC-84-04 Lists and tasks inside a hidden project are 404
