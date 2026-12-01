@@ -276,3 +276,108 @@ export async function riverside(admin: APIRequestContext, opts: { leadId?: strin
 
 /** A doc's clientVisible flag as the API returns it (the shared Doc type of tests/1c does not list it). */
 export const docVisible = async (api: APIRequestContext, id: string) => ((await getDoc(api, id)) as unknown as { clientVisible: boolean }).clientVisible;
+
+/* ---------------- batch 9c: contracts and portal decisions (additive) ---------------- */
+
+/** A public call with request headers; it does not throw on non-2xx and also returns the raw bytes. */
+export async function publicRaw(method: "get" | "post", p: string, opts: { data?: unknown; headers?: Record<string, string> } = {}) {
+  const anon = await request.newContext({ baseURL: `${API_URL}/`, extraHTTPHeaders: opts.headers ?? {} });
+  try {
+    const res = method === "get" ? await anon.get(p) : await anon.post(p, { data: opts.data });
+    const bytes = await res.body();
+    const text = bytes.toString("utf8");
+    let body: any = null;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      /* not JSON */
+    }
+    return { status: res.status(), body, text, bytes, contentType: res.headers()["content-type"] ?? "" };
+  } finally {
+    await anon.dispose();
+  }
+}
+
+/** The message of a publicCall/publicRaw refusal. */
+export const messageOf = (r: { body: any }): string => (Array.isArray(r.body?.message) ? r.body.message.join("; ") : (r.body?.message ?? ""));
+
+export type ContractSigner = {
+  id: string;
+  role: "client" | "company";
+  name: string;
+  email: string | null;
+  contactId: string | null;
+  userId: string | null;
+  token: string | null;
+  sentAt: string | null;
+  viewedAt: string | null;
+  viewCount: number;
+  signedAt: string | null;
+  signatureType: "typed" | "drawn" | null;
+  signatureName: string | null;
+  signatureTitle: string | null;
+  signatureImage: string | null;
+  signatureIp: string | null;
+  declinedAt: string | null;
+  declineReason: string | null;
+};
+export type ContractEvent = { id: string; kind: string; detail: string | null; at: string; ip: string | null; actor: { id: string; name: string } | null; signer: { id: string; name: string; role: string } | null };
+export type ContractRow = {
+  id: string;
+  number: string;
+  title: string;
+  kind: string;
+  status: "draft" | "sent" | "viewed" | "signed" | "declined" | "expired";
+  fields: { fee?: number | null; currency?: string; startDate?: string | null; endDate?: string | null; custom?: Record<string, string> };
+  validUntil: string | null;
+  requireCountersign: boolean;
+  sentAt: string | null;
+  viewedAt: string | null;
+  signedAt: string | null;
+  declinedAt: string | null;
+  declineReason: string | null;
+  expiredAt: string | null;
+  pdfKey: string | null;
+  templateId: string | null;
+  company: { id: string; name: string } | null;
+  contact: { id: string; name: string; email: string | null } | null;
+  deal: { id: string; title: string } | null;
+  project: { id: string; name: string } | null;
+  createdBy: { id: string; name: string } | null;
+  sections: Section[];
+  rendered: Section[] | null;
+  signers: ContractSigner[];
+  events: ContractEvent[];
+};
+export type ContractTemplate = { id: string; name: string; kind: string; description: string | null; sections: Section[]; isDefault: boolean; archivedAt: string | null };
+
+export const mkContract = async (api: APIRequestContext, data: Record<string, unknown> = {}) => json<ContractRow>(await api.post("crm/contracts", { data }), "create contract");
+export const contractOf = async (api: APIRequestContext, id: string) => json<ContractRow>(await api.get(`crm/contracts/${id}`), "contract");
+export const contractAct = async (api: APIRequestContext, id: string, action: "send" | "reopen") => json<ContractRow>(await api.post(`crm/contracts/${id}/${action}`), `contract ${action}`);
+export const contractTemplatesOf = async (api: APIRequestContext) => json<ContractTemplate[]>(await api.get("crm/contract-templates"), "contract templates");
+export const clientSigners = (c: ContractRow) => c.signers.filter((s) => s.role === "client");
+export const tokenOfSigner = (c: ContractRow, name: string) => {
+  const s = c.signers.find((x) => x.role === "client" && x.name === name);
+  expect(s?.token, `a token for signer ${name}`).toBeTruthy();
+  return s!.token!;
+};
+/** The same 1x1 PNG a canvas would export, as a data URL. */
+export const TINY_PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+export const typedSignature = (name: string, extra: Record<string, unknown> = {}) => ({ signatureType: "typed", name, agreed: true, ...extra });
+export const publicContractPath = (token: string) => `public/contracts/${token}`;
+
+/** Company "Dotbox" with Kim (kim@dotbox.kr, primary) and, when asked, Lee; the names are exact because the case texts quote them. */
+export async function dotboxCrm(api: APIRequestContext, opts: { lee?: boolean; companyName?: string } = {}) {
+  const company = await mkCompany(api, opts.companyName ?? "Dotbox");
+  const kim = await mkContact(api, "Kim", { email: "kim@dotbox.kr", companyId: company.id, isPrimary: true });
+  const lee = opts.lee ? await mkContact(api, "Lee", { email: "lee@dotbox.kr", companyId: company.id }) : undefined;
+  return { company, kim, lee };
+}
+
+/** The signature_user_agent a client signer left: no API exposes it (the signer shape stops at signatureIp). */
+export const signerUserAgent = async (signerId: string) => (await withSql((sql) => sql<{ ua: string | null }[]>`select signature_user_agent as ua from contract_signers where id = ${signerId}`))[0]!.ua;
+
+export const notesOf = async (api: APIRequestContext, entity: "deal" | "company" | "contact", id: string) => json<{ id: string; body: string; kind: string }[]>(await api.get(`crm/notes/${entity}/${id}`), "notes");
+
+/** Rows of the receiver's inbox about one entity with one verb. */
+export const inboxRows = (rows: Notif[], entityId: string, verb: string) => rows.filter((n) => n.entityId === entityId && n.verb === verb);
