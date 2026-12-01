@@ -190,11 +190,14 @@ test("TC-37-09 Guest cannot quick-add", async ({ browser, baseline, finding }) =
   await expect(page.getByRole("button", { name: /^▾ / }).first()).toBeVisible();
   const sidebarButton = page.getByRole("button", { name: /New task/ });
   console.log(`[TC-37-09] 'New task' button visible to the guest: ${await sidebarButton.isVisible()}`);
+  // S1: under load Enter once never sent the POST (30 s timeout on waitForResponse), so let the page settle before the shortcut and check the typed text stuck before Enter.
+  await page.waitForLoadState("networkidle");
   await page.locator("body").click({ position: { x: 5, y: 5 } });
   await page.keyboard.press("n");
   const input = page.getByPlaceholder(/Send client update tomorrow/);
   await expect(input).toBeVisible();
   await input.fill("x");
+  await expect(input).toHaveValue("x");
   const res = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/tasks" && r.request().method() === "POST");
   await input.press("Enter");
   expect((await res).status()).toBe(403);

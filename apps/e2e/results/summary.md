@@ -1,6 +1,6 @@
 # P0 acceptance results
 
-647 cases: 517 pass, 99 fail, 31 blocked, 0 not_run
+647 cases: 518 pass, 98 fail, 31 blocked, 0 not_run
 
 ## By phase
 
@@ -11,11 +11,11 @@
 | 1c | 52 | 12 | 0 | 0 | 64 |
 | 2a | 58 | 12 | 0 | 0 | 70 |
 | 2b | 64 | 4 | 4 | 0 | 72 |
-| 2c | 67 | 19 | 5 | 0 | 91 |
+| 2c | 68 | 18 | 5 | 0 | 91 |
 | 3a | 33 | 2 | 4 | 0 | 39 |
 | 4a | 37 | 4 | 2 | 0 | 43 |
 | 5a | 53 | 9 | 12 | 0 | 74 |
-| **Total** | 517 | 99 | 31 | 0 | 647 |
+| **Total** | 518 | 98 | 31 | 0 | 647 |
 
 ## By module
 
@@ -29,15 +29,15 @@
 | Dashboards | 23 | 6 | 2 | 0 | 31 |
 | Docs | 110 | 24 | 0 | 0 | 134 |
 | Inbox | 25 | 4 | 5 | 0 | 34 |
-| Other | 44 | 12 | 4 | 0 | 60 |
+| Other | 45 | 11 | 4 | 0 | 60 |
 | Productivity | 51 | 4 | 4 | 0 | 59 |
 | Reporting | 13 | 1 | 0 | 0 | 14 |
 | Resource Planning | 10 | 0 | 0 | 0 | 10 |
 | Settings | 40 | 1 | 10 | 0 | 51 |
 | Tasks | 56 | 22 | 0 | 0 | 78 |
-| **Total** | 517 | 99 | 31 | 0 | 647 |
+| **Total** | 518 | 98 | 31 | 0 | 647 |
 
-## Failures (99)
+## Failures (98)
 
 ### TC-2-06 Guest cannot upload or delete attachments
 
@@ -76,7 +76,7 @@
 
 ### TC-25-01 Create a project with client and lead
 
-- Reason: After Create the dialog closes but the app stays on /projects instead of opening /projects/acccac72-7256-48f9-973f-6a11c780987c: NewProjectDialog's create.onSuccess (ProjectsPage.tsx) only invalidates queries and calls onClose(), it never navigates. Every other clause below was checked from the project page opened by clicking the new card.
+- Reason: After Create the dialog closes but the app stays on /projects instead of opening /projects/908d7a33-78ab-4aec-80e7-1260ea3993f5: NewProjectDialog's create.onSuccess (ProjectsPage.tsx) only invalidates queries and calls onClose(), it never navigates. Every other clause below was checked from the project page opened by clicking the new card.
 - Evidence: test-results/artifacts/1b-row-25-TC-25-01-Create-a-project-with-client-and-lead-desktop/trace.zip
 
 ### TC-26-02 Start and complete a stage posts to the channel
@@ -371,7 +371,7 @@
 
 ### TC-84-03 Direct URL to a hidden project shows not-found
 
-- Reason: Opening a hidden project's URL makes the page call sub-resources that SUCCEED for a member who is not on the project: /api/time/entries -> 200, /api/time/summary/acd3bd08-3587-471b-8c96-44030be2830d -> 200. The case expects 404 for the project and no successful sub-resource call, and no budget in any response. GET /api/time/summary/:projectId has no ProjectAccessService check and returns the hidden project's budgetAmount (98765 in this test) to the non-member; GET /api/time/entries?projectId=<id> also answers 200.
+- Reason: Opening a hidden project's URL makes the page call sub-resources that SUCCEED for a member who is not on the project: /api/time/entries -> 200, /api/time/summary/6cfe14e6-c0aa-4358-bde0-a7b5998a341d -> 200. The case expects 404 for the project and no successful sub-resource call, and no budget in any response. GET /api/time/summary/:projectId has no ProjectAccessService check and returns the hidden project's budgetAmount (98765 in this test) to the non-member; GET /api/time/entries?projectId=<id> also answers 200.
 - Evidence: test-results/artifacts/1a-row-84-TC-84-03-Direct--97721-den-project-shows-not-found-desktop/trace.zip
 
 ### TC-84-04 Lists and tasks inside a hidden project are 404
@@ -468,11 +468,6 @@
 
 - Reason: The team's document page shows no client decision: DocsPage.tsx and the doc editor never read clientDecision / clientDecisionNote (they appear only in PortalProjectView and the milestone row of ProjectPage). The decision is stored and returned by GET /documents/:id, and the inbox carries the notification, but nothing on the document says 'changes requested' or shows the note. \| case-drift: POST …/decisions answers 201 where the case says 200 (NestJS default). 'Scope' is the client-visible doc of a throwaway workspace. 'Team doc shows changes requested with the note' is read from the document the API returns (clientDecision / clientDecisionNote); the doc page itself has no place that shows a client decision, see the finding.
 - Evidence: test-results/artifacts/2c-row-121-TC-121-02-Reque-0aeca--a-document-requires-a-note-desktop/trace.zip
-
-### TC-122-01 Opening the portal is logged and stamps last opened
-
-- Reason: Error: 2 events per load: home and project (1 retries, 1 after a logged event) \| case-drift: 'kim@dotbox.com' → a generated client address, name 'Mr. Kim' (the row text reads the name); 'Riverside' is the project of a throwaway workspace. The guest's page load is counted like the proposal view of TC-58-02: each load logs two 'opened' events (the portal home and the project), so the expected number is 2 × (1 + loads), where a reload is added only when the page stayed on its loading text AFTER an event had already been logged.
-- Evidence: test-results/artifacts/2c-row-122-TC-122-01-Openi-3985e-gged-and-stamps-last-opened-desktop/trace.zip
 
 ### TC-122-06 Engagement events are isolated per organisation
 
