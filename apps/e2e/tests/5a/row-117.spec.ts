@@ -250,8 +250,9 @@ test("TC-117-05 Cross-organisation project export is refused", async ({ baseline
   expect(bTasks.length).toBe(1);
 });
 
-test("TC-117-09 Export contains no secrets or foreign-tenant data", async ({ baseline, uid, caseDrift }) => {
-  caseDrift("'Drive connected; Stripe/QBO configured' is arranged by DB inserts into the integrations table (arrangement): a Google Drive and a QuickBooks row whose token columns hold whole-value sentinels, since the real connect needs a consent screen. 'Password hashes' are the members' real Supabase bcrypt hashes (auth.users.encrypted_password, read-only) and 'auth subjects' are users.auth_subject: neither can be planted, both are real values that cannot occur by chance. Org B is a second throwaway workspace with its own distinctive records. The case greps for the words 'token', 'secret', 'ya29', 'sk_': those would match field names, so the verdict uses whole-value sentinels and the real hashes and subjects; the word grep is a T13 note.");
+test("TC-117-09 Export contains no secrets or foreign-tenant data", async ({ baseline, uid, caseDrift, finding }) => {
+  finding("export.json holds whole rows: projects[].inboundToken (the secret in the project's email-in address, key of an unauthenticated route, inbound-email.service.ts:82) and documents[].shareToken (opens the document publicly, documents.service.ts:338) are in the archive (export.service.ts:76). The case says no webhook secrets / API keys. The integration-token sentinels, hashes, auth subjects and org B data are absent. The integrations table is never read by the export, so those sentinels are not evidence of protection.");
+  caseDrift("'Drive connected; Stripe/QBO configured' is arranged by DB inserts into the integrations table (arrangement): a Google Drive and a QuickBooks row whose token columns hold whole-value sentinels, since the real connect needs a consent screen. 'Password hashes' are the members' real Supabase bcrypt hashes (auth.users.encrypted_password, read-only) and 'auth subjects' are users.auth_subject: neither can be planted, both are real values that cannot occur by chance. Org B is a second throwaway workspace with its own distinctive records. The word grep is replaced by whole values: the project's real email-in token and the document's real share token (read back through the API), the integration sentinels, the real hashes and subjects.");
   const tag = uid();
   const a = await workspace(baseline.orgA.id, `Export Secrets A ${tag}`, "Sakif");
   const rafi = await a.add("member", "Rafi");
@@ -278,14 +279,12 @@ test("TC-117-09 Export contains no secrets or foreign-tenant data", async ({ bas
   expect(hashes.length, "both people have a password hash").toBe(2);
   expect(hashes.every((h) => h.length >= 30)).toBe(true);
 
-  // T13 probe set-up (wrapped; not part of the verdict): a public share link on the doc and the project's email-in address, so those secrets exist when the export runs
-  const probe: string[] = [];
-  try {
-    const shared = await a.ownerApi.post(`documents/${mineA.doc.id}/share`);
-    if (shared.ok()) probe.push(JSON.stringify(await shared.json()));
-    const inbound = await a.ownerApi.get(`projects/${mineA.p.id}/inbound-email`);
-    if (inbound.ok()) probe.push(JSON.stringify(await inbound.json()));
-  } catch { /* a probe must never fail the case */ }
+  // the project's email-in token and the document's public share token, read back through the internal API as the owner (positive control: both exist and are real values)
+  const inbound = await json<{ token: string; address: string }>(await a.ownerApi.get(`projects/${mineA.p.id}/inbound-email`), "inbound address");
+  const shared = await json<{ shareToken: string }>(await a.ownerApi.post(`documents/${mineA.doc.id}/share`), "share doc");
+  expect(inbound.token.length).toBeGreaterThanOrEqual(8);
+  expect(shared.shareToken).toMatch(/^[0-9a-f]{40}$/);
+  expect((await json<{ shareToken: string }>(await a.ownerApi.get(`documents/${mineA.doc.id}`), "doc")).shareToken).toBe(shared.shareToken);
 
   const res = await getBytes(a.ownerApi, "export/workspace");
   expect(res.status).toBe(200);
@@ -305,24 +304,15 @@ test("TC-117-09 Export contains no secrets or foreign-tenant data", async ({ bas
   // positive control: A's own planted records are in the same files (so the grep can see them)
   const all = [...zip.values()].map((x) => x.toString("utf8")).join("\n");
   for (const own of [mineA.projectName, mineA.taskTitle, mineA.commentBody, mineA.docTitle, mineA.note, mineA.companyName, mineA.contactEmail, mineA.dealTitle, a.owner.email, rafi.acct.email]) expect(all.includes(own), `A's own "${own}" is in the archive`).toBe(true);
+  // bearer secrets of unauthenticated routes (email-in address, public doc link): the case says no webhook secrets
+  for (const [what, value] of [["project inboundToken", inbound.token], ["document shareToken", shared.shareToken]] as const) {
+    for (const [file, buf] of zip) expect.soft(buf.toString("utf8").includes(value), `${file} must not hold the ${what}`).toBe(false);
+  }
   // members.csv: only these four columns
   const members = csvTable(zip.get("members.csv")!.toString("utf8"));
   expect(members.headers).toEqual(["name", "email", "role", "weeklyCapacityHours"]);
   expect(members.rows.map((r) => r.email).sort()).toEqual([a.owner.email, rafi.acct.email].sort());
   expect(members.rows.map((r) => r.role).sort()).toEqual(["member", "owner"]);
 
-  // T13 notes (never the verdict): the words the case greps for, and other credential-like columns the JSON carries
-  try {
-    const hits: Record<string, string[]> = {};
-    for (const [file, buf] of zip) for (const w of ["token", "secret", "ya29", "sk_"]) if (new RegExp(w, "i").test(buf.toString("utf8"))) (hits[w] ??= []).push(file);
-    test.info().annotations.push({ type: "T13", description: `case's word grep matches: ${JSON.stringify(hits)}` });
-    const json = JSON.parse(zip.get("export.json")!.toString("utf8"));
-    const keys = new Set<string>();
-    for (const group of ["projects", "documents", "contacts", "companies", "members"]) for (const r of json[group] ?? []) for (const k of Object.keys(r)) if (/token|secret|hash/i.test(k)) keys.add(`${group}.${k}=${r[k] === null ? "null" : "set"}`);
-    test.info().annotations.push({ type: "T13", description: `credential-like fields in export.json: ${[...keys].join(", ") || "none"}` });
-    const tokens = [...new Set(probe.flatMap((p) => p.match(/[A-Za-z0-9]{16,64}/g) ?? []))].filter((t) => !/^[0-9a-f-]{36}$/.test(t));
-    const leaked = tokens.filter((t) => zip.get("export.json")!.toString("utf8").includes(t));
-    test.info().annotations.push({ type: "T13", description: `public doc share / email-in secrets created before the export: ${tokens.length}; of those found in export.json: ${leaked.length}` });
-  } catch { /* a note must never fail the case */ }
   void addMembership; void ctxFor;
 });

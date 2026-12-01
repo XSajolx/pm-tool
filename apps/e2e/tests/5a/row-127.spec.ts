@@ -66,8 +66,8 @@ function rowsEndWithCrlf(text: string) {
   return n;
 }
 
-test("TC-127-03 Special characters survive Excel and Sheets", async ({ browser, baseline, uid, caseDrift }) => {
-  caseDrift("Excel and Google Sheets cannot be run here, so the clauses 'open in Excel and Google Sheets / both apps show one row per task with correct accents' are checked as what those apps need from the file: the UTF-8 BOM (EF BB BF), CRLF row ends, RFC-4180 quoting, one parsed record per task with the right number of cells, and the accents intact as UTF-8. A throwaway workspace; the tags 'Q3; launch' and 'other' are on the same task. The case names no formula escaping; four tasks whose titles start with = + - @ are exported too and what the file does with them is a T13 note.");
+test("TC-127-03 Special characters survive Excel and Sheets", async ({ browser, baseline, uid, caseDrift, blocked }) => {
+  caseDrift("The byte-level clauses are asserted in full (what those apps need from the file): the UTF-8 BOM (EF BB BF), CRLF row ends, RFC-4180 quoting, one parsed record per task with the right number of cells, and the accents intact as UTF-8. A throwaway workspace; the tags 'Q3; launch' and 'other' are on the same task. The case names no formula escaping; four tasks whose titles start with = + - @ are exported too and what the file does with them is a T13 note.");
   const tag = uid();
   const ws = await workspace(baseline.orgA.id, `CSV Chars Co ${tag}`, "Sakif");
   const p = await project(ws, `Riverside ${tag}`);
@@ -113,6 +113,8 @@ test("TC-127-03 Special characters survive Excel and Sheets", async ({ browser, 
     const raw = Object.fromEntries(table.rows.filter((r) => probes.includes(r.Title)).map((r) => [r.Title.split(" ")[0], r.Title.slice(0, 1)]));
     test.info().annotations.push({ type: "T13", description: `titles starting with = + - @ are written as-is (no leading apostrophe or escaping): ${JSON.stringify(raw)}` });
   } catch { /* a note must never fail the case */ }
+
+  blocked("no-spreadsheet-app: the clause 'open in Excel and Google Sheets: both apps show one row per task with correct accents' needs Excel and Google Sheets, which this stack cannot run. Asserted before this point: BOM EF BB BF, CRLF row ends, RFC-4180 quoting of the title and the two-line description, accents as UTF-8, 6 records of 12 cells, tags joined 'Q3; launch; other'.");
 });
 
 test("TC-127-07 Member exports only what they can see", async ({ browser, baseline, uid, caseDrift, finding }) => {
