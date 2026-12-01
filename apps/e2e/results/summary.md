@@ -1,6 +1,6 @@
 # P0 acceptance results
 
-647 cases: 520 pass, 97 fail, 30 blocked, 0 not_run
+647 cases: 517 pass, 99 fail, 31 blocked, 0 not_run
 
 ## By phase
 
@@ -11,11 +11,11 @@
 | 1c | 52 | 12 | 0 | 0 | 64 |
 | 2a | 58 | 12 | 0 | 0 | 70 |
 | 2b | 64 | 4 | 4 | 0 | 72 |
-| 2c | 68 | 18 | 5 | 0 | 91 |
+| 2c | 67 | 19 | 5 | 0 | 91 |
 | 3a | 33 | 2 | 4 | 0 | 39 |
 | 4a | 37 | 4 | 2 | 0 | 43 |
-| 5a | 55 | 8 | 11 | 0 | 74 |
-| **Total** | 520 | 97 | 30 | 0 | 647 |
+| 5a | 53 | 9 | 12 | 0 | 74 |
+| **Total** | 517 | 99 | 31 | 0 | 647 |
 
 ## By module
 
@@ -29,15 +29,15 @@
 | Dashboards | 23 | 6 | 2 | 0 | 31 |
 | Docs | 110 | 24 | 0 | 0 | 134 |
 | Inbox | 25 | 4 | 5 | 0 | 34 |
-| Other | 46 | 11 | 3 | 0 | 60 |
+| Other | 44 | 12 | 4 | 0 | 60 |
 | Productivity | 51 | 4 | 4 | 0 | 59 |
 | Reporting | 13 | 1 | 0 | 0 | 14 |
 | Resource Planning | 10 | 0 | 0 | 0 | 10 |
-| Settings | 41 | 0 | 10 | 0 | 51 |
+| Settings | 40 | 1 | 10 | 0 | 51 |
 | Tasks | 56 | 22 | 0 | 0 | 78 |
-| **Total** | 520 | 97 | 30 | 0 | 647 |
+| **Total** | 517 | 99 | 31 | 0 | 647 |
 
-## Failures (97)
+## Failures (99)
 
 ### TC-2-06 Guest cannot upload or delete attachments
 
@@ -76,7 +76,7 @@
 
 ### TC-25-01 Create a project with client and lead
 
-- Reason: After Create the dialog closes but the app stays on /projects instead of opening /projects/85973ab8-6586-458a-bac5-6e0a079a3ed3: NewProjectDialog's create.onSuccess (ProjectsPage.tsx) only invalidates queries and calls onClose(), it never navigates. Every other clause below was checked from the project page opened by clicking the new card.
+- Reason: After Create the dialog closes but the app stays on /projects instead of opening /projects/acccac72-7256-48f9-973f-6a11c780987c: NewProjectDialog's create.onSuccess (ProjectsPage.tsx) only invalidates queries and calls onClose(), it never navigates. Every other clause below was checked from the project page opened by clicking the new card.
 - Evidence: test-results/artifacts/1b-row-25-TC-25-01-Create-a-project-with-client-and-lead-desktop/trace.zip
 
 ### TC-26-02 Start and complete a stage posts to the channel
@@ -371,7 +371,7 @@
 
 ### TC-84-03 Direct URL to a hidden project shows not-found
 
-- Reason: Opening a hidden project's URL makes the page call sub-resources that SUCCEED for a member who is not on the project: /api/time/entries -> 200, /api/time/summary/e205d405-59b6-4320-b287-141b698d752b -> 200. The case expects 404 for the project and no successful sub-resource call, and no budget in any response. GET /api/time/summary/:projectId has no ProjectAccessService check and returns the hidden project's budgetAmount (98765 in this test) to the non-member; GET /api/time/entries?projectId=<id> also answers 200.
+- Reason: Opening a hidden project's URL makes the page call sub-resources that SUCCEED for a member who is not on the project: /api/time/entries -> 200, /api/time/summary/acd3bd08-3587-471b-8c96-44030be2830d -> 200. The case expects 404 for the project and no successful sub-resource call, and no budget in any response. GET /api/time/summary/:projectId has no ProjectAccessService check and returns the hidden project's budgetAmount (98765 in this test) to the non-member; GET /api/time/entries?projectId=<id> also answers 200.
 - Evidence: test-results/artifacts/1a-row-84-TC-84-03-Direct--97721-den-project-shows-not-found-desktop/trace.zip
 
 ### TC-84-04 Lists and tasks inside a hidden project are 404
@@ -449,6 +449,11 @@
 - Reason: PATCH /stages/:id/progress is open to every workspace member regardless of project role: a project contributor (Rafi) and a project viewer who is a workspace member both get 200 and change the stage's percent (stages.controller.ts setProgress() has @Roles('owner','admin','member') and no assertCanManage; StagesService.setProgress only checks the organization). Only workspace guests are refused (by @Roles). The case calls a 200 for the contributor an access-control defect. \| case-drift: a throwaway workspace: owner 'Sakif', 'Sajol' (member, project lead), 'Rafi' (member, contributor), 'Vera' (member, project viewer - the case's 'viewer' as a plain member), 'Nadia' (guest, project viewer, as in the baseline) and 'Kim' (guest, not on the project: 'a guest user'). Each person gets their own stage (Design, Build, QA, Discovery) so one successful PATCH cannot hide another. The UI is inspected for Rafi, Vera and Nadia before any PATCH; Kim cannot see the project at all (404 on its stages), which is checked instead of a page.
 - Evidence: test-results/artifacts/4a-row-105-TC-105-10-Contr-25a14--guests-cannot-set-progress-desktop/trace.zip
 
+### TC-117-09 Export contains no secrets or foreign-tenant data
+
+- Reason: export.json holds whole rows: projects[].inboundToken (the secret in the project's email-in address, key of an unauthenticated route, inbound-email.service.ts:82) and documents[].shareToken (opens the document publicly, documents.service.ts:338) are in the archive (export.service.ts:76). The case says no webhook secrets / API keys. The integration-token sentinels, hashes, auth subjects and org B data are absent. The integrations table is never read by the export, so those sentinels are not evidence of protection. \| case-drift: 'Drive connected; Stripe/QBO configured' is arranged by DB inserts into the integrations table (arrangement): a Google Drive and a QuickBooks row whose token columns hold whole-value sentinels, since the real connect needs a consent screen. 'Password hashes' are the members' real Supabase bcrypt hashes (auth.users.encrypted_password, read-only) and 'auth subjects' are users.auth_subject: neither can be planted, both are real values that cannot occur by chance. Org B is a second throwaway workspace with its own distinctive records. The word grep is replaced by whole values: the project's real email-in token and the document's real share token (read back through the API), the integration sentinels, the real hashes and subjects.
+- Evidence: test-results/artifacts/5a-row-117-TC-117-09-Expor-da1d0-rets-or-foreign-tenant-data-desktop/trace.zip
+
 ### TC-120-04 Revoke stops access immediately and is auditable
 
 - Reason: Step 4: the project's activity feed does not show the revocation. guest_revoked (and guest_invited) are recorded with entityType 'invitation' (PortalService.revokeAccess), but ActivityService.listForProject only selects list/project/stage/milestone/document/task entities, so GET /projects/<id>/activity and the feed on the project page never list it. The entry exists in the organisation audit log (GET /audit?entityType=invitation) with the email and Sajol as actor, which is asserted and passes. \| case-drift: 'Guest has the portal open in another browser' = a fresh context with no storage that opened the portal first; 'curl' = a request with no credentials; the guest sees the API's own message ('This link isn't valid any more') under the heading. 'Open the project activity feed' → the project's activity (GET /projects/<id>/activity, which the feed on the project page renders) AND the audit log (GET /audit), because that is where guest_revoked is recorded.
@@ -463,6 +468,11 @@
 
 - Reason: The team's document page shows no client decision: DocsPage.tsx and the doc editor never read clientDecision / clientDecisionNote (they appear only in PortalProjectView and the milestone row of ProjectPage). The decision is stored and returned by GET /documents/:id, and the inbox carries the notification, but nothing on the document says 'changes requested' or shows the note. \| case-drift: POST …/decisions answers 201 where the case says 200 (NestJS default). 'Scope' is the client-visible doc of a throwaway workspace. 'Team doc shows changes requested with the note' is read from the document the API returns (clientDecision / clientDecisionNote); the doc page itself has no place that shows a client decision, see the finding.
 - Evidence: test-results/artifacts/2c-row-121-TC-121-02-Reque-0aeca--a-document-requires-a-note-desktop/trace.zip
+
+### TC-122-01 Opening the portal is logged and stamps last opened
+
+- Reason: Error: 2 events per load: home and project (1 retries, 1 after a logged event) \| case-drift: 'kim@dotbox.com' → a generated client address, name 'Mr. Kim' (the row text reads the name); 'Riverside' is the project of a throwaway workspace. The guest's page load is counted like the proposal view of TC-58-02: each load logs two 'opened' events (the portal home and the project), so the expected number is 2 × (1 + loads), where a reload is added only when the page stayed on its loading text AFTER an event had already been logged.
+- Evidence: test-results/artifacts/2c-row-122-TC-122-01-Openi-3985e-gged-and-stamps-last-opened-desktop/trace.zip
 
 ### TC-122-06 Engagement events are isolated per organisation
 
