@@ -26,11 +26,13 @@ test("TC-122-01 Opening the portal is logged and stamps last opened", async ({ b
   // 2: the guest opens the portal (a fresh context, no storage)
   const { page, ctx } = await anonymous(browser);
   const t0 = Date.now();
+  // Ruling (S1): TC-122-06 fails every time alone (a real finding, 200 where the case says 404); TC-122-01 passed 5/5 alone and failed only under load.
+  // Cause: the count formula assumed every bounded reload happened after a logged event (the old callback said "reload" and counted it either way), but a reload
+  // that happens before anything was logged adds no extra pair, and one mid-load (home logged, project not yet) adds a partial pair. So the reload is now allowed
+  // ONLY while nothing is logged; once any event exists the page is reached the API, so we keep waiting (60 s) instead of reloading. The count is then exactly
+  // 2 (home + project) for the one load that logged, plus 2 per extra load that also logged, which the callback records.
   let extraLoads = 0;
-  const retries = await gotoReady(page, `/portal/${r.token}`, heading("Riverside"), async () => {
-    if ((await engagementOf(admin, r.project.id)).length > 0) extraLoads++;
-    return true;
-  });
+  const retries = await gotoReady(page, `/portal/${r.token}`, heading("Riverside"), async () => (await engagementOf(admin, r.project.id)).length === 0);
   const events = await engagementOf(admin, r.project.id);
   expect(events, `2 events per load: home and project (${retries} retries, ${extraLoads} after a logged event)`).toHaveLength(2 * (1 + extraLoads));
   for (const e of events) {
