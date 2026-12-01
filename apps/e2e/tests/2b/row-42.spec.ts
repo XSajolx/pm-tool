@@ -58,20 +58,33 @@ test("TC-42-02 \"New messages\" divider sits above the first unread and stays pu
   const { page, ctx } = await signedIn(browser, rafi.acct);
   await openChannel(page, `# design-${tag}`);
   const divider = page.getByText("New messages", { exact: true });
-  const y = async (text: string) => (await page.getByText(text, { exact: true }).boundingBox())!.y;
+  // S1: the old code read each y with its own boundingBox() call while the list was still scrolling to the bottom under load, so M-rows and the divider were
+  // measured at different scroll offsets (divider 191.5 vs M1 154.75). Read all rows in ONE evaluate (one layout), and only once two consecutive reads agree.
+  const ys = async (...texts: string[]) => {
+    const read = () => page.evaluate((ts) => ts.map((t) => { const el = [...document.querySelectorAll("body *")].filter((e) => (e.textContent ?? "").trim() === t).pop(); return el ? el.getBoundingClientRect().y : NaN; }), ["New messages", ...texts]);
+    let prev = await read();
+    for (let i = 0; i < 40; i++) {
+      await page.waitForTimeout(100);
+      const cur = await read();
+      if (cur.every((v, k) => v === prev[k]) && cur.every((v) => !Number.isNaN(v))) return { divider: cur[0]!, at: Object.fromEntries(texts.map((t, k) => [t, cur[k + 1]!])) as Record<string, number> };
+      prev = cur;
+    }
+    throw new Error(`layout of ${texts.join(", ")} never settled: ${JSON.stringify(prev)}`);
+  };
   await expect(page.getByText("M3", { exact: true })).toBeVisible();
   await expect(divider).toHaveCount(1);
-  const dy = (await divider.boundingBox())!.y;
-  expect(await y("M0 old")).toBeLessThan(dy);
-  expect(dy).toBeLessThan(await y("M1"));
-  expect(await y("M1")).toBeLessThan(await y("M2"));
+  const l1 = await ys("M0 old", "M1", "M2");
+  expect(l1.at["M0 old"]).toBeLessThan(l1.divider);
+  expect(l1.divider).toBeLessThan(l1.at["M1"]!);
+  expect(l1.at["M1"]).toBeLessThan(l1.at["M2"]!);
 
   // 3: M4 arrives while the channel is open: appended at the bottom, divider unmoved
   await say(ws.ownerApi, design.id, "M4");
   await expect(page.getByText("M4", { exact: true })).toBeVisible();
   await expect(divider).toHaveCount(1);
-  expect((await divider.boundingBox())!.y).toBeLessThan(await y("M1"));
-  expect(await y("M4")).toBeGreaterThan(await y("M3"));
+  const l2 = await ys("M1", "M3", "M4");
+  expect(l2.divider).toBeLessThan(l2.at["M1"]!);
+  expect(l2.at["M4"]).toBeGreaterThan(l2.at["M3"]!);
 
   // 4: away to #random and back: everything was read, so no divider
   await channelLink(page, `# random-${tag}`).click();
