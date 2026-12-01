@@ -1,6 +1,6 @@
 # P0 acceptance results
 
-647 cases: 327 pass, 65 fail, 8 blocked, 247 not_run
+647 cases: 394 pass, 84 fail, 13 blocked, 156 not_run
 
 ## By phase
 
@@ -11,11 +11,11 @@
 | 1c | 52 | 12 | 0 | 0 | 64 |
 | 2a | 58 | 12 | 0 | 0 | 70 |
 | 2b | 64 | 4 | 4 | 0 | 72 |
-| 2c | 0 | 0 | 0 | 91 | 91 |
+| 2c | 67 | 19 | 5 | 0 | 91 |
 | 3a | 0 | 0 | 0 | 39 | 39 |
 | 4a | 0 | 0 | 0 | 43 | 43 |
 | 5a | 0 | 0 | 0 | 74 | 74 |
-| **Total** | 327 | 65 | 8 | 247 | 647 |
+| **Total** | 394 | 84 | 13 | 156 | 647 |
 
 ## By module
 
@@ -24,20 +24,20 @@
 | Auth & Roles | 46 | 7 | 2 | 0 | 55 |
 | Automations | 0 | 0 | 0 | 8 | 8 |
 | Chat | 49 | 3 | 0 | 0 | 52 |
-| Contracts | 0 | 0 | 0 | 18 | 18 |
-| CRM | 0 | 0 | 0 | 43 | 43 |
+| Contracts | 15 | 3 | 0 | 0 | 18 |
+| CRM | 27 | 12 | 4 | 0 | 43 |
 | Dashboards | 9 | 3 | 0 | 19 | 31 |
 | Docs | 110 | 24 | 0 | 0 | 134 |
 | Inbox | 25 | 4 | 5 | 0 | 34 |
-| Other | 13 | 2 | 1 | 44 | 60 |
+| Other | 38 | 6 | 2 | 14 | 60 |
 | Productivity | 18 | 2 | 0 | 39 | 59 |
 | Reporting | 0 | 0 | 0 | 14 | 14 |
 | Resource Planning | 0 | 0 | 0 | 10 | 10 |
 | Settings | 17 | 0 | 0 | 34 | 51 |
 | Tasks | 40 | 20 | 0 | 18 | 78 |
-| **Total** | 327 | 65 | 8 | 247 | 647 |
+| **Total** | 394 | 84 | 13 | 156 | 647 |
 
-## Failures (65)
+## Failures (84)
 
 ### TC-2-06 Guest cannot upload or delete attachments
 
@@ -76,7 +76,7 @@
 
 ### TC-25-01 Create a project with client and lead
 
-- Reason: After Create the dialog closes but the app stays on /projects instead of opening /projects/542666d1-0a5a-44f7-a6a5-b091972ebf73: NewProjectDialog's create.onSuccess (ProjectsPage.tsx) only invalidates queries and calls onClose(), it never navigates. Every other clause below was checked from the project page opened by clicking the new card.
+- Reason: After Create the dialog closes but the app stays on /projects instead of opening /projects/ca43dc4f-11a9-49e6-982b-11ad8ba14e2f: NewProjectDialog's create.onSuccess (ProjectsPage.tsx) only invalidates queries and calls onClose(), it never navigates. Every other clause below was checked from the project page opened by clicking the new card.
 - Evidence: test-results/artifacts/1b-row-25-TC-25-01-Create-a-project-with-client-and-lead-desktop/trace.zip
 
 ### TC-26-02 Start and complete a stage posts to the channel
@@ -274,6 +274,66 @@
 - Reason: step 1: Ctrl/Cmd+K on the chat page opens the chat Search panel but the focus ends up in the app-wide search palette (GlobalSearch.tsx also listens for Ctrl/Cmd+K on window and autofocuses its own input), not in the chat panel's input. The chat panel's input is not focused, so typing goes to the global palette. ChatPage.tsx:56-62 vs components/GlobalSearch.tsx:16/:66. \| case-drift: the phrase is 'login bug <uid>' (a unique suffix keeps the result set deterministic in the shared Org A) and the channels are fresh `design-<uid>`, `general-<uid>`, `finance-<uid>`; Rafi is the baseline Rafi, the posts are Sajol's. 'Search' is typed into the panel as 'login bug <uid>', so the highlighted phrase is the whole query.
 - Evidence: test-results/artifacts/2b-row-49-TC-49-01-Basic-t-2d8e5--my-channels-with-highlight-desktop/trace.zip
 
+### TC-51-07 RBAC: guest and client roles cannot read the CRM
+
+- Reason: Guests can read the CRM: the sidebar shows the CRM section with Companies, GET /crm/companies and GET /crm/companies/<id> answer 200 with the company data (no @Roles on the CompaniesController GET handlers), and /crm/companies lists the company. The case's note names exactly this as the defect. \| case-drift: 'Mr. Kim (client role)' → a second guest named 'Kim': Orbit has no client membership role, so the seed (and the other phases) use a guest. Company 'Dotbox' → 'Dotbox <uid>'.
+- Evidence: test-results/artifacts/2c-row-51-TC-51-07-RBAC-gu-fc189-t-roles-cannot-read-the-CRM-desktop/trace.zip
+
+### TC-52-02 Only one primary contact per company (server demotes the previous one)
+
+- Reason: Opened from the company page, 'Edit contact' does not know the contact's company: the Company select shows 'No company' and the 'Primary contact for this company' checkbox is not rendered (it only shows when a company is selected), so Ms. Lee cannot be made primary from the UI as step 2 says. CompanyPage passes the raw company.contacts row (companyId only) to ContactDialog, which reads contact.company?.id. Saving that dialog would also send companyId: null. \| case-drift: company 'Dotbox' → 'Dotbox <uid>'. Because the checkbox is missing (finding), the server rule itself is exercised with PATCH /crm/contacts/<lee> {isPrimary: true} (a T13 probe, not the case's UI step) and the Contacts tab and the API are then read as the case says in steps 3 and 4.
+- Evidence: test-results/artifacts/2c-row-52-TC-52-02-Only-on-45c6a-r-demotes-the-previous-one--desktop/trace.zip
+
+### TC-52-06 RBAC: only owner/admin can remove a contact
+
+- Reason: The Remove confirmation, opened from the company page, reads "Remove undefined? They will disappear from lists but stay on past records." instead of "Remove Mr. Kim? …": CompanyPage hands ContactDialog the raw company.contacts row, which has no fullName (only the /crm/contacts list shapes one). The DELETE itself answers 200 {archived: true} and the contact leaves the list. \| case-drift: company 'Dotbox' → 'Dotbox <uid>'.
+- Evidence: test-results/artifacts/2c-row-52-TC-52-06-RBAC-on-7f3d3--admin-can-remove-a-contact-desktop/trace.zip
+
+### TC-53-01 Default stages are seeded on first visit
+
+- Reason: The first visit to /crm/deals seeds the default stages twice: the board shows two Lead, two Qualified ... columns (12 columns) and GET /crm/deals/stages then returns twelve rows with positions 1-12 instead of six with positions 1-6. DealsService.board() runs stages() and list() (which itself calls stages()) in Promise.all, so two requests each find no rows and each insert the six defaults (deals.service.ts stages(): read, then insert, no lock or unique key). \| case-drift: 'Fresh organisation with no deal_stages rows' → a brand-new throwaway workspace (seeding is per org, so Org A may already have been seeded by an earlier test); the empty deal_stages table is confirmed with a count before the first visit. The board shows each column's name, WON/LOST tag and colour dot but not its probability, so the probabilities (and the colours, again) are read from GET /crm/deals/stages; the dot colours are asserted on the page too.
+- Evidence: test-results/artifacts/2c-row-53-TC-53-01-Default-stages-are-seeded-on-first-visit-desktop/trace.zip
+
+### TC-53-03 Drag a card to another stage updates stage, probability and activity
+
+- Reason: The move is not optimistic: while PATCH /crm/deals/<id>/move is held, the card stays in Lead and only jumps to Negotiation once the server has answered and the board is refetched. DealsPage.onDragEnd writes the optimistic board with qc.setQueryData(["deal-board"], ...) but the board query is keyed ["deal-board", staleDays], so the write lands on a cache entry nothing renders. \| case-drift: a deal already in Negotiation (value 1,000) is added so 'max+1' and the column totals mean something: the dragged deal's position is 2, Negotiation shows count 2, $6,000.00 and $4,500.00 weighted. The move response is held by a route until the card is seen in Negotiation, which is what proves the move is optimistic. Activity 'stage_changed' is read from the audit log (GET /audit?entityType=deal).
+- Evidence: test-results/artifacts/2c-row-53-TC-53-03-Drag-a--8686c-ge-probability-and-activity-desktop/trace.zip
+
+### TC-54-01 Log a call on a deal and clear its stale flag
+
+- Reason: After 'Log call' the board card keeps its 💤 20d idle flag: the stale flag only goes away on a reload. NotesPanel refreshes only the ["crm-notes"] queries, so the deal board (["deal-board", staleDays]) and the open drawer (["deal", id], the 'Last touched' row) are not refetched, although the server did set lastActivityAt to now (a reload and GET /crm/deals/<id> show it). \| case-drift: 'lastActivityAt 20 days ago' is set with a DB write (arrangement: the product only ever sets it to now); 'Dotbox website' → 'Dotbox website <uid>'. 'today' is the run's own date on both sides (no clock pin needed: the page and the assertions use the same real date).
+- Evidence: test-results/artifacts/2c-row-54-TC-54-01-Log-a-c-2269e-al-and-clear-its-stale-flag-desktop/trace.zip
+
+### TC-54-07 Tenant isolation: notes never cross organisations
+
+- Reason: POST /crm/notes/deal/<A's deal> from an org B user answers 201 and stores a note under org B for a deal that is not B's (NotesService.create never checks the entity belongs to the org): an orphan row, invisible to A. The case itself expects 404 and calls this an integrity defect. \| case-drift: two throwaway workspaces stand in for Org A and Org B; 'Zed' is the owner of B, named Zed. Org A's note author is its owner.
+- Evidence: test-results/artifacts/2c-row-54-TC-54-07-Tenant--6e397-s-never-cross-organisations-desktop/trace.zip
+
+### TC-56-03 Edit sections: add, reorder, remove, save, preview
+
+- Reason: After a successful PATCH (200) the "Save sections" button does not disappear when a section was added in the session: it stays until a reload, although the save persisted. ProposalPage derives `dirty` from JSON.stringify(sections) !== JSON.stringify(p.sections); the added section is {key, title, body} locally but comes back from the jsonb column as {key, body, title} (jsonb orders keys by length), so the strings never match again. Reload shows no button. \| case-drift: the draft PRO-0001 is made through the API in a throwaway workspace; 'Support' is added at the end, so moving it up twice puts it fifth, above Assumptions' former place, and removing Assumptions leaves Scope, Milestones, Timeline, Exclusions, Support, Terms.
+- Evidence: test-results/artifacts/2c-row-56-TC-56-03-Edit-se-45f3d-reorder-remove-save-preview-desktop/trace.zip
+
+### TC-56-10 Tenant isolation on create, template choice and links
+
+- Reason: PATCH /crm/proposals/<A's proposal> {companyId: <org B's company>} answers 200 and the proposal now carries B's company: GET /crm/proposals/<id> returns company {id, name: 'Acme ...'} from the other organisation. ProposalsService.update() writes companyId/contactId without the organisation check that deals and contacts do, and get() joins the company without an organisation filter. The case itself notes this and expects 400 'Company not found in this organization'. \| case-drift: two throwaway workspaces stand in for Org A and Org B; Sakif owns A and every call uses x-org-id = A. Org B's template TB is given a distinctive section so that 'A's default template is used (TB ignored, not leaked)' can be checked by content.
+- Evidence: test-results/artifacts/2c-row-56-TC-56-10-Tenant--6877b-e-template-choice-and-links-desktop/trace.zip
+
+### TC-57-06 RBAC/auth on version PDFs and send
+
+- Reason: GET /api/crm/proposals/<id>/versions/1/pdf answers 200 with the PDF to a guest (Nadia): ProposalsController.pdf() has no @Roles decorator, so any member of the organisation, guests included, can download a sent proposal. The case's note names exactly this (expected 403, 'no @Roles today → 200'). \| case-drift: POST /send answers 201 (standing drift; the case says 200). 'Dotbox website' → 'Dotbox website <uid>'.
+- Evidence: test-results/artifacts/2c-row-57-TC-57-06-RBAC-auth-on-version-PDFs-and-send-desktop/trace.zip
+
+### TC-59-08 Data: idempotent acceptance
+
+- Reason: Two parallel first POST /public/proposals/<token>/accept requests both pass the acceptedAt check in ProposalsService.accept (read-then-write, no transaction or conditional update), so a double-click writes the 'Mr. Kim signed proposal PRO-0001 v1' deal note twice, sends two '🎉' notifications to each of the creator and the deal owner and records two 'won' activity entries. The case itself flags this ('flag if reproduced'). The later sequential accept adds nothing (the early return works). \| case-drift: 'a minute later' → the third accept is sent right after the first two have answered, not after a 60 s sleep (no fixed sleeps); the early return on acceptedAt does not depend on elapsed time. POST answers 201 for each accepted call (NestJS default). 'one deal note' = notes on the deal with the signed text; 'one 🎉 notification per receiver' counted through GET /notifications for Sajol (creator) and Rafi (deal owner).
+- Evidence: test-results/artifacts/2c-row-59-TC-59-08-Data-idempotent-acceptance-desktop/trace.zip
+
+### TC-59-15 Mobile: signing on a phone
+
+- Reason: The agreement checkbox and its label are smaller than the 44 px tap target the case asks to flag: the label row is 40 px high and the checkbox itself is the browser-default ~13 px square (PublicProposalPage.tsx: <label className="mt-3 flex items-start gap-2 text-sm"> around a mt-0.5 default input). Everything else on the phone (stacked fields, preview, banner, decline row) fits the 375 px width. \| case-drift: 'iPhone SE emulation (375 × 667)' → the mobile project's Pixel 7 context (touch, mobile) resized to 375 × 667 with setViewportSize. 'Button not obscured by the keyboard after blur' cannot show a real on-screen keyboard in emulation: it is checked as 'after blur the button is inside the viewport and is the element at its own centre point'. 'Tap Decline flow on another token' uses a second proposal's token (the first proposal is accepted by step 4, which closes the decline option for every recipient of it). POST accept answers 201 (NestJS default).
+- Evidence: test-results/artifacts/2c-row-59-TC-59-15-Mobile-signing-on-a-phone-mobile/trace.zip
+
 ### TC-73-08 Preferences are per (organization, user)
 
 - Reason: chat.inApp=false does not suppress the 'posted' row: chat messages insert their inbox rows directly (ChatService.notifyMentions → db.insert(notifications)), bypassing NotificationsService.insertAndPush where the per-type matrix is applied, and the 'all messages' branch explicitly skips the global preference. The case expects Nadia's Org A chat activity row to be suppressed after PATCH /notifications/preferences {chat:{inApp:false}}. \| case-drift: two throwaway workspaces stand in for Org A and Org B; Nadia is one fresh account that is a guest in both (a membership row added to the second). In each, a channel where she has notify 'all' gets one plain post (the 'chat activity' row) and one @Nadia mention. The notification_preferences rows are read by SQL because no API lists stored rows.
@@ -301,7 +361,7 @@
 
 ### TC-84-03 Direct URL to a hidden project shows not-found
 
-- Reason: Opening a hidden project's URL makes the page call sub-resources that SUCCEED for a member who is not on the project: /api/time/entries -> 200, /api/time/summary/ea1d1c5b-3932-445a-acb4-486eb36d6465 -> 200. The case expects 404 for the project and no successful sub-resource call, and no budget in any response. GET /api/time/summary/:projectId has no ProjectAccessService check and returns the hidden project's budgetAmount (98765 in this test) to the non-member; GET /api/time/entries?projectId=<id> also answers 200.
+- Reason: Opening a hidden project's URL makes the page call sub-resources that SUCCEED for a member who is not on the project: /api/time/entries -> 200, /api/time/summary/0d3a47d6-5a40-4582-ad51-51690e86ba45 -> 200. The case expects 404 for the project and no successful sub-resource call, and no budget in any response. GET /api/time/summary/:projectId has no ProjectAccessService check and returns the hidden project's budgetAmount (98765 in this test) to the non-member; GET /api/time/entries?projectId=<id> also answers 200.
 - Evidence: test-results/artifacts/1a-row-84-TC-84-03-Direct--97721-den-project-shows-not-found-desktop/trace.zip
 
 ### TC-84-04 Lists and tasks inside a hidden project are 404
@@ -354,6 +414,26 @@
 - Reason: GET /projects/<other org's project id>/activity answers 200 {entries:[],statuses:{},users:{}} for an admin/owner instead of 404 (same cause as TC-99-10): ProjectAccessService.assertProject lets owners/admins through for any id and ActivityService.listForProject returns an empty feed when the project is not in the caller's org. No Org B data is returned.
 - Evidence: test-results/artifacts/1b-row-102-TC-102-10-Cross-53835-ation-isolation-of-the-feed-desktop/trace.zip
 
+### TC-120-04 Revoke stops access immediately and is auditable
+
+- Reason: Step 4: the project's activity feed does not show the revocation. guest_revoked (and guest_invited) are recorded with entityType 'invitation' (PortalService.revokeAccess), but ActivityService.listForProject only selects list/project/stage/milestone/document/task entities, so GET /projects/<id>/activity and the feed on the project page never list it. The entry exists in the organisation audit log (GET /audit?entityType=invitation) with the email and Sajol as actor, which is asserted and passes. \| case-drift: 'Guest has the portal open in another browser' = a fresh context with no storage that opened the portal first; 'curl' = a request with no credentials; the guest sees the API's own message ('This link isn't valid any more') under the heading. 'Open the project activity feed' → the project's activity (GET /projects/<id>/activity, which the feed on the project page renders) AND the audit log (GET /audit), because that is where guest_revoked is recorded.
+- Evidence: test-results/artifacts/2c-row-120-TC-120-04-Revok-84deb-mmediately-and-is-auditable-desktop/trace.zip
+
+### TC-120-11 Cross-organisation ids are rejected on create, resend and revoke
+
+- Reason: Steps 1 and 4: for an owner or admin, ProjectAccessService.assertProject lets any project id through (canSeeProject returns true when visibleProjectIds is null, without checking the project exists in the organisation). So POST /portal/access with org B's project id answers 400 'Pick at least one project' (the answer for any unknown id) instead of 404 'Project not found', and GET /portal/access?projectId=<P_B> answers 200 [] instead of 404. Nothing of org B is disclosed (a random unknown id answers identically, which the test asserts) and no row is created; steps 2 and 3 answer 404 'Access link not found' as the case says. \| case-drift: 'No email is sent' is read from the API log: the mailer writes one '[email not configured] to=<address>' line for every send it is asked to make, so the log text written after the requests must not mention org B's invitee, while a resend by B's own owner (the control) does write one. 'Org B project id P_B and access id A_B' are created by a second throwaway workspace's owner.
+- Evidence: test-results/artifacts/2c-row-120-TC-120-11-Cross-1688a-on-create-resend-and-revoke-desktop/trace.zip
+
+### TC-121-02 Request changes on a document requires a note
+
+- Reason: The team's document page shows no client decision: DocsPage.tsx and the doc editor never read clientDecision / clientDecisionNote (they appear only in PortalProjectView and the milestone row of ProjectPage). The decision is stored and returned by GET /documents/:id, and the inbox carries the notification, but nothing on the document says 'changes requested' or shows the note. \| case-drift: POST …/decisions answers 201 where the case says 200 (NestJS default). 'Scope' is the client-visible doc of a throwaway workspace. 'Team doc shows changes requested with the note' is read from the document the API returns (clientDecision / clientDecisionNote); the doc page itself has no place that shows a client decision, see the finding.
+- Evidence: test-results/artifacts/2c-row-121-TC-121-02-Reque-0aeca--a-document-requires-a-note-desktop/trace.zip
+
+### TC-122-06 Engagement events are isolated per organisation
+
+- Reason: An Org A admin asking GET /portal/engagement/<Org B project> gets 200 with an empty list, where the case expects 404. ProjectAccessService.canSeeProject (access/project-access.service.ts:42-44) answers true for any admin before it looks at the project, so assertProject never checks that the project belongs to the organisation; the list is empty only because PortalService.engagement filters by organizationId. No Org B event leaks. \| case-drift: 'Org A admin / Org B project' → two throwaway workspaces, each with an admin and a Riverside the client opened; 'Query portal_events' is read through GET /portal/engagement of each organisation (event ids are disjoint, and each list holds exactly its own organisation's events). Both organisations' events exist, so an absent foreign row means something.
+- Evidence: test-results/artifacts/2c-row-122-TC-122-06-Engag-1b2ee-e-isolated-per-organisation-desktop/trace.zip
+
 ### TC-123-09 Wildcard and injection characters are treated literally
 
 - Reason: The Docs group treats % and _ as wildcards: searching "0%" returns a document without a literal "0%" and "a_b" returns the document "aXb notes" (SearchService.searchDocs -> DocumentsService.list builds `%${q}%` from the raw query without escaping % and _). Tasks, Contacts, Companies, Chat and Comments escape correctly; no 500s, tables intact. \| case-drift: search needs at least 2 characters (GlobalSearch UI and SearchService both return nothing for 1), so the single-character queries of the case are adapted keeping the intent: "%" -> "0%" (must match only the literal "100% done") and "\" -> "0\" (a backslash after a character); the lone "%" and "\" are asserted to answer 200 with no groups.
@@ -363,4 +443,19 @@
 
 - Reason: The sidebar shows the Trash item to guests: Sidebar.tsx renders <NavLink to="/trash"> unconditionally (only the Settings section is role-gated), while the case expects it hidden for guest/client roles. The API itself is correct (403). \| case-drift: Orbit has no 'client' membership role (clients use token portal links); the client-role member of the case is a second guest (Kim).
 - Evidence: test-results/artifacts/1b-row-125-TC-125-06-Guest-1a748--roles-cannot-use-the-Trash-desktop/trace.zip
+
+### TC-158-06 Drawn signature requires a PNG data URL and size limit
+
+- Reason: The executed/public PDF does not show a drawn signature image: crm/pdf.ts has no image support and ContractsService.render (contracts.service.ts:486-491) prints only the text '(drawn signature on file)', so 'PDF shows the image' fails. The image is stored and shown on the public page and the contract page.; A 320,000-character PNG data URL answers 413 Payload Too Large, not 400 'Signature image is too large': the API sets no body-size option (main.ts / app.setup.ts have no json limit), so the framework's default JSON body limit (about 100 kB) stops the request before the zod schema (max 300,000) or validateSignature (contracts.service.ts:662) can answer. The same limit makes every drawn image above ~100 kB unusable although the product allows up to 300,000. \| case-drift: The over-limit message: the case itself notes that the zod max (300,000) also answers 400; the test asserts 400 and records the actual answer. 'Real small PNG' = the 1x1 PNG a canvas would export, sent through the API for a second signer (Lee) as the positive control; Kim then draws on the canvas with the mouse. Refused calls are read back as the admin: Kim's signer row stays unsigned.
+- Evidence: test-results/artifacts/2c-row-158-TC-158-06-Drawn-1a5b3-PNG-data-URL-and-size-limit-desktop/trace.zip
+
+### TC-159-01 First visit seeds four default contract templates
+
+- Reason: Three concurrent first GET /crm/contract-templates calls seeded 12 templates instead of 4: ContractsService.templates (contracts.service.ts:160-168) reads, finds none, then inserts the four defaults, with no lock or unique key, so concurrent first reads each insert them (the same read-then-insert race as the deals board). \| case-drift: 'Fresh org with no contract templates' → a throwaway workspace never opened before; Sakif is its owner. 'Other shows None yet.': the page hides the 'Other' group while it is empty (TemplateLibrarySettings.tsx: `if (!rows.length && k.key === "custom") return null`), so the clause becomes 'no Other group'. 'Each with a description': a card shows its description in the opened card, so each card is opened. A second workspace is used for a T13 probe of the first-visit race (three concurrent first calls).
+- Evidence: test-results/artifacts/2c-row-159-TC-159-01-First-18c60--default-contract-templates-desktop/trace.zip
+
+### TC-159-09 Cross-tenant templates are isolated
+
+- Reason: POST /crm/contracts with a templateId that belongs to another organisation answers 201 and builds the contract from the caller's own default template, where the case expects 400/404 'Template not found'. ContractsService.create (contracts.service.ts:255) looks the id up only among the caller's templates and silently falls back to the kind's default (then to any template) instead of refusing an unknown id. No Org A text reaches the new contract. \| case-drift: 'Org A / Mina admin of org B' → two throwaway workspaces; Mina is an admin added to the second. Step 3 is exactly as the case words it: the answer is 200 {removed:true}, 'ideally 404' is recorded as a T13 note, and the assertion is that Org A's row is untouched.
+- Evidence: test-results/artifacts/2c-row-159-TC-159-09-Cross-tenant-templates-are-isolated-desktop/trace.zip
 
