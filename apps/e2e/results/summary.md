@@ -1,6 +1,6 @@
 # P0 acceptance results
 
-647 cases: 465 pass, 89 fail, 19 blocked, 74 not_run
+647 cases: 521 pass, 97 fail, 29 blocked, 0 not_run
 
 ## By phase
 
@@ -14,30 +14,30 @@
 | 2c | 68 | 18 | 5 | 0 | 91 |
 | 3a | 33 | 2 | 4 | 0 | 39 |
 | 4a | 37 | 4 | 2 | 0 | 43 |
-| 5a | 0 | 0 | 0 | 74 | 74 |
-| **Total** | 465 | 89 | 19 | 74 | 647 |
+| 5a | 56 | 8 | 10 | 0 | 74 |
+| **Total** | 521 | 97 | 29 | 0 | 647 |
 
 ## By module
 
 | Module | pass | fail | blocked | not_run | total |
 |---|---|---|---|---|---|
 | Auth & Roles | 46 | 7 | 2 | 0 | 55 |
-| Automations | 0 | 0 | 0 | 8 | 8 |
+| Automations | 7 | 1 | 0 | 0 | 8 |
 | Chat | 49 | 3 | 0 | 0 | 52 |
 | Contracts | 16 | 2 | 0 | 0 | 18 |
 | CRM | 27 | 12 | 4 | 0 | 43 |
 | Dashboards | 23 | 6 | 2 | 0 | 31 |
 | Docs | 110 | 24 | 0 | 0 | 134 |
 | Inbox | 25 | 4 | 5 | 0 | 34 |
-| Other | 38 | 6 | 2 | 14 | 60 |
+| Other | 46 | 11 | 3 | 0 | 60 |
 | Productivity | 51 | 4 | 4 | 0 | 59 |
 | Reporting | 13 | 1 | 0 | 0 | 14 |
 | Resource Planning | 10 | 0 | 0 | 0 | 10 |
-| Settings | 17 | 0 | 0 | 34 | 51 |
-| Tasks | 40 | 20 | 0 | 18 | 78 |
-| **Total** | 465 | 89 | 19 | 74 | 647 |
+| Settings | 42 | 0 | 9 | 0 | 51 |
+| Tasks | 56 | 22 | 0 | 0 | 78 |
+| **Total** | 521 | 97 | 29 | 0 | 647 |
 
-## Failures (89)
+## Failures (97)
 
 ### TC-2-06 Guest cannot upload or delete attachments
 
@@ -76,7 +76,7 @@
 
 ### TC-25-01 Create a project with client and lead
 
-- Reason: After Create the dialog closes but the app stays on /projects instead of opening /projects/3598a903-f64c-4268-a6df-91f4c8ac14bb: NewProjectDialog's create.onSuccess (ProjectsPage.tsx) only invalidates queries and calls onClose(), it never navigates. Every other clause below was checked from the project page opened by clicking the new card.
+- Reason: After Create the dialog closes but the app stays on /projects instead of opening /projects/85973ab8-6586-458a-bac5-6e0a079a3ed3: NewProjectDialog's create.onSuccess (ProjectsPage.tsx) only invalidates queries and calls onClose(), it never navigates. Every other clause below was checked from the project page opened by clicking the new card.
 - Evidence: test-results/artifacts/1b-row-25-TC-25-01-Create-a-project-with-client-and-lead-desktop/trace.zip
 
 ### TC-26-02 Start and complete a stage posts to the channel
@@ -129,6 +129,11 @@
 - Reason: A guest can read the activity of a task in a project she is not on: GET /tasks/:id/activity answers 200 with the rows for a Harbour task Nadia has no access to (GET /tasks/:id for the same task answers 404). TasksController.activity (tasks.controller.ts, the @Get(':id/activity') handler) passes straight to TasksService.activityFor, which only calls findOne(orgId, id) (tenant check) and never access.assertTask; every sibling read (GET /tasks/:id) does call assertTask. The rows leak actor names and field changes. The Riverside panel renders its rows as expected.
 - Evidence: test-results/artifacts/1b-row-34-TC-34-06-Guest-r-c18a8-ivity-on-visible-tasks-only-desktop/trace.zip
 
+### TC-35-10 Guest and viewer are blocked
+
+- Reason: PATCH /tasks/bulk lets a project VIEWER change a task: Rafi (viewer on Harbour) bulk-patched Harbour task H-1 to priority low and results[] marks it ok:true. The bulk handler (TasksController.bulk, tasks.controller.ts, @Patch("bulk")) only has @Roles(owner, admin, member) and passes straight to TasksService.bulkUpdate, which checks the org but never calls ProjectAccessService.assertCanContributeTask (the single-task PATCH :id does, row 85). Guest Nadia is correctly refused with 403.
+- Evidence: test-results/artifacts/5a-row-35-TC-35-10-Guest-and-viewer-are-blocked-desktop/trace.zip
+
 ### TC-37-02 Date phrase matrix
 
 - Reason: (1) 'day after tomorrow' is read as 'tomorrow': parseQuickAdd (apps/web/src/lib/quickParse.ts) tests /\s(tomorrow\|tmr\|tmrw)\s/ BEFORE /\s(day after tomorrow)\s/, so the shorter word matches inside the phrase and the chip shows Tue, Sep 22 (the title keeps the leftover 'day after') where the case expects Wed, Sep 23; the later branch can never match. Every other phrase of the case's table matches. (2) 'in 1 month' skips a month when the day does not exist next month: parseQuickAdd (apps/web/src/lib/quickParse.ts, the `in N months` branch) does due.setMonth(due.getMonth() + n) on the day-of-month, so on Oct 31 it lands on Dec 1 (Nov 31 overflows) instead of staying in November. The case's own table (today = Mon 2026-09-21, and the real run date) passes in full; the month-end pin below is an extra probe of the same phrase.
@@ -138,6 +143,11 @@
 
 - Reason: The quick-add dialog shows no error when the create is refused: after POST /tasks answers 403 for a guest the dialog stays as typed (title still in the box, the 'Add task' button re-enabled) and nothing in it or on the page says the task was not created. QuickAdd.tsx's `create` mutation has no onError and renders no create.isError state, and the app has no global mutation-error handler (main.tsx QueryClient has only query defaults). The 'New task' sidebar button is shown to guests too. The 403 and 'no task created' clauses hold.
 - Evidence: test-results/artifacts/1b-row-37-TC-37-09-Guest-cannot-quick-add-desktop/trace.zip
+
+### TC-38-08 Guest access to CRM links and follow-ups
+
+- Reason: GET /tasks/crm answers a guest. TasksController.forCrm (tasks.controller.ts, @Get("crm")) has no @Roles, and TasksService.forCrm only filters by organisation, so a guest (Nadia, viewer on Riverside) gets the follow-up rows of a company she has no access to, including the company, contact and deal on each task (the Client chips of the task panel show the same data to her). The case expects 403 ("guests never see pipeline data"). PATCH {dealId:null} is refused with 403 as expected.
+- Evidence: test-results/artifacts/5a-row-38-TC-38-08-Guest-access-to-CRM-links-and-follow-ups-desktop/trace.zip
 
 ### TC-4-02 Inline marks toggle on and off with active state
 
@@ -361,7 +371,7 @@
 
 ### TC-84-03 Direct URL to a hidden project shows not-found
 
-- Reason: Opening a hidden project's URL makes the page call sub-resources that SUCCEED for a member who is not on the project: /api/time/summary/f4378d38-a10b-44e3-be70-82f81920c010 -> 200, /api/time/entries -> 200. The case expects 404 for the project and no successful sub-resource call, and no budget in any response. GET /api/time/summary/:projectId has no ProjectAccessService check and returns the hidden project's budgetAmount (98765 in this test) to the non-member; GET /api/time/entries?projectId=<id> also answers 200.
+- Reason: Opening a hidden project's URL makes the page call sub-resources that SUCCEED for a member who is not on the project: /api/time/entries -> 200, /api/time/summary/e205d405-59b6-4320-b287-141b698d752b -> 200. The case expects 404 for the project and no successful sub-resource call, and no budget in any response. GET /api/time/summary/:projectId has no ProjectAccessService check and returns the hidden project's budgetAmount (98765 in this test) to the non-member; GET /api/time/entries?projectId=<id> also answers 200.
 - Evidence: test-results/artifacts/1a-row-84-TC-84-03-Direct--97721-den-project-shows-not-found-desktop/trace.zip
 
 ### TC-84-04 Lists and tasks inside a hidden project are 404
@@ -464,10 +474,35 @@
 - Reason: The Docs group treats % and _ as wildcards: searching "0%" returns a document without a literal "0%" and "a_b" returns the document "aXb notes" (SearchService.searchDocs -> DocumentsService.list builds `%${q}%` from the raw query without escaping % and _). Tasks, Contacts, Companies, Chat and Comments escape correctly; no 500s, tables intact. \| case-drift: search needs at least 2 characters (GlobalSearch UI and SearchService both return nothing for 1), so the single-character queries of the case are adapted keeping the intent: "%" -> "0%" (must match only the literal "100% done") and "\" -> "0\" (a backslash after a character); the lone "%" and "\" are asserted to answer 200 with no groups.
 - Evidence: test-results/artifacts/1b-row-123-TC-123-09-Wildc-b2cdc-cters-are-treated-literally-desktop/trace.zip
 
+### TC-124-05 Non-http schemes are rejected so no javascript: anchor can be rendered
+
+- Reason: POST /api/linked-files accepts javascript: and data: URLs and stores them; parseFileUrl keeps any scheme the URL constructor parses (provider 'link') and the task panel renders <a href={url}> for them. The case's observed-in-code warning is confirmed; expected 400 and nothing stored.
+- Evidence: test-results/artifacts/5a-row-124-TC-124-05-Non-h-9e0a3-ript-anchor-can-be-rendered-desktop/trace.zip
+
+### TC-124-08 Guest role cannot add, refresh or unlink
+
+- Reason: The API refuses the guest (403 on add, refresh and unlink) and allows the read, but the task panel shows the guest '+ Link a file', ↻ and ×: no caller passes canEdit to <LinkedFiles> (TaskDetail.tsx:200 and the project, company, contact and doc pages), so it is always true. The case expects them hidden when the viewer cannot edit. \| case-drift: a throwaway workspace: guest 'Nadia' is a viewer on 'Riverside'; the task stands in for T-42, and the linked file is a Drive link added by the owner. Refresh is probed with a Drive link: a member's refresh answers 400 'Connect the provider…' (Drive is not connected), which proves the role gate passes, while the guest gets 403 first.
+- Evidence: test-results/artifacts/5a-row-124-TC-124-08-Guest-role-cannot-add-refresh-or-unlink-desktop/trace.zip
+
+### TC-124-10 Cross-organisation ids are rejected
+
+- Reason: Step 4: POST /api/linked-files with entityType 'company' and org B's company id answers success and stores a row under org A pointing at org B's company id; the controller guards only 'task' and 'project' entities (linked-files.controller.ts guard()). The case expects 404; the case itself rates this P2. \| case-drift: org A and org B are two throwaway workspaces ('Rafi' is a member of A; 'Omar' owns B, with a task, a linked file and a company).
+- Evidence: test-results/artifacts/5a-row-124-TC-124-10-Cross-organisation-ids-are-rejected-desktop/trace.zip
+
 ### TC-125-06 Guest and client roles cannot use the Trash
 
 - Reason: The sidebar shows the Trash item to guests: Sidebar.tsx renders <NavLink to="/trash"> unconditionally (only the Settings section is role-gated), while the case expects it hidden for guest/client roles. The API itself is correct (403). \| case-drift: Orbit has no 'client' membership role (clients use token portal links); the client-role member of the case is a second guest (Kim).
 - Evidence: test-results/artifacts/1b-row-125-TC-125-06-Guest-1a748--roles-cannot-use-the-Trash-desktop/trace.zip
+
+### TC-127-01 Export reflects the filtered, searched and sorted set
+
+- Reason: The exported file is NOT in the on-screen order: ExportCsvButton is fed `filtered` (the filter result in the list's own position order) and the Sort control is applied later, inside ListView/TableView, so with Sort = Due date the page shows the tasks sorted while the CSV keeps creation order. The case expects 'exactly N rows in the on-screen order'. Separately, the list page has no search box and no status filter, which the case's preconditions assume. \| case-drift: a throwaway workspace; 'Sajol' is the owner 'Sajol'. The task list page of this build has Priority, Assignee and Tag filters and a Sort control, but NO status filter and NO search box, so the case's 'status In progress + search home' cannot be set. The test uses the Priority filter (High) for the filter, and the Sort control (Due date) for the sort; seven tasks, so the filter changes the count (7 → 5) and the sort changes the order. The exported rows are compared with what the page shows.
+- Evidence: test-results/artifacts/5a-row-127-TC-127-01-Expor-fcb8b-red-searched-and-sorted-set-desktop/trace.zip
+
+### TC-127-07 Member exports only what they can see
+
+- Reason: Time Tracking shows and exports other people's time to a member: the page calls GET /time/entries with no userId, and TimeService.list only restricts by user when a userId is given (resolveUser returns undefined for none), so Rafi, who is not on Harbour, receives the owner's Harbour entries (project name, task title, note) in the API response, on the page and in the CSV. The case expects 'his own entries only'. Rafi's task lists and the project overview ARE filtered by project access. \| case-drift: a throwaway workspace: owner 'Sakif', member 'Rafi' on 'Riverside' only, and a second project 'Harbour' that Rafi is not on. 'Open a shared list / Workspace view' is Riverside's list page plus the Workspace overview page (/overview); both exports are made by Rafi and the owner (positive control). The Time Tracking page lists the signed-in person's entries of the last 14 days; time is logged one day before the run.
+- Evidence: test-results/artifacts/5a-row-127-TC-127-07-Member-exports-only-what-they-can-see-desktop/trace.zip
 
 ### TC-158-06 Drawn signature requires a PNG data URL and size limit
 
@@ -478,6 +513,11 @@
 
 - Reason: POST /crm/contracts with a templateId that belongs to another organisation answers 201 and builds the contract from the caller's own default template, where the case expects 400/404 'Template not found'. ContractsService.create (contracts.service.ts:255) looks the id up only among the caller's templates and silently falls back to the kind's default (then to any template) instead of refusing an unknown id. No Org A text reaches the new contract. \| case-drift: 'Org A / Mina admin of org B' → two throwaway workspaces; Mina is an admin added to the second. Step 3 is exactly as the case words it: the answer is 200 {removed:true}, 'ideally 404' is recorded as a T13 note, and the assertion is that Org A's row is untouched.
 - Evidence: test-results/artifacts/2c-row-159-TC-159-09-Cross-tenant-templates-are-isolated-desktop/trace.zip
+
+### TC-153-03 No rule chains: automated changes never fire other rules
+
+- Reason: A manual move into a done-category status does not fire a 'A task moves to a status' rule: ActivityService/TasksService record that change as action 'completed' (tasks.service.ts verb), and AutomationsService.triggerOf maps 'completed' only to task_completed, so rule B (task_status_changed 'Done') never runs for a person's move to Done. The case expects 'a manual move to Done by a person still fires B'. The status trigger itself works (rule A fires on a manual move to In Review). \| case-drift: a throwaway workspace: owner 'Sakif' is the project lead, admin 'Sajol' builds the rule, member 'Rafi' acts on the task, guest 'Nadia' is the person assigned. Rules are created AFTER the two tasks so that task creation does not fire rule C. 'B never runs' cannot be told apart from 'B never fires at all' in this build (see the finding), so the non-vacuous chain check is rule D: A's move to Done writes a 'completed' row that D (task completed) WOULD match if chains were allowed. The case's 'activity_log.rule_id' is read as the rule shown on the task's activity rows.
+- Evidence: test-results/artifacts/5a-row-153-TC-153-03-No-ru-659e8-nges-never-fire-other-rules-desktop/trace.zip
 
 ### TC-161-03 Expenses net of refunds, personal and rejected excluded; margin
 
