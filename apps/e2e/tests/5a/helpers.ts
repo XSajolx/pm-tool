@@ -6,15 +6,17 @@
  * Dates the SERVER derives from its own clock (recurrence) are chosen relative to the run's UTC day, away from any boundary; dates the case fixes in the data
  * (project start dates, due dates read back from offsets) stay literal, because the product computes them from the data and not from the clock.
  */
+import { inflateRawSync } from "node:zlib";
 import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { json, makeTask, project, statusesOf, taskById, tasksOfList, activityOf, workspace, withSql, ctxFor, type Ws, type Account } from "../1b/helpers.js";
 import { mkMilestone, mkStages, mkCompany, mkContact, stageNamed, mkDeal, refusal, inviteClient, guestProject, openAnon, anonymous, publicCall } from "../2c/helpers.js";
 import { apiCall, midnight, utcDay, signedIn, shortDate, DAY_MS } from "../4a/helpers.js";
 import { inboxOf, listen, tokenFor, type Notice } from "../2b/helpers.js";
 import { addMembership } from "../1b/c-helpers.js";
+import { makeSpace } from "../1a/b-helpers.js";
 
 export { json, makeTask, project, statusesOf, taskById, tasksOfList, activityOf, workspace, withSql, mkMilestone, mkStages, mkCompany, mkContact, stageNamed, mkDeal, refusal, inviteClient, guestProject, openAnon, anonymous, publicCall, apiCall, midnight, utcDay, signedIn, shortDate, DAY_MS, expect };
-export { inboxOf, listen, tokenFor, addMembership, ctxFor };
+export { inboxOf, listen, tokenFor, addMembership, ctxFor, makeSpace };
 export type { Ws, Account, Notice };
 
 export const MESSAGE_403_ADMIN = "Requires role: owner or admin";
@@ -171,3 +173,98 @@ export async function plantIntegration(orgId: string, provider: "google_drive" |
 /** The audit log as GET /audit returns it. */
 export type AuditEntry = { id: string; action: string; entityType: string; entityId: string; label: string | null; createdAt: string; actor: { id: string; name: string } | null; changes: { field: string; from: unknown; to: unknown }[] };
 export const auditOf = async (api: APIRequestContext, query = "") => json<{ entries: AuditEntry[]; nextCursor: string | null }>(await api.get(`audit${query ? `?${query}` : ""}`), "audit");
+
+/* ---------------- batch 12c: export, import, files, CSV, automations (rows 117, 124, 126, 127, 153, 155) ---------------- */
+
+/** Unzip a ZIP held in memory with Node's zlib only (stored and deflated entries): entry name -> contents. Reads the central directory, so the sizes are the archive's own. */
+export function unzip(buf: Buffer): Map<string, Buffer> {
+  const out = new Map<string, Buffer>();
+  let end = -1;
+  for (let i = buf.length - 22; i >= 0; i--) if (buf.readUInt32LE(i) === 0x06054b50) { end = i; break; }
+  if (end < 0) throw new Error("not a ZIP: no end-of-central-directory record");
+  const count = buf.readUInt16LE(end + 10);
+  let p = buf.readUInt32LE(end + 16);
+  for (let n = 0; n < count; n++) {
+    if (buf.readUInt32LE(p) !== 0x02014b50) throw new Error("bad central directory entry");
+    const method = buf.readUInt16LE(p + 10);
+    const size = buf.readUInt32LE(p + 20);
+    const nameLen = buf.readUInt16LE(p + 28);
+    const extraLen = buf.readUInt16LE(p + 30);
+    const commentLen = buf.readUInt16LE(p + 32);
+    const local = buf.readUInt32LE(p + 42);
+    const name = buf.subarray(p + 46, p + 46 + nameLen).toString("utf8");
+    const dataStart = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+    const raw = buf.subarray(dataStart, dataStart + size);
+    out.set(name, method === 8 ? inflateRawSync(raw) : Buffer.from(raw));
+    p += 46 + nameLen + extraLen + commentLen;
+  }
+  return out;
+}
+
+/** RFC-4180 reader that keeps every cell as written (no trimming; a leading BOM is dropped). Rows are arrays of cells. */
+export function csvRows(text: string): string[][] {
+  const src = text.replace(/^﻿/, "");
+  const rows: string[][] = [];
+  let field = "";
+  let row: string[] = [];
+  let quoted = false;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i]!;
+    if (quoted) {
+      if (c === '"') { if (src[i + 1] === '"') { field += '"'; i++; } else quoted = false; } else field += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ",") { row.push(field); field = ""; }
+    else if (c === "\r") { /* CRLF: the \n ends the row */ }
+    else if (c === "\n") { row.push(field); rows.push(row); row = []; field = ""; }
+    else field += c;
+  }
+  if (field.length || row.length) { row.push(field); rows.push(row); }
+  return rows;
+}
+/** A CSV as header + one object per row. */
+export function csvTable(text: string): { headers: string[]; rows: Record<string, string>[] } {
+  const [headers = [], ...rest] = csvRows(text);
+  return { headers, rows: rest.map((r) => Object.fromEntries(headers.map((h, i) => [h, r[i] ?? ""]))) };
+}
+
+/** A GET that never throws on a non-2xx and returns the raw bytes with the response headers. */
+export async function getBytes(api: APIRequestContext, p: string) {
+  const res = await api.get(p);
+  return { status: res.status(), headers: res.headers(), bytes: await res.body() };
+}
+
+/** Click the page's "Export CSV" button; returns the file's name and raw bytes, plus every /api request the page made from the click until the download had arrived. */
+export async function exportCsv(page: Page) {
+  const apiCalls: string[] = [];
+  const onRequest = (r: { url(): string; method(): string }) => { if (new URL(r.url()).pathname.startsWith("/api/")) apiCalls.push(`${r.method()} ${new URL(r.url()).pathname}`); };
+  const button = page.getByTestId("export-csv");
+  await expect(button).toBeEnabled();
+  const label = (await button.innerText()).trim();
+  const downloadP = page.waitForEvent("download");
+  page.on("request", onRequest);
+  await button.click();
+  const dl = await downloadP;
+  page.off("request", onRequest);
+  const { readFileSync } = await import("node:fs");
+  const raw = readFileSync((await dl.path())!);
+  return { label, name: dl.suggestedFilename(), raw, text: raw.toString("utf8"), apiCalls };
+}
+
+/* ---- automations (rows 153, 155) ---- */
+
+export type RuleBody = { name: string; ownerId?: string; projectId?: string | null; enabled?: boolean; trigger: { type: string; toName?: string | null }; actions: Record<string, unknown>[] };
+export type Rule = { id: string; name: string; enabled: boolean; owner: { id: string; name: string }; trigger: { type: string; toName?: string | null }; actions: unknown[]; runs: number; failures: number; lastError: string | null; runLog: { id: string; entityType: string; entityId: string; entityLabel: string | null; status: string; summary: string[]; error: string | null }[] };
+export const mkRule = async (api: APIRequestContext, body: RuleBody) => json<Rule>(await api.post("automations", { data: body }), `create rule ${body.name}`);
+export const ruleOf = async (api: APIRequestContext, id: string) => json<Rule>(await api.get(`automations/${id}`), "rule");
+/** Wait until the rule's run log has `n` entries (rules run as a side effect of the request that fired them, a moment after its response). */
+export async function runsReach(api: APIRequestContext, id: string, n: number, timeout = 15_000) {
+  await expect.poll(async () => (await ruleOf(api, id)).runLog.length, { timeout, message: `rule ${id} reaches ${n} run(s)` }).toBe(n);
+  return ruleOf(api, id);
+}
+/** A custom status in a space (e.g. 'Verify'). */
+export const mkStatus = async (api: APIRequestContext, spaceId: string, name: string, category: "not_started" | "active" | "done" | "closed" = "active") => json<{ id: string; name: string }>(await api.post(`spaces/${spaceId}/statuses`, { data: { name, category } }), `status ${name}`);
+export type ActivityRow = { id: string; action: string; actor: { id: string; name: string } | null; changes: { field: string; from: unknown; to: unknown }[]; rule?: { id: string; name: string } | null };
+export async function taskActivity(api: APIRequestContext, taskId: string): Promise<ActivityRow[]> {
+  const r = await activityOf(api, taskId);
+  return (Array.isArray(r) ? r : (r.entries ?? [])) as ActivityRow[];
+}
