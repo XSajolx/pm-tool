@@ -1,6 +1,6 @@
 # P0 acceptance results
 
-647 cases: 428 pass, 85 fail, 17 blocked, 117 not_run
+647 cases: 465 pass, 89 fail, 19 blocked, 74 not_run
 
 ## By phase
 
@@ -13,9 +13,9 @@
 | 2b | 64 | 4 | 4 | 0 | 72 |
 | 2c | 68 | 18 | 5 | 0 | 91 |
 | 3a | 33 | 2 | 4 | 0 | 39 |
-| 4a | 0 | 0 | 0 | 43 | 43 |
+| 4a | 37 | 4 | 2 | 0 | 43 |
 | 5a | 0 | 0 | 0 | 74 | 74 |
-| **Total** | 428 | 85 | 17 | 117 | 647 |
+| **Total** | 465 | 89 | 19 | 74 | 647 |
 
 ## By module
 
@@ -26,18 +26,18 @@
 | Chat | 49 | 3 | 0 | 0 | 52 |
 | Contracts | 16 | 2 | 0 | 0 | 18 |
 | CRM | 27 | 12 | 4 | 0 | 43 |
-| Dashboards | 9 | 3 | 0 | 19 | 31 |
+| Dashboards | 23 | 6 | 2 | 0 | 31 |
 | Docs | 110 | 24 | 0 | 0 | 134 |
 | Inbox | 25 | 4 | 5 | 0 | 34 |
 | Other | 38 | 6 | 2 | 14 | 60 |
 | Productivity | 51 | 4 | 4 | 0 | 59 |
-| Reporting | 0 | 0 | 0 | 14 | 14 |
-| Resource Planning | 0 | 0 | 0 | 10 | 10 |
+| Reporting | 13 | 1 | 0 | 0 | 14 |
+| Resource Planning | 10 | 0 | 0 | 0 | 10 |
 | Settings | 17 | 0 | 0 | 34 | 51 |
 | Tasks | 40 | 20 | 0 | 18 | 78 |
-| **Total** | 428 | 85 | 17 | 117 | 647 |
+| **Total** | 465 | 89 | 19 | 74 | 647 |
 
-## Failures (85)
+## Failures (89)
 
 ### TC-2-06 Guest cannot upload or delete attachments
 
@@ -76,7 +76,7 @@
 
 ### TC-25-01 Create a project with client and lead
 
-- Reason: After Create the dialog closes but the app stays on /projects instead of opening /projects/7ee7130f-05ea-47fd-a753-8150d7cb1f9e: NewProjectDialog's create.onSuccess (ProjectsPage.tsx) only invalidates queries and calls onClose(), it never navigates. Every other clause below was checked from the project page opened by clicking the new card.
+- Reason: After Create the dialog closes but the app stays on /projects instead of opening /projects/3598a903-f64c-4268-a6df-91f4c8ac14bb: NewProjectDialog's create.onSuccess (ProjectsPage.tsx) only invalidates queries and calls onClose(), it never navigates. Every other clause below was checked from the project page opened by clicking the new card.
 - Evidence: test-results/artifacts/1b-row-25-TC-25-01-Create-a-project-with-client-and-lead-desktop/trace.zip
 
 ### TC-26-02 Start and complete a stage posts to the channel
@@ -361,7 +361,7 @@
 
 ### TC-84-03 Direct URL to a hidden project shows not-found
 
-- Reason: Opening a hidden project's URL makes the page call sub-resources that SUCCEED for a member who is not on the project: /api/time/summary/e47b972c-ed56-410c-9eb6-f1ce8405b4fc -> 200, /api/time/entries -> 200. The case expects 404 for the project and no successful sub-resource call, and no budget in any response. GET /api/time/summary/:projectId has no ProjectAccessService check and returns the hidden project's budgetAmount (98765 in this test) to the non-member; GET /api/time/entries?projectId=<id> also answers 200.
+- Reason: Opening a hidden project's URL makes the page call sub-resources that SUCCEED for a member who is not on the project: /api/time/summary/f4378d38-a10b-44e3-be70-82f81920c010 -> 200, /api/time/entries -> 200. The case expects 404 for the project and no successful sub-resource call, and no budget in any response. GET /api/time/summary/:projectId has no ProjectAccessService check and returns the hidden project's budgetAmount (98765 in this test) to the non-member; GET /api/time/entries?projectId=<id> also answers 200.
 - Evidence: test-results/artifacts/1a-row-84-TC-84-03-Direct--97721-den-project-shows-not-found-desktop/trace.zip
 
 ### TC-84-04 Lists and tasks inside a hidden project are 404
@@ -419,10 +419,25 @@
 - Reason: With Status = All statuses the Overview lists the trashed project Y (status active, archivedAt set) next to X: the page asks GET /projects?archived=true, which returns every row incl. archivedAt-set ones, and the page filters only on status. The case says Y must NOT appear in All (it also leaks into the CSV export). \| case-drift: the case says X is 'status archived (archivedAt null)'; the API stamps archivedAt when status becomes archived, so archivedAt is cleared on X by an arrangement UPDATE to reach the stated precondition.
 - Evidence: test-results/artifacts/1b-row-100-TC-100-06-Archi-e6ba0-us-filter-asks-for-archived-desktop/trace.zip
 
+### TC-101-09 Contributor is read-only in UI and API
+
+- Reason: PATCH /milestones/:id as a project contributor (Rafi, workspace member) is not refused: the handler checks only the organization (milestones.controller.ts update() has no assertCanManage), so the contributor can set reachedAt on a milestone (and rename it, change its date) - the case's own note calls a 200 here a defect. \| case-drift: 'Sajol' is a plain workspace member made project lead in a throwaway workspace (the baseline Sajol is a workspace admin, and an admin may delete, so the case's 'Sajol: DELETE -> 403' only holds for a lead who is not an admin). Step 4's refusal is the role guard's own message 'Requires role: owner or admin'. POST answers 201 where the case says 200 (NestJS default, no @HttpCode).
+- Evidence: test-results/artifacts/4a-row-101-TC-101-09-Contributor-is-read-only-in-UI-and-API-desktop/trace.zip
+
+### TC-101-10 Milestones of another organization are unreachable
+
+- Reason: GET /milestones/:id/activity for another organization's milestone answers 200 with an empty list, not 404 'Milestone not found': milestones.service.ts activityFor() (line 271) only filters the audit rows by organization and never loads the milestone, so the case's 'All calls 404' fails for this one call (PATCH and POST signoff do answer 404; no Org B data is returned). \| case-drift: 'Org B' is a second throwaway workspace (owner 'Omar'); 'Sakif (Org A)' is the first workspace's owner. The Org B milestone id is made through its owner's API. POST /milestones/:id/signoff answers 404 as the case says.
+- Evidence: test-results/artifacts/4a-row-101-TC-101-10-Miles-21a97-rganization-are-unreachable-desktop/trace.zip
+
 ### TC-102-10 Cross-organization isolation of the feed
 
 - Reason: GET /projects/<other org's project id>/activity answers 200 {entries:[],statuses:{},users:{}} for an admin/owner instead of 404 (same cause as TC-99-10): ProjectAccessService.assertProject lets owners/admins through for any id and ActivityService.listForProject returns an empty feed when the project is not in the caller's org. No Org B data is returned.
 - Evidence: test-results/artifacts/1b-row-102-TC-102-10-Cross-53835-ation-isolation-of-the-feed-desktop/trace.zip
+
+### TC-105-10 Contributors, viewers and guests cannot set progress
+
+- Reason: PATCH /stages/:id/progress is open to every workspace member regardless of project role: a project contributor (Rafi) and a project viewer who is a workspace member both get 200 and change the stage's percent (stages.controller.ts setProgress() has @Roles('owner','admin','member') and no assertCanManage; StagesService.setProgress only checks the organization). Only workspace guests are refused (by @Roles). The case calls a 200 for the contributor an access-control defect. \| case-drift: a throwaway workspace: owner 'Sakif', 'Sajol' (member, project lead), 'Rafi' (member, contributor), 'Vera' (member, project viewer - the case's 'viewer' as a plain member), 'Nadia' (guest, project viewer, as in the baseline) and 'Kim' (guest, not on the project: 'a guest user'). Each person gets their own stage (Design, Build, QA, Discovery) so one successful PATCH cannot hide another. The UI is inspected for Rafi, Vera and Nadia before any PATCH; Kim cannot see the project at all (404 on its stages), which is checked instead of a page.
+- Evidence: test-results/artifacts/4a-row-105-TC-105-10-Contr-25a14--guests-cannot-set-progress-desktop/trace.zip
 
 ### TC-120-04 Revoke stops access immediately and is auditable
 
@@ -463,4 +478,9 @@
 
 - Reason: POST /crm/contracts with a templateId that belongs to another organisation answers 201 and builds the contract from the caller's own default template, where the case expects 400/404 'Template not found'. ContractsService.create (contracts.service.ts:255) looks the id up only among the caller's templates and silently falls back to the kind's default (then to any template) instead of refusing an unknown id. No Org A text reaches the new contract. \| case-drift: 'Org A / Mina admin of org B' → two throwaway workspaces; Mina is an admin added to the second. Step 3 is exactly as the case words it: the answer is 200 {removed:true}, 'ideally 404' is recorded as a T13 note, and the assertion is that Org A's row is untouched.
 - Evidence: test-results/artifacts/2c-row-159-TC-159-09-Cross-tenant-templates-are-isolated-desktop/trace.zip
+
+### TC-161-03 Expenses net of refunds, personal and rejected excluded; margin
+
+- Reason: The pending (unapproved) 45 Travel expense is counted: Expenses 295.00, Net 705.00, Margin 70.5%, categories Software 250.00 (84.75%) and Travel 45.00 (15.25%), expenseCount 3 instead of 2. ReportsService.pnl() only excludes personal and rejected rows. The case itself notes this and says to log it. Personal (80), rejected (120) and the refund (-50) behave as specified. \| case-drift: a throwaway workspace: owner 'Sakif' enters the approved rows (an admin's expense is approved on entry); the pending 45 Travel and the rejected 120 are entered by member 'Rafi' (members' expenses wait for approval), the 120 is then rejected by the owner. Income 1,000 on cash basis (one invoice paid in September). Money prints with the symbol.
+- Evidence: test-results/artifacts/4a-row-161-TC-161-03-Expen-c0827-nd-rejected-excluded-margin-desktop/trace.zip
 
