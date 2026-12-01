@@ -186,16 +186,17 @@ export async function publicCall(method: "get" | "post", p: string, data?: unkno
  * Open a public token page in a fresh context with no storage state. `ready` must become visible; if the page sticks (an earlier batch saw the
  * portal stay on "Opening your portal…" while the API answered 200) only the page load is retried, and each retry is annotated.
  */
-export async function openAnon(browser: Parameters<typeof anonymous>[0], url: string, ready: (p: Page) => Locator, opts: { clock?: boolean; before?: (p: Page) => void } = {}) {
+export async function openAnon(browser: Parameters<typeof anonymous>[0], url: string, ready: (p: Page) => Locator, opts: { clock?: boolean; before?: (p: Page) => void; safeToReload?: () => Promise<boolean> } = {}) {
   const { page, ctx } = await anonymous(browser);
   if (opts.clock) await pinClockAt(page);
   opts.before?.(page);
-  const retries = await gotoReady(page, url, ready);
+  const retries = await gotoReady(page, url, ready, opts.safeToReload);
   return { page, ctx, retries };
 }
 
 /** goto + wait for `ready`, retrying only the page load (annotated) when the page sticks. Returns the number of retries. */
-export async function gotoReady(page: Page, url: string, ready: (p: Page) => Locator): Promise<number> {
+/** `safeToReload`: asked before each retry; false = the page already reached the API (e.g. a view was counted), so keep waiting instead of reloading. */
+export async function gotoReady(page: Page, url: string, ready: (p: Page) => Locator, safeToReload?: () => Promise<boolean>): Promise<number> {
   await page.goto(url);
   let retries = 0;
   for (;;) {
@@ -204,6 +205,10 @@ export async function gotoReady(page: Page, url: string, ready: (p: Page) => Loc
       return retries;
     } catch (e) {
       if (retries === 3) throw e;
+      if (safeToReload && !(await safeToReload())) {
+        await expect(ready(page)).toBeVisible({ timeout: 60_000 });
+        return retries;
+      }
       retries++;
       test.info().annotations.push({ type: "note", description: `T13: public page ${url.replace(/\/(p|portal)\/[^/?]+/, "/$1/<token>")} did not render within 15 s; the page load was retried (retry ${retries}); every verdict assertion runs after the retry` });
       await page.reload();

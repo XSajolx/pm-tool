@@ -87,7 +87,8 @@ test("TC-58-02 First open marks viewed, updates status and notifies once", async
   expect(countTitled(await notificationsOf(rafi!.api), NOTE), "before: Rafi").toBe(0);
 
   // 1: the client's page
-  const anon = await openAnon(browser, `/p/${rc.token}`, (pg) => pg.getByText("Proposal PRO-0001 · version 1", { exact: true }));
+  test.slow();
+  const anon = await openAnon(browser, `/p/${rc.token}`, (pg) => pg.getByText("Proposal PRO-0001 · version 1", { exact: true }), { safeToReload: async () => (((await proposalOf(sajol!.api, p.id)).versions[0]!.recipients[0] as unknown as { viewCount: number }).viewCount === 0) }); // a reload after the API counted the view would be a second view
   await expect(anon.page.getByText("Viewing as Mr. Kim", { exact: true })).toBeVisible();
 
   // 2: Sajol's proposal page
@@ -97,8 +98,7 @@ test("TC-58-02 First open marks viewed, updates status and notifies once", async
   const row = aside.getByText("Mr. Kim", { exact: true }).locator("xpath=../..");
   await expect(row.getByText("viewed", { exact: true })).toBeVisible();
   const today = shortDate(new Date());
-  if (anon.retries === 0) await expect(row).toContainText(`viewed ${today} (1×)`);
-  else await expect(row).toContainText(new RegExp(`viewed ${today} \\(\\d+×\\)`));
+  await expect(row).toContainText(`viewed ${today} (1×)`);
   await expect(page.getByText("Viewed", { exact: true }).first()).toBeVisible(); // the status pill
   await expect(page.getByText("Sent", { exact: true })).toHaveCount(0);
 
@@ -121,13 +121,8 @@ test("TC-58-02 First open marks viewed, updates status and notifies once", async
   const r1 = got.versions[0]!.recipients[0] as unknown as { viewedAt: string; lastViewedAt: string; viewCount: number };
   expect(r1.viewedAt).toBeTruthy();
   expect(r1.lastViewedAt).toBeTruthy();
-  if (anon.retries === 0) {
-    expect(r1.viewCount).toBe(1);
-    expect(r1.viewedAt).toBe(r1.lastViewedAt);
-  } else {
-    test.info().annotations.push({ type: "note", description: `T13: ${anon.retries} page load retr${anon.retries === 1 ? "y" : "ies"} each counted as a view, so only viewCount >= 1 is asserted` });
-    expect(r1.viewCount).toBeGreaterThanOrEqual(1);
-  }
+  expect(r1.viewCount).toBe(1);
+  expect(r1.viewedAt).toBe(r1.lastViewedAt);
   // still exactly one notification after the whole sequence (the reload of the page counted no second announcement)
   expect(countTitled(await notificationsOf(sajol!.api), NOTE)).toBe(1);
   await anon.ctx.close();

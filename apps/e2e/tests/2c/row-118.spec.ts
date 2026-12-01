@@ -69,13 +69,23 @@ test("TC-118-04 Portal payload contains no hours, rates, costs, estimates, assig
   // internal data on the project and on the two client-visible tasks
   const COMMENT = `SENTINEL-COMMENT-${tag}`;
   const CHAT = `SENTINEL-CHAT-${tag}`;
-  expect((await admin.patch(`tasks/${t1!.id}`, { data: { assigneeIds: [c.rafi!.acct.id], timeEstimateMinutes: 4321 } })).status()).toBe(200);
-  expect((await admin.patch(`tasks/${t2!.id}`, { data: { assigneeIds: [c.rafi!.acct.id], timeEstimateMinutes: 4321 } })).status()).toBe(200);
+  expect((await admin.patch(`tasks/${t1!.id}`, { data: { assigneeIds: [c.rafi!.acct.id], timeEstimateMinutes: 4243 } })).status()).toBe(200);
+  expect((await admin.patch(`tasks/${t2!.id}`, { data: { assigneeIds: [c.rafi!.acct.id], timeEstimateMinutes: 4243 } })).status()).toBe(200);
   await json(await admin.post(`tasks/${t1!.id}/comments`, { data: { body: COMMENT } }), "comment");
-  await json(await admin.post("time/entries", { data: { projectId: r.project.id, taskId: t1!.id, startedAt: new Date(Date.now() - 3 * 3600_000).toISOString(), durationSeconds: 7777 } }), "time entry");
-  await json(await admin.post("finance/rates", { data: { userId: c.rafi!.acct.id, effectiveFrom: "2026-01-01", billRate: 9191, costRate: 6363 } }), "rate card");
+  await json(await admin.post("time/entries", { data: { projectId: r.project.id, taskId: t1!.id, startedAt: new Date(Date.now() - 3 * 3600_000).toISOString(), durationSeconds: 31337 } }), "time entry");
+  await json(await admin.post("finance/rates", { data: { userId: c.rafi!.acct.id, effectiveFrom: "2026-01-01", billRate: 987.65, costRate: 543.21 } }), "rate card");
   const detail = await json<{ stats: { channelId: string } }>(await admin.get(`projects/${r.project.id}`), "project");
   await json(await admin.post(`chat/channels/${detail.stats.channelId}/messages`, { data: { body: CHAT } }), "chat message");
+  // control: the planted values are stored, read back through the internal APIs
+  const internal = await json<{ timeEstimateMinutes: number; assignees: { user: { id: string } }[] }>(await admin.get(`tasks/${t1!.id}`), "task");
+  expect(internal.timeEstimateMinutes, "estimate stored").toBe(4243);
+  expect(internal.assignees.map((a) => a.user.id), "assignee stored").toContain(c.rafi!.acct.id);
+  const entries = await json<{ durationSeconds: number }[]>(await admin.get(`time/entries?projectId=${r.project.id}`), "time entries");
+  expect(entries.map((e) => e.durationSeconds), "logged time stored").toContain(31337);
+  const cards = await json<{ userId: string; history: { billRate: number; costRate: number }[] }[]>(await admin.get("finance/rates"), "rate cards");
+  expect(cards.find((x) => x.userId === c.rafi!.acct.id)!.history.some((x) => x.billRate === 987.65 && x.costRate === 543.21), "rate card stored").toBe(true);
+  expect(JSON.stringify(await json(await admin.get(`tasks/${t1!.id}`), "task with comments")), "comment stored").toContain(COMMENT);
+  expect(JSON.stringify(await json(await admin.get(`chat/channels/${detail.stats.channelId}/messages`), "channel messages")), "chat message stored").toContain(CHAT);
   // control: the team's own view of the task does hold the internal data
   expect(JSON.stringify(await json(await admin.get(`tasks/${t1!.id}`), "task")), "control: the task has its estimate and assignee").toContain(c.rafi!.acct.id);
 
@@ -104,7 +114,9 @@ test("TC-118-04 Portal payload contains no hours, rates, costs, estimates, assig
   const badKeys = [...keysOf(body)].filter((k) => words(k).some((w) => forbiddenWords.has(w)));
   expect(badKeys).toEqual([]);
   // 2c: planted values
-  for (const v of [COMMENT, CHAT, "4321", "7777", "9191", "6363", c.rafi!.acct.id, c.rafi!.acct.email, c.sajol!.acct.email, c.rafi!.acct.email.split("@")[0]!]) expect(text, `value ${v}`).not.toContain(v);
+  // numbers are matched as whole JSON values (a digit string can sit inside a uuid or hex token); strings by substring
+  for (const n of ["4243", "31337", "987.65", "543.21"]) expect(text, `number ${n} as a JSON value`).not.toMatch(new RegExp(`[:,\\[]${n.replace(".", "\\.")}[,}\\]]`));
+  for (const v of [COMMENT, CHAT, c.rafi!.acct.id, c.rafi!.acct.email, c.sajol!.acct.email, c.rafi!.acct.email.split("@")[0]!]) expect(text, `value ${v}`).not.toContain(v);
 
   // 3: keys of each task
   for (const t of body.tasks) expect(Object.keys(t).sort()).toEqual(["completedAt", "dueDate", "id", "reference", "statusCategory", "statusColor", "status", "title"].sort());
