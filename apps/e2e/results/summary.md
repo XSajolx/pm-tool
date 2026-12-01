@@ -1,6 +1,6 @@
 # P0 acceptance results
 
-647 cases: 394 pass, 84 fail, 13 blocked, 156 not_run
+647 cases: 395 pass, 83 fail, 13 blocked, 156 not_run
 
 ## By phase
 
@@ -11,11 +11,11 @@
 | 1c | 52 | 12 | 0 | 0 | 64 |
 | 2a | 58 | 12 | 0 | 0 | 70 |
 | 2b | 64 | 4 | 4 | 0 | 72 |
-| 2c | 67 | 19 | 5 | 0 | 91 |
+| 2c | 68 | 18 | 5 | 0 | 91 |
 | 3a | 0 | 0 | 0 | 39 | 39 |
 | 4a | 0 | 0 | 0 | 43 | 43 |
 | 5a | 0 | 0 | 0 | 74 | 74 |
-| **Total** | 394 | 84 | 13 | 156 | 647 |
+| **Total** | 395 | 83 | 13 | 156 | 647 |
 
 ## By module
 
@@ -24,7 +24,7 @@
 | Auth & Roles | 46 | 7 | 2 | 0 | 55 |
 | Automations | 0 | 0 | 0 | 8 | 8 |
 | Chat | 49 | 3 | 0 | 0 | 52 |
-| Contracts | 15 | 3 | 0 | 0 | 18 |
+| Contracts | 16 | 2 | 0 | 0 | 18 |
 | CRM | 27 | 12 | 4 | 0 | 43 |
 | Dashboards | 9 | 3 | 0 | 19 | 31 |
 | Docs | 110 | 24 | 0 | 0 | 134 |
@@ -35,9 +35,9 @@
 | Resource Planning | 0 | 0 | 0 | 10 | 10 |
 | Settings | 17 | 0 | 0 | 34 | 51 |
 | Tasks | 40 | 20 | 0 | 18 | 78 |
-| **Total** | 394 | 84 | 13 | 156 | 647 |
+| **Total** | 395 | 83 | 13 | 156 | 647 |
 
-## Failures (84)
+## Failures (83)
 
 ### TC-2-06 Guest cannot upload or delete attachments
 
@@ -76,7 +76,7 @@
 
 ### TC-25-01 Create a project with client and lead
 
-- Reason: After Create the dialog closes but the app stays on /projects instead of opening /projects/ca43dc4f-11a9-49e6-982b-11ad8ba14e2f: NewProjectDialog's create.onSuccess (ProjectsPage.tsx) only invalidates queries and calls onClose(), it never navigates. Every other clause below was checked from the project page opened by clicking the new card.
+- Reason: After Create the dialog closes but the app stays on /projects instead of opening /projects/54ad4558-f723-4835-a6b0-90350b133979: NewProjectDialog's create.onSuccess (ProjectsPage.tsx) only invalidates queries and calls onClose(), it never navigates. Every other clause below was checked from the project page opened by clicking the new card.
 - Evidence: test-results/artifacts/1b-row-25-TC-25-01-Create-a-project-with-client-and-lead-desktop/trace.zip
 
 ### TC-26-02 Start and complete a stage posts to the channel
@@ -361,7 +361,7 @@
 
 ### TC-84-03 Direct URL to a hidden project shows not-found
 
-- Reason: Opening a hidden project's URL makes the page call sub-resources that SUCCEED for a member who is not on the project: /api/time/entries -> 200, /api/time/summary/0d3a47d6-5a40-4582-ad51-51690e86ba45 -> 200. The case expects 404 for the project and no successful sub-resource call, and no budget in any response. GET /api/time/summary/:projectId has no ProjectAccessService check and returns the hidden project's budgetAmount (98765 in this test) to the non-member; GET /api/time/entries?projectId=<id> also answers 200.
+- Reason: Opening a hidden project's URL makes the page call sub-resources that SUCCEED for a member who is not on the project: /api/time/summary/11e70720-f48c-45a8-9dee-2e8d3036c1d0 -> 200, /api/time/entries -> 200. The case expects 404 for the project and no successful sub-resource call, and no budget in any response. GET /api/time/summary/:projectId has no ProjectAccessService check and returns the hidden project's budgetAmount (98765 in this test) to the non-member; GET /api/time/entries?projectId=<id> also answers 200.
 - Evidence: test-results/artifacts/1a-row-84-TC-84-03-Direct--97721-den-project-shows-not-found-desktop/trace.zip
 
 ### TC-84-04 Lists and tasks inside a hidden project are 404
@@ -448,11 +448,6 @@
 
 - Reason: The executed/public PDF does not show a drawn signature image: crm/pdf.ts has no image support and ContractsService.render (contracts.service.ts:486-491) prints only the text '(drawn signature on file)', so 'PDF shows the image' fails. The image is stored and shown on the public page and the contract page.; A 320,000-character PNG data URL answers 413 Payload Too Large, not 400 'Signature image is too large': the API sets no body-size option (main.ts / app.setup.ts have no json limit), so the framework's default JSON body limit (about 100 kB) stops the request before the zod schema (max 300,000) or validateSignature (contracts.service.ts:662) can answer. The same limit makes every drawn image above ~100 kB unusable although the product allows up to 300,000. \| case-drift: The over-limit message: the case itself notes that the zod max (300,000) also answers 400; the test asserts 400 and records the actual answer. 'Real small PNG' = the 1x1 PNG a canvas would export, sent through the API for a second signer (Lee) as the positive control; Kim then draws on the canvas with the mouse. Refused calls are read back as the admin: Kim's signer row stays unsigned.
 - Evidence: test-results/artifacts/2c-row-158-TC-158-06-Drawn-1a5b3-PNG-data-URL-and-size-limit-desktop/trace.zip
-
-### TC-159-01 First visit seeds four default contract templates
-
-- Reason: Three concurrent first GET /crm/contract-templates calls seeded 12 templates instead of 4: ContractsService.templates (contracts.service.ts:160-168) reads, finds none, then inserts the four defaults, with no lock or unique key, so concurrent first reads each insert them (the same read-then-insert race as the deals board). \| case-drift: 'Fresh org with no contract templates' → a throwaway workspace never opened before; Sakif is its owner. 'Other shows None yet.': the page hides the 'Other' group while it is empty (TemplateLibrarySettings.tsx: `if (!rows.length && k.key === "custom") return null`), so the clause becomes 'no Other group'. 'Each with a description': a card shows its description in the opened card, so each card is opened. A second workspace is used for a T13 probe of the first-visit race (three concurrent first calls).
-- Evidence: test-results/artifacts/2c-row-159-TC-159-01-First-18c60--default-contract-templates-desktop/trace.zip
 
 ### TC-159-09 Cross-tenant templates are isolated
 
