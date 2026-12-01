@@ -1,6 +1,6 @@
 # P0 acceptance results
 
-647 cases: 395 pass, 83 fail, 13 blocked, 156 not_run
+647 cases: 428 pass, 85 fail, 17 blocked, 117 not_run
 
 ## By phase
 
@@ -12,10 +12,10 @@
 | 2a | 58 | 12 | 0 | 0 | 70 |
 | 2b | 64 | 4 | 4 | 0 | 72 |
 | 2c | 68 | 18 | 5 | 0 | 91 |
-| 3a | 0 | 0 | 0 | 39 | 39 |
+| 3a | 33 | 2 | 4 | 0 | 39 |
 | 4a | 0 | 0 | 0 | 43 | 43 |
 | 5a | 0 | 0 | 0 | 74 | 74 |
-| **Total** | 395 | 83 | 13 | 156 | 647 |
+| **Total** | 428 | 85 | 17 | 117 | 647 |
 
 ## By module
 
@@ -30,14 +30,14 @@
 | Docs | 110 | 24 | 0 | 0 | 134 |
 | Inbox | 25 | 4 | 5 | 0 | 34 |
 | Other | 38 | 6 | 2 | 14 | 60 |
-| Productivity | 18 | 2 | 0 | 39 | 59 |
+| Productivity | 51 | 4 | 4 | 0 | 59 |
 | Reporting | 0 | 0 | 0 | 14 | 14 |
 | Resource Planning | 0 | 0 | 0 | 10 | 10 |
 | Settings | 17 | 0 | 0 | 34 | 51 |
 | Tasks | 40 | 20 | 0 | 18 | 78 |
-| **Total** | 395 | 83 | 13 | 156 | 647 |
+| **Total** | 428 | 85 | 17 | 117 | 647 |
 
-## Failures (83)
+## Failures (85)
 
 ### TC-2-06 Guest cannot upload or delete attachments
 
@@ -76,7 +76,7 @@
 
 ### TC-25-01 Create a project with client and lead
 
-- Reason: After Create the dialog closes but the app stays on /projects instead of opening /projects/54ad4558-f723-4835-a6b0-90350b133979: NewProjectDialog's create.onSuccess (ProjectsPage.tsx) only invalidates queries and calls onClose(), it never navigates. Every other clause below was checked from the project page opened by clicking the new card.
+- Reason: After Create the dialog closes but the app stays on /projects instead of opening /projects/7ee7130f-05ea-47fd-a753-8150d7cb1f9e: NewProjectDialog's create.onSuccess (ProjectsPage.tsx) only invalidates queries and calls onClose(), it never navigates. Every other clause below was checked from the project page opened by clicking the new card.
 - Evidence: test-results/artifacts/1b-row-25-TC-25-01-Create-a-project-with-client-and-lead-desktop/trace.zip
 
 ### TC-26-02 Start and complete a stage posts to the channel
@@ -361,7 +361,7 @@
 
 ### TC-84-03 Direct URL to a hidden project shows not-found
 
-- Reason: Opening a hidden project's URL makes the page call sub-resources that SUCCEED for a member who is not on the project: /api/time/summary/11e70720-f48c-45a8-9dee-2e8d3036c1d0 -> 200, /api/time/entries -> 200. The case expects 404 for the project and no successful sub-resource call, and no budget in any response. GET /api/time/summary/:projectId has no ProjectAccessService check and returns the hidden project's budgetAmount (98765 in this test) to the non-member; GET /api/time/entries?projectId=<id> also answers 200.
+- Reason: Opening a hidden project's URL makes the page call sub-resources that SUCCEED for a member who is not on the project: /api/time/summary/e47b972c-ed56-410c-9eb6-f1ce8405b4fc -> 200, /api/time/entries -> 200. The case expects 404 for the project and no successful sub-resource call, and no budget in any response. GET /api/time/summary/:projectId has no ProjectAccessService check and returns the hidden project's budgetAmount (98765 in this test) to the non-member; GET /api/time/entries?projectId=<id> also answers 200.
 - Evidence: test-results/artifacts/1a-row-84-TC-84-03-Direct--97721-den-project-shows-not-found-desktop/trace.zip
 
 ### TC-84-04 Lists and tasks inside a hidden project are 404
@@ -398,6 +398,16 @@
 
 - Reason: After Stop the sidebar does not return to the project select: it keeps showing the running timer (clock and Stop button) until the page is reloaded. POST /time/stop succeeds (entry closed, endedAt set), but the refetch of GET /api/time/running answers 200 with an EMPTY body when nothing runs (TimeController.running returns null), and the web client's request() calls res.json() on it (apps/web/src/lib/api.ts, request(): only 204 is special-cased), which throws; react-query keeps the stale running timer as data (TimerBar.tsx useQuery 'timer'). The same stale state would follow any stop from a task card. \| case-drift: case says POST /time/stop answers 200; it answers 201 (NestJS default, no @HttpCode), asserted as 2xx. Also: the case waits 65 seconds and expects "00:01:05" and durationSeconds 65±1. Elapsed time must not be asserted against the wall clock, so the running timer's start is moved back 65 s in the table right after ▶, and the clock / duration are asserted as 65 s plus the few seconds the test itself takes (clock 00:01:05 to 00:01:29, durationSeconds 65 to 95). Everything else is as written.
 - Evidence: test-results/artifacts/1b-row-90-TC-90-01-Start-and-stop-a-timer-from-the-sidebar-desktop/trace.zip
+
+### TC-96-09 Week-boundary defect: UTC+12/+13 Monday morning logs into last week
+
+- Reason: QuickLogPage logs 'today' as a LOCAL 09:00 converted to ISO (start.setHours(9,0,0,0); start.toISOString()). In Pacific/Auckland (UTC+13) at 08:00 on Mon 28 Sep 2026 that is Mon 09:00 local = Sun 27 Sep 20:00Z, so POST /time/entries is sent with startedAt 2026-09-27T20:00:00.000Z and the hour is stored on Sunday 27 Sep, in the PREVIOUS week (21-27 Sep), not on Mon 28 Sep. QuickLogPage.tsx log mutation; TimeTrackingPage anchors the day with `${date}T09:00:00.000Z` instead. \| case-drift: a throwaway workspace with member 'Rafi'; the phone is Pacific/Auckland with its clock pinned to Mon 28 Sep 2026 08:00 local (= Sun 27 Sep 19:00Z). The case's 'Expected' says the entry must be on Mon 28 and to log the current behaviour as a defect, so the assertions are the correct ones (they fail and carry the finding). 'Open Timesheets on desktop' is the same Auckland browser on a desktop viewport, moved to the week of 28 Sep with the next-week arrow (the page's own 'current week' is 21-27 Sep at that instant). 'Today so far' is not asserted: the page's 14-day 'recent' window follows the real clock, which this pinned date is months away from.
+- Evidence: test-results/artifacts/3a-row-96-TC-96-09-Week-bo-3647f-morning-logs-into-last-week-desktop/trace.zip
+
+### TC-98-10 Display of dates in UTC-negative browsers
+
+- Reason: In an America/New_York browser the Time off list formats the stored 2026-10-05T00:00Z / 2026-10-09T00:00Z with new Date(d).toLocaleDateString() in local time and shows "10/4/2026 → 10/8/2026", one day early, while the PTO entries are correctly written on 5-9 Oct (TimeOffPanel.tsx: const fmt = (d) => new Date(d).toLocaleDateString(); no timeZone: "UTC"). The case itself says to log it as a defect and to format in UTC; the test asserts the correct text. \| case-drift: Sajol (admin) is the throwaway workspace's owner, renamed Sajol: the approver is the first owner/admin who is not the requester, so one manager keeps it deterministic. POST answers 201 where the case says 200 (NestJS default, no @HttpCode). The case's 'Expected' describes the current wrong display and says to log it; the assertion is the correct text (10/5/2026 → 10/9/2026), so it fails and carries the finding. The approver's notification text is server-formatted (machine zone), so it is recorded as a T13 note, not asserted.
+- Evidence: test-results/artifacts/3a-row-98-TC-98-10-Display-of-dates-in-UTC-negative-browsers-desktop/trace.zip
 
 ### TC-99-10 Cross-organization project id never resolves
 
