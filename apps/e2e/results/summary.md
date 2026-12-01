@@ -1,6 +1,6 @@
 # P0 acceptance results
 
-647 cases: 521 pass, 97 fail, 29 blocked, 0 not_run
+647 cases: 520 pass, 97 fail, 30 blocked, 0 not_run
 
 ## By phase
 
@@ -14,8 +14,8 @@
 | 2c | 68 | 18 | 5 | 0 | 91 |
 | 3a | 33 | 2 | 4 | 0 | 39 |
 | 4a | 37 | 4 | 2 | 0 | 43 |
-| 5a | 56 | 8 | 10 | 0 | 74 |
-| **Total** | 521 | 97 | 29 | 0 | 647 |
+| 5a | 55 | 8 | 11 | 0 | 74 |
+| **Total** | 520 | 97 | 30 | 0 | 647 |
 
 ## By module
 
@@ -33,9 +33,9 @@
 | Productivity | 51 | 4 | 4 | 0 | 59 |
 | Reporting | 13 | 1 | 0 | 0 | 14 |
 | Resource Planning | 10 | 0 | 0 | 0 | 10 |
-| Settings | 42 | 0 | 9 | 0 | 51 |
+| Settings | 41 | 0 | 10 | 0 | 51 |
 | Tasks | 56 | 22 | 0 | 0 | 78 |
-| **Total** | 521 | 97 | 29 | 0 | 647 |
+| **Total** | 520 | 97 | 30 | 0 | 647 |
 
 ## Failures (97)
 
