@@ -7,12 +7,15 @@
  * (project start dates, due dates read back from offsets) stay literal, because the product computes them from the data and not from the clock.
  */
 import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
-import { json, makeTask, project, statusesOf, taskById, tasksOfList, activityOf, workspace, withSql, type Ws, type Account } from "../1b/helpers.js";
+import { json, makeTask, project, statusesOf, taskById, tasksOfList, activityOf, workspace, withSql, ctxFor, type Ws, type Account } from "../1b/helpers.js";
 import { mkMilestone, mkStages, mkCompany, mkContact, stageNamed, mkDeal, refusal, inviteClient, guestProject, openAnon, anonymous, publicCall } from "../2c/helpers.js";
 import { apiCall, midnight, utcDay, signedIn, shortDate, DAY_MS } from "../4a/helpers.js";
+import { inboxOf, listen, tokenFor, type Notice } from "../2b/helpers.js";
+import { addMembership } from "../1b/c-helpers.js";
 
 export { json, makeTask, project, statusesOf, taskById, tasksOfList, activityOf, workspace, withSql, mkMilestone, mkStages, mkCompany, mkContact, stageNamed, mkDeal, refusal, inviteClient, guestProject, openAnon, anonymous, publicCall, apiCall, midnight, utcDay, signedIn, shortDate, DAY_MS, expect };
-export type { Ws, Account };
+export { inboxOf, listen, tokenFor, addMembership, ctxFor };
+export type { Ws, Account, Notice };
 
 export const MESSAGE_403_ADMIN = "Requires role: owner or admin";
 
@@ -100,3 +103,71 @@ export async function otherOrg(orgAId: string, name: string) {
   const admin = await ws.add("admin", "Omar B");
   return { ws, admin };
 }
+
+/* ---------------- batch 12b: settings (rows 111, 112, 114, 115, 116) ---------------- */
+
+export const MESSAGE_403_ADMIN_OWNER = "Requires role: owner or admin";
+
+/** The Settings > Notifications matrix rows, as the web app labels them (key -> label). */
+export const NOTIF_ROWS: [string, string][] = [
+  ["mention", "Mentions & assigned comments"],
+  ["assigned", "Task assigned to me"],
+  ["approvals", "Approvals & sign-offs"],
+  ["reminders", "Due-date reminders & follow-ups"],
+  ["comment", "Comments on tasks I follow"],
+  ["statusChange", "Status changes"],
+  ["propertyChange", "Property changes"],
+  ["taskCompleted", "Task completed"],
+  ["chat", "Chat activity"],
+  ["following", "Activity on things I follow"],
+];
+export const NOTIF_CHANNELS: [string, string][] = [["inApp", "In-app"], ["email", "Email"], ["push", "Push"]];
+export type ChannelMatrix = Record<string, { inApp: boolean; email: boolean; push: boolean }>;
+export type QuietHours = { enabled: boolean; start: string; end: string; weekends: boolean; timezone: string };
+export const defaultsOf = async (api: APIRequestContext) => json<{ channels: ChannelMatrix; quietHours: QuietHours; emailConfigured: boolean }>(await api.get("notifications/workspace-defaults"), "workspace defaults");
+export const prefsOf = async (api: APIRequestContext) => json<{ channels: ChannelMatrix; quietHours: QuietHours | null; workspaceQuietHours: QuietHours }>(await api.get("notifications/preferences"), "preferences");
+
+/**
+ * The hour in Asia/Dhaka right now (the server reads its own real clock, so the quiet window is chosen relative to it).
+ * `insideWindow` holds the current Dhaka time with at least two hours of margin on both sides; `outsideWindow` starts three or more hours after now and ends before it comes round again.
+ */
+export function dhakaHour(): number {
+  return Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dhaka", hour: "2-digit", hour12: false }).format(new Date())) % 24;
+}
+const hhmm = (h: number) => `${String(((h % 24) + 24) % 24).padStart(2, "0")}:00`;
+export const insideWindow = (): Partial<QuietHours> => ({ enabled: true, start: hhmm(dhakaHour() - 2), end: hhmm(dhakaHour() + 3), timezone: "Asia/Dhaka", weekends: false });
+export const outsideWindow = (): Partial<QuietHours> => ({ enabled: true, start: hhmm(dhakaHour() + 4), end: hhmm(dhakaHour() + 8), timezone: "Asia/Dhaka", weekends: false });
+
+/** In the sidebar, make `orgName` the active workspace (a no-op when it already is). */
+export async function switchOrg(page: Page, orgName: string) {
+  const aside = page.getByRole("complementary");
+  const toggle = aside.getByRole("button").first();
+  await expect(toggle).toBeVisible();
+  if ((await toggle.innerText()).includes(orgName)) return;
+  await toggle.click();
+  await aside.getByRole("button", { name: new RegExp(orgName) }).click();
+}
+
+/* ---- integrations (rows 112, 116) ---- */
+
+export type Integration = { provider: string; label: string; configured: boolean; requiredEnv: string[]; status: string; accountEmail: string | null; accountName: string | null; connectedBy: { id: string; name: string } | null; connectedAt: string | null; lastCheckedAt: string | null; lastError: string | null };
+export type Service = { id: string; label: string; status: string; detail: string; lastCheckedAt: string | null; lastError: string | null; canCheck: boolean };
+export const integrationsOf = async (api: APIRequestContext) => json<Integration[]>(await api.get("integrations"), "integrations");
+export const healthOf = async (api: APIRequestContext) => json<{ providers: Integration[]; services: Service[] }>(await api.get("integrations/health"), "integration health");
+export const providerOf = (list: Integration[], provider: string) => list.find((p) => p.provider === provider)!;
+
+/**
+ * ARRANGEMENT: a connected-looking integrations row. The real connect needs a Google / Dropbox consent screen, which the local stack cannot show.
+ * The token columns are left empty or hold text that is NOT a sealed blob (the service's `open()` cannot read it), so no code path ever has a token to send to a real provider:
+ * a health check on a row without a usable token fails locally ("expired: no refresh token") before any network call.
+ */
+export async function plantIntegration(orgId: string, provider: "google_drive" | "dropbox", o: { status?: string; email?: string | null; name?: string | null; connectedById?: string | null; lastError?: string | null; checkedAt?: Date | null; accessToken?: string | null; refreshToken?: string | null } = {}) {
+  await withSql((sql) => sql`
+    insert into integrations (organization_id, provider, status, account_email, account_name, access_token, refresh_token, connected_by_id, connected_at, last_checked_at, last_error)
+    values (${orgId}, ${provider}, ${o.status ?? "connected"}, ${o.email ?? null}, ${o.name ?? null}, ${o.accessToken ?? null}, ${o.refreshToken ?? null}, ${o.connectedById ?? null}, now(), ${o.checkedAt ?? null}, ${o.lastError ?? null})
+    on conflict (organization_id, provider) do update set status = excluded.status, account_email = excluded.account_email, account_name = excluded.account_name, access_token = excluded.access_token, refresh_token = excluded.refresh_token, connected_by_id = excluded.connected_by_id, connected_at = excluded.connected_at, last_checked_at = excluded.last_checked_at, last_error = excluded.last_error`);
+}
+
+/** The audit log as GET /audit returns it. */
+export type AuditEntry = { id: string; action: string; entityType: string; entityId: string; label: string | null; createdAt: string; actor: { id: string; name: string } | null; changes: { field: string; from: unknown; to: unknown }[] };
+export const auditOf = async (api: APIRequestContext, query = "") => json<{ entries: AuditEntry[]; nextCursor: string | null }>(await api.get(`audit${query ? `?${query}` : ""}`), "audit");
