@@ -18,3 +18,11 @@ coverage/
 
 # Local file storage (dev); production uses S3/R2
 uploads/
+
+# e2e (local acceptance stack)
+apps/e2e/.auth/
+apps/e2e/test-results/
+apps/e2e/playwright-report/
+apps/e2e/supabase/signing_keys.json
+apps/e2e/.uploads/
+apps/e2e/.api-run/
