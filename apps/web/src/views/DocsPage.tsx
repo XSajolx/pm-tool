@@ -357,14 +357,18 @@ export function DocPage() {
     qc.invalidateQueries({ queryKey: ["document", docId] });
     qc.invalidateQueries({ queryKey: ["documents"] });
   };
+  // Rows 8/10: a refused save (e.g. a guest's 403) must be visible, not silently dropped.
+  const [saveError, setSaveError] = useState<string | null>(null);
   const save = useMutation({
     mutationFn: (patch: Parameters<typeof api.updateDocument>[1]) => api.updateDocument(docId, patch),
     onSuccess: (updated) => {
       // Content saves are frequent; avoid refetching the editor's own doc (it would
       // reset the editor). Patch the cache instead and refresh the list only.
+      setSaveError(null);
       qc.setQueryData(["document", docId], updated);
       qc.invalidateQueries({ queryKey: ["documents"] });
     },
+    onError: (e) => setSaveError(`Couldn't save your changes: ${errorMessage(e)}`),
   });
   const remove = useMutation({
     mutationFn: () => api.deleteDocument(docId),
@@ -544,6 +548,11 @@ export function DocPage() {
                   </span>
                 ))}
               </p>
+            )}
+            {saveError && (
+              <div role="alert" className="mt-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700" data-testid="doc-save-error">
+                {saveError}
+              </div>
             )}
             {remoteChange && (
               <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900" data-testid="doc-remote-change">
