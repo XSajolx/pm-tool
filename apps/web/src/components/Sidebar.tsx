@@ -194,7 +194,8 @@ export function Sidebar() {
         <NavLink to="/overview" label="Overview" icon={chartIcon} />
       </nav>
 
-      {/* CRM */}
+      {/* CRM - staff only (row 51): guests don't get the section */}
+      {role !== "guest" && (<>
       <p className="px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
         CRM
       </p>
@@ -207,6 +208,7 @@ export function Sidebar() {
         <NavLink to="/crm/estimates" label="Estimates" icon={estimateIcon} />
         <NavLink to="/crm/meetings" label="Meetings" icon={meetingIcon} />
       </nav>
+      </>)}
 
       {/* Finance (row 156+) */}
       <p className="px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
