@@ -14,6 +14,7 @@ import { expandSnippets, mentionedUserIds, snippetIds, stripInternal, textOf, to
 import { renderDocPdf } from "../crm/pdf.js";
 import { organizations } from "../../db/schema.js";
 import { SnippetsService } from "./snippets.service.js";
+import { likeContains } from "../../common/like.js";
 
 export type DocLinkEntity = "project" | "task" | "company" | "deal";
 
@@ -83,7 +84,8 @@ export class DocumentsService {
         isNull(documents.archivedAt),
         ...(opts.projectId ? [eq(documents.projectId, opts.projectId)] : []),
         ...(scope ? [scope] : []),
-        ...(q ? [or(ilike(documents.title, `%${q}%`), ilike(documents.body, `%${q}%`))] : []),
+        // Row 123: the query is literal text - % and _ are not wildcards.
+        ...(q ? [or(ilike(documents.title, likeContains(q)), ilike(documents.body, likeContains(q)))] : []),
       ),
       with: { project: true, updatedBy: true, accessList: true, approver: { columns: { id: true, name: true } } },
       orderBy: desc(documents.updatedAt),

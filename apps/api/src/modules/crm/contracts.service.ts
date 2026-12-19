@@ -252,7 +252,10 @@ export class ContractsService {
     await this.assertLinks(orgId, dto);
     const all = await this.templates(orgId);
     const kind = dto.kind ?? "service_agreement";
-    const template = (dto.templateId ? all.find((t) => t.id === dto.templateId) : undefined) ?? all.find((t) => t.kind === kind && t.isDefault) ?? all.find((t) => t.kind === kind) ?? all[0]!;
+    // Row 159: a named template must be one of this organisation's - never silently swapped for the default.
+    const named = dto.templateId ? all.find((t) => t.id === dto.templateId) : undefined;
+    if (dto.templateId && !named) throw new NotFoundException("Template not found");
+    const template = named ?? all.find((t) => t.kind === kind && t.isDefault) ?? all.find((t) => t.kind === kind) ?? all[0]!;
 
     // Pull client/project context from the deal or project when not given explicitly.
     let companyId = dto.companyId ?? null;

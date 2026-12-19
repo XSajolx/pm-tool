@@ -6,6 +6,7 @@ import { channelMembers, channels, comments, companies, contacts, lists, message
 import { ProjectAccessService, type Viewer } from "../access/project-access.service.js";
 import { DocumentsService } from "../documents/documents.service.js";
 import type { Role } from "../auth/auth.types.js";
+import { likeContains } from "../../common/like.js";
 
 /**
  * Row 123: one query across tasks, projects, docs, contacts, companies, chat
@@ -25,7 +26,7 @@ export class SearchService {
   async search(orgId: string, viewer: Viewer & { role: Role }, rawQ: string, perGroup = 8) {
     const q = rawQ.trim();
     if (q.length < 2) return { q, groups: [] };
-    const like = `%${q.replace(/[%_]/g, (m) => `\\${m}`)}%`;
+    const like = likeContains(q);
     const visible = await this.access.visibleProjectIds(orgId, viewer);
     const projectFilter = visible ? [inArray(projects.id, [...visible])] : [];
 

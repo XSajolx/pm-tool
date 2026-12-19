@@ -19,12 +19,15 @@ const schema = z.object({
 export class CompaniesController {
   constructor(private readonly companies: CompaniesService) {}
 
+  /** Row 51: the CRM is staff-only - guests (clients) can't read it. */
   @Get()
+  @Roles("owner", "admin", "member")
   list(@Auth() auth: AuthContext, @Query("q") q?: string) {
     return this.companies.list(auth.orgId, q?.trim() || undefined);
   }
 
   @Get(":id")
+  @Roles("owner", "admin", "member")
   get(@Auth() auth: AuthContext, @Param("id") id: string) {
     return this.companies.get(auth.orgId, id);
   }

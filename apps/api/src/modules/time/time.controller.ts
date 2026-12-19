@@ -185,7 +185,7 @@ export class TimeController {
   @Roles(...WRITERS)
   @UsePipes(new ZodValidationPipe(startSchema))
   start(@Auth() auth: AuthContext, @Body() dto: z.infer<typeof startSchema>) {
-    return this.time.start(auth.orgId, auth.userId, dto);
+    return this.time.start(auth.orgId, this.actor(auth), dto);
   }
 
   @Post("stop")
@@ -217,7 +217,7 @@ export class TimeController {
   @Roles(...WRITERS)
   @UsePipes(new ZodValidationPipe(manualSchema))
   createManual(@Auth() auth: AuthContext, @Body() dto: z.infer<typeof manualSchema>) {
-    return this.time.createManual(auth.orgId, auth.userId, dto);
+    return this.time.createManual(auth.orgId, this.actor(auth), dto);
   }
 
   @Patch("entries/:id")
@@ -361,6 +361,6 @@ export class TimeController {
 
   @Get("summary/:projectId")
   summary(@Auth() auth: AuthContext, @Param("projectId") projectId: string) {
-    return this.time.projectSummary(auth.orgId, projectId);
+    return this.time.projectSummary(auth.orgId, this.actor(auth), projectId);
   }
 }
