@@ -21,8 +21,10 @@ export function TimeTrackingPage() {
   }, []);
 
   const { data: entries = [], isLoading } = useQuery({
-    queryKey: ["time-entries", "mine", from],
-    queryFn: () => api.getTimeEntries({ from }),
+    queryKey: ["time-entries", "mine", from, user?.id],
+    // Your own time, admins included (an unfiltered list is the whole workspace's for them).
+    queryFn: () => api.getTimeEntries({ from, userId: user?.id }),
+    enabled: Boolean(user?.id),
   });
 
   const remove = useMutation({

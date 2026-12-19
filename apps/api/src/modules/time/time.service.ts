@@ -337,7 +337,8 @@ export class TimeService {
     actor: Actor,
     opts: { userId?: string; projectId?: string; from?: string; to?: string },
   ) {
-    const userId = this.resolveUser(actor, opts.userId);
+    // Rows 87 / 127: with no userId a member still gets only their own entries.
+    const userId = this.resolveUser(actor, opts.userId) ?? (isAdminRole(actor.role) ? undefined : actor.userId);
     const where = [eq(timeEntries.organizationId, orgId)];
     if (userId) where.push(eq(timeEntries.userId, userId));
     if (opts.projectId) {
