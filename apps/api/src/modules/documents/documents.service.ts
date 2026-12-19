@@ -2,7 +2,7 @@ import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundEx
 import { and, desc, eq, ilike, inArray, isNull, or, gt } from "drizzle-orm";
 import { DRIZZLE } from "../../db/drizzle.module.js";
 import type { DB } from "../../db/index.js";
-import { companies, deals, documentAccess, documentLinks, documentStars, documentVisits, documents, projectMembers, projects, tasks, users, type DocumentSettings } from "../../db/schema.js";
+import { companies, deals, documentAccess, documentLinks, documentStars, documentVisits, documents, memberships, projectMembers, projects, tasks, users, type DocumentSettings } from "../../db/schema.js";
 import type { Role } from "../auth/auth.types.js";
 import { ChatEventsService } from "../chat/chat-events.service.js";
 import { ActivityService } from "../activity/activity.service.js";
@@ -10,7 +10,7 @@ import { DocVersionsService } from "./doc-versions.service.js";
 import { NotificationsService, pendingApproval } from "../notifications/notifications.service.js";
 import { notifications } from "../../db/schema.js";
 import { randomBytes } from "node:crypto";
-import { expandSnippets, mentionedUserIds, snippetIds, stripInternal, textOf, toLines, type PmNode } from "./doc-content.js";
+import { expandSnippets, mentionedUserIds, newlyMentioned, snippetIds, stripInternal, textOf, toLines, type PmNode } from "./doc-content.js";
 import { renderDocPdf } from "../crm/pdf.js";
 import { organizations } from "../../db/schema.js";
 import { SnippetsService } from "./snippets.service.js";
@@ -230,9 +230,8 @@ export class DocumentsService {
     }
     // Row 15: anyone newly @-mentioned gets an inbox item (once per mention, not per keystroke).
     if (dto.content !== undefined) {
-      const before = mentionedUserIds(current.content as PmNode | null);
-      const after = mentionedUserIds(dto.content as PmNode | null);
-      const fresh = [...after].filter((uid) => !before.has(uid) && uid !== userId);
+      const members = await this.orgMemberIds(orgId, [...mentionedUserIds(dto.content as PmNode | null)]);
+      const fresh = newlyMentioned(current.content as PmNode | null, dto.content as PmNode | null, userId, members);
       if (fresh.length) {
         const [actor] = await this.db.select({ name: users.name }).from(users).where(eq(users.id, userId));
         for (const receiverId of fresh) {
@@ -398,6 +397,8 @@ export class DocumentsService {
   /** Ask a named approver to sign the doc off; they get an inbox item. */
   async requestReview(orgId: string, actor: Viewer, id: string, approverId: string, note?: string) {
     const doc = await this.get(orgId, id, actor);
+    // An approver outside the workspace would get the doc's title in their notification.
+    if (!(await this.orgMemberIds(orgId, [approverId])).has(approverId)) throw new NotFoundException("User not found");
     const patch = { reviewStatus: "in_review" as const, approverId, reviewRequestedById: actor.userId, reviewRequestedAt: new Date(), approvedAt: null, reviewNote: note?.trim() || null, updatedAt: new Date() };
     await this.db.update(documents).set(patch).where(eq(documents.id, id));
     await this.notifications.notifyDirect({
@@ -456,6 +457,13 @@ export class DocumentsService {
       await this.chatEvents.postProjectEvent(orgId, doc.projectId, actor.userId, { type: "doc_shared", text: `approved the doc “${doc.title}”`, link: `/docs/${id}`, entityId: id });
     }
     return this.get(orgId, id);
+  }
+
+  /** Which of `userIds` belong to the organisation. */
+  private async orgMemberIds(orgId: string, userIds: string[]) {
+    if (!userIds.length) return new Set<string>();
+    const rows = await this.db.query.memberships.findMany({ where: and(eq(memberships.organizationId, orgId), inArray(memberships.userId, userIds)), columns: { userId: true } });
+    return new Set(rows.map((r) => r.userId));
   }
 
   /* ---------------- Row 62: permissions ---------------- */
