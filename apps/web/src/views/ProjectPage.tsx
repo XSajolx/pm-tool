@@ -4,7 +4,7 @@ import { useState } from "react";
 import { api, type Milestone, type Project, type ProjectStatus, type Stage } from "../lib/api.js";
 import { Avatar } from "../components/ui.js";
 import { useAuth } from "../lib/auth.js";
-import { fmtDuration, fmtMoney, fmtShortDate } from "../lib/format.js";
+import { fmtDuration, fmtMoney, fmtShortDate, fmtShortUtcDate, localToday } from "../lib/format.js";
 import { PROJECT_STATUS } from "./ProjectsPage.js";
 import { NotFound } from "../components/NotFound.js";
 import { ProjectTeam } from "../components/ProjectTeam.js";
@@ -198,7 +198,7 @@ export function ProjectPage() {
             hint={
               stats.nextMilestone
                 ? stats.nextMilestone.targetDate
-                  ? `${stats.nextMilestone.overdue ? "was due" : "due"} ${fmtShortDate(stats.nextMilestone.targetDate)}`
+                  ? `${stats.nextMilestone.overdue ? "was due" : "due"} ${fmtShortUtcDate(stats.nextMilestone.targetDate)}`
                   : "no target date"
                 : "all reached"
             }
@@ -807,7 +807,7 @@ function ProjectMilestones({ projectId, canManage, startDate, endDate }: { proje
   const remove = useMutation({ mutationFn: (id: string) => api.deleteMilestone(id), onSuccess: refresh });
   // Row 75: ask the project lead to sign the milestone off from their inbox.
   const signoff = useMutation({ mutationFn: (id: string) => api.requestMilestoneSignoff(id), onSuccess: refresh });
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localToday(); // the viewer's calendar day, against the target's UTC calendar day
 
   return (
     <div className="mt-6 rounded-lg border border-border bg-white p-4">
@@ -840,7 +840,7 @@ function ProjectMilestones({ projectId, canManage, startDate, endDate }: { proje
                     {m.reachedAt
                       ? `Reached ${fmtShortDate(m.reachedAt)}`
                       : m.targetDate
-                        ? `Target ${fmtShortDate(m.targetDate)}`
+                        ? `Target ${fmtShortUtcDate(m.targetDate)}`
                         : "No target date"}
                     {overdue ? " · past target" : ""}
                     {" · "}

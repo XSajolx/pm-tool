@@ -35,6 +35,16 @@ export function fmtShortDate(iso: string) {
   return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
+/** "Sep 8" for a calendar date stored as UTC midnight (milestone targets, PTO days): read in UTC so a browser west of Greenwich does not show the day before. */
+export function fmtShortUtcDate(iso: string) {
+  return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
+}
+
+/** Today's calendar day in the viewer's zone, YYYY-MM-DD (to compare with a UTC-midnight calendar date's first 10 chars). */
+export function localToday(now = new Date()) {
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
 /** "Mon 8" */
 export function fmtDayLabel(iso: string) {
   const d = new Date(iso);

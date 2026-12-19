@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "../lib/api.js";
+import { api, errorMessage } from "../lib/api.js";
 import { parseQuickAdd } from "../lib/quickParse.js";
 import { PRIORITY } from "./ui.js";
 
@@ -125,6 +125,11 @@ export function QuickAdd({
       onCreated?.({ id: task.id, title: task.title, reference: task.reference });
     },
   });
+  // A refusal shown last time does not greet the next opening.
+  useEffect(() => {
+    if (!open) create.reset();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   if (!open) return null;
   const canSubmit = Boolean(listId) && Boolean(parsed.title || text.trim()) && !create.isPending;
@@ -194,6 +199,13 @@ export function QuickAdd({
               {create.isPending ? "Adding…" : "Add task ↵"}
             </button>
           </div>
+
+          {/* A refused or failed create (e.g. a guest's 403) must say so; the typed text stays for a retry. */}
+          {create.isError && (
+            <p role="alert" className="border-t border-border px-4 py-2 text-xs text-red-600">
+              Couldn't add the task: {errorMessage(create.error)}
+            </p>
+          )}
 
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border px-4 py-2 text-[11px] text-muted-foreground">
             <span>Dates: today, tomorrow, fri, next mon, in 3 days, sep 30</span>

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Project, type ProjectStatus } from "../lib/api.js";
 import { Avatar } from "../components/ui.js";
@@ -163,6 +163,7 @@ function ProjectCard({ p }: { p: Project }) {
 
 function NewProjectDialog({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const [name, setName] = useState("");
   const [clientName, setClientName] = useState("");
   const [companyId, setCompanyId] = useState("");
@@ -189,10 +190,12 @@ function NewProjectDialog({ onClose }: { onClose: () => void }) {
         startDate: startDate ? new Date(startDate).toISOString() : undefined,
         endDate: endDate ? new Date(endDate).toISOString() : undefined,
       }),
-    onSuccess: () => {
+    onSuccess: (project) => {
       qc.invalidateQueries({ queryKey: ["projects"] });
       qc.invalidateQueries({ queryKey: ["spaces"] });
       onClose();
+      // The new project's page opens straight away.
+      void navigate({ to: "/projects/$projectId", params: { projectId: project.id } });
     },
     onError: (e) => setError((e as Error).message),
   });

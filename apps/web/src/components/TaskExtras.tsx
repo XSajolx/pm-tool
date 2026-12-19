@@ -110,6 +110,7 @@ export function TagsField({ task }: { task: Task; spaceId?: string }) {
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["task", task.id] });
     qc.invalidateQueries({ queryKey: ["tasks"] });
+    qc.invalidateQueries({ queryKey: ["activity", task.id] }); // the Activity tab shows the tag change
   };
   const add = useMutation({ mutationFn: (tagId: string) => api.addTaskTag(task.id, tagId), onSuccess: refresh });
   const remove = useMutation({ mutationFn: (tagId: string) => api.removeTaskTag(task.id, tagId), onSuccess: refresh });
