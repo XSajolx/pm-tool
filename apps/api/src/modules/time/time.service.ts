@@ -12,6 +12,7 @@ import { lists, memberships, projects, projectStages, tasks, timeEntries, timesh
 import { NotificationsService, pendingApproval } from "../notifications/notifications.service.js";
 import { accessEnded } from "../auth/auth.service.js";
 import { WorkCalendarService } from "./work-calendar.service.js";
+import { ProjectAccessService } from "../access/project-access.service.js";
 import type { Role } from "../auth/auth.types.js";
 
 export interface Actor {
@@ -52,6 +53,7 @@ export class TimeService {
     @Inject(DRIZZLE) private readonly db: DB,
     private readonly notifications: NotificationsService,
     private readonly calendar: WorkCalendarService,
+    private readonly access: ProjectAccessService,
   ) {}
 
   /** Row 75: inbox cards decide timesheet submissions through here. */
@@ -199,11 +201,13 @@ export class TimeService {
    * One running timer per person. Starting a new one stops the old one first
    * rather than refusing — the user's intent is "I'm on this now", not "error".
    */
-  async start(orgId: string, userId: string, dto: StartDto) {
+  async start(orgId: string, actor: Actor, dto: StartDto) {
+    const userId = actor.userId;
     // Row 90: "start from any task card" - the project is implied by the task.
     const projectId = dto.projectId ?? (dto.taskId ? await this.projectForTask(orgId, dto.taskId) : null);
     if (!projectId) throw new BadRequestException("Pick a project or a task to track time on");
     const project = await this.assertProjectAndTask(orgId, projectId, dto.taskId, dto.stageId);
+    await this.assertCanLog(orgId, actor, project);
     await this.assertWeekUnlocked(orgId, userId, new Date());
     // One running timer per person: starting a new one stops the old one.
     await this.stop(orgId, userId);
@@ -252,8 +256,10 @@ export class TimeService {
    * Entries
    * ---------------------------------------------------------------- */
 
-  async createManual(orgId: string, userId: string, dto: ManualEntryDto) {
+  async createManual(orgId: string, actor: Actor, dto: ManualEntryDto) {
+    const userId = actor.userId;
     const project = await this.assertProjectAndTask(orgId, dto.projectId, dto.taskId, dto.stageId);
+    await this.assertCanLog(orgId, actor, project);
     const startedAt = new Date(dto.startedAt);
     await this.assertWeekUnlocked(orgId, userId, startedAt);
     const durationSeconds =
@@ -298,11 +304,12 @@ export class TimeService {
     const existing = await this.owned(orgId, actor, id);
     await this.assertWeekUnlocked(orgId, existing.userId, existing.startedAt);
     if (patch.projectId || patch.taskId !== undefined) {
-      await this.assertProjectAndTask(
+      const project = await this.assertProjectAndTask(
         orgId,
         patch.projectId ?? existing.projectId,
         patch.taskId ?? undefined,
       );
+      await this.assertCanLog(orgId, actor, project);
     }
     const set: Record<string, unknown> = { updatedAt: new Date() };
     if (patch.description !== undefined) set.description = patch.description;
@@ -333,7 +340,11 @@ export class TimeService {
     const userId = this.resolveUser(actor, opts.userId);
     const where = [eq(timeEntries.organizationId, orgId)];
     if (userId) where.push(eq(timeEntries.userId, userId));
-    if (opts.projectId) where.push(eq(timeEntries.projectId, opts.projectId));
+    if (opts.projectId) {
+      // Row 84: a project in this org the viewer isn't on answers "not found" (another org's id stays an empty list).
+      await this.assertVisibleIfInOrg(orgId, actor, opts.projectId);
+      where.push(eq(timeEntries.projectId, opts.projectId));
+    }
     if (opts.from) where.push(gte(timeEntries.startedAt, new Date(opts.from)));
     if (opts.to) where.push(lt(timeEntries.startedAt, new Date(opts.to)));
 
@@ -445,7 +456,8 @@ export class TimeService {
     dto: { projectId: string; taskId?: string | null; date: string; hours: number; userId?: string },
   ) {
     const userId = this.resolveUser(actor, dto.userId) ?? actor.userId;
-    await this.assertProjectAndTask(orgId, dto.projectId, dto.taskId ?? undefined);
+    const cellProject = await this.assertProjectAndTask(orgId, dto.projectId, dto.taskId ?? undefined);
+    await this.assertCanLog(orgId, actor, cellProject);
     await this.assertWeekUnlocked(orgId, userId, new Date(dto.date));
     // Row 88: a cell is (project, task-or-none, day).
     const taskMatch = dto.taskId ? eq(timeEntries.taskId, dto.taskId) : isNull(timeEntries.taskId);
@@ -518,11 +530,13 @@ export class TimeService {
    * Summaries
    * ---------------------------------------------------------------- */
 
-  async projectSummary(orgId: string, projectId: string) {
+  async projectSummary(orgId: string, actor: Actor, projectId: string) {
     const project = await this.db.query.projects.findFirst({
       where: and(eq(projects.id, projectId), eq(projects.organizationId, orgId)),
     });
     if (!project) throw new NotFoundException("Project not found");
+    // Row 84: budgets and who-logged-what only for people on the project.
+    await this.access.assertProject(orgId, actor, projectId);
 
     const byUser = await this.db
       .select({
@@ -573,6 +587,21 @@ export class TimeService {
       throw new ForbiddenException("You can only change your own time entries");
     }
     return row;
+  }
+
+  /**
+   * Rows 84 / 85: logging time is a contributor action on the project - not on
+   * it answers 404, a project viewer 403. Internal time codes are for everyone.
+   */
+  private async assertCanLog(orgId: string, actor: Actor, project: { id: string; kind: string }) {
+    if (project.kind === "internal") return;
+    await this.access.assertCanContribute(orgId, actor, project.id);
+  }
+
+  private async assertVisibleIfInOrg(orgId: string, actor: Actor, projectId: string) {
+    if (isAdminRole(actor.role)) return;
+    const inOrg = await this.db.query.projects.findFirst({ where: and(eq(projects.id, projectId), eq(projects.organizationId, orgId)), columns: { id: true } });
+    if (inOrg) await this.access.assertProject(orgId, actor, projectId);
   }
 
   /** Members may only look at themselves; admins may ask for anyone. */
@@ -865,6 +894,10 @@ export class TimeService {
       .limit(200);
     return rows;
   }
+}
+
+function isAdminRole(role: string) {
+  return role === "owner" || role === "admin";
 }
 
 function round2(n: number) {
