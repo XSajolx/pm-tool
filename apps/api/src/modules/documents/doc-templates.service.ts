@@ -100,11 +100,14 @@ export class DocTemplatesService {
       const existing = await this.db.query.documents.findMany({ where: and(eq(documents.projectId, projectId), eq(documents.organizationId, orgId), isNull(documents.archivedAt)), columns: { title: true } });
       const have = new Set(existing.map((d) => d.title.toLowerCase()));
       const created: string[] = [];
-      for (const t of chosen) {
+      // Doc lists show the most recently updated first; step updatedAt back one ms per
+      // template so the kit reads in its own order (first template on top).
+      const at = Date.now();
+      for (const [i, t] of chosen.entries()) {
         if (have.has(t.title.toLowerCase())) continue;
         const [row] = await this.db
           .insert(documents)
-          .values({ organizationId: orgId, projectId, title: t.title, icon: t.icon, content: t.content, body: t.body, settings: {}, createdById: userId, updatedById: userId })
+          .values({ organizationId: orgId, projectId, title: t.title, icon: t.icon, content: t.content, body: t.body, settings: {}, createdById: userId, updatedById: userId, updatedAt: new Date(at - i) })
           .returning({ id: documents.id });
         created.push(row!.id);
       }
