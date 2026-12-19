@@ -58,8 +58,9 @@ export class TasksController {
     return this.tasks.mine(auth.orgId, auth.userId, includeDone === "true");
   }
 
-  /** Follow-ups attached to a company, contact or deal (row 38). */
+  /** Follow-ups attached to a company, contact or deal (row 38). Guests never see pipeline data. */
   @Get("crm")
+  @Roles("owner", "admin", "member")
   forCrm(
     @Auth() auth: AuthContext,
     @Query("companyId") companyId?: string,
