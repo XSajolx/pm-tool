@@ -32,8 +32,10 @@ export class FilesController {
   @Post()
   @Roles("owner", "admin", "member")
   @UseInterceptors(FileInterceptor("file", { limits: { fileSize: MAX_BYTES } }))
-  upload(@Auth() auth: AuthContext, @UploadedFile() file: UploadedFileLike | undefined, @Body() body: { channelId?: string; taskId?: string; documentId?: string; expenseId?: string }) {
+  async upload(@Auth() auth: AuthContext, @UploadedFile() file: UploadedFileLike | undefined, @Body() body: { channelId?: string; taskId?: string; documentId?: string; expenseId?: string }) {
     if (!file) throw new BadRequestException("No file in the request");
+    // Row 2: attaching to a task follows task visibility, like listing (row 84).
+    if (body.taskId) await this.access.assertTask(auth.orgId, auth, body.taskId);
     return this.files.upload(auth.orgId, auth.userId, file, body, auth.role);
   }
 

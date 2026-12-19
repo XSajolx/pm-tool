@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  NotFoundException,
   Param,
   Patch,
   Post,
@@ -57,8 +58,9 @@ export class TasksController {
     return this.tasks.mine(auth.orgId, auth.userId, includeDone === "true");
   }
 
-  /** Follow-ups attached to a company, contact or deal (row 38). */
+  /** Follow-ups attached to a company, contact or deal (row 38). Guests never see pipeline data. */
   @Get("crm")
+  @Roles("owner", "admin", "member")
   forCrm(
     @Auth() auth: AuthContext,
     @Query("companyId") companyId?: string,
@@ -101,7 +103,15 @@ export class TasksController {
   @Roles("owner", "admin", "member")
   @UsePipes(new ZodValidationPipe(bulkUpdateSchema))
   bulk(@Auth() auth: AuthContext, @Body() dto: BulkUpdateDto) {
-    return this.tasks.bulkUpdate(auth.orgId, auth.userId, dto);
+    // Row 85: the same per-task check as PATCH :id; a task you can't see stays "not found".
+    return this.tasks.bulkUpdate(auth.orgId, auth.userId, dto, async (id) => {
+      try {
+        await this.access.assertCanContributeTask(auth.orgId, auth, id);
+      } catch (e) {
+        if (e instanceof NotFoundException) throw new NotFoundException("Task not found");
+        throw e;
+      }
+    });
   }
 
   @Patch(":id")
@@ -119,21 +129,24 @@ export class TasksController {
 
   @Post(":id/assignees")
   @Roles("owner", "admin", "member")
-  addAssignee(
+  async addAssignee(
     @Auth() auth: AuthContext,
     @Param("id") id: string,
     @Body() body: { userId: string },
   ) {
+    // Row 85: viewers on the project can't change tasks.
+    await this.access.assertCanContributeTask(auth.orgId, auth, id);
     return this.tasks.addAssignee(auth.orgId, auth.userId, id, body.userId);
   }
 
   @Delete(":id/assignees/:userId")
   @Roles("owner", "admin", "member")
-  removeAssignee(
+  async removeAssignee(
     @Auth() auth: AuthContext,
     @Param("id") id: string,
     @Param("userId") userId: string,
   ) {
+    await this.access.assertCanContributeTask(auth.orgId, auth, id);
     return this.tasks.removeAssignee(auth.orgId, auth.userId, id, userId);
   }
 
@@ -147,7 +160,9 @@ export class TasksController {
 
   /** Field-level history: who changed what, and from what to what. */
   @Get(":id/activity")
-  activity(@Auth() auth: AuthContext, @Param("id") id: string) {
+  async activity(@Auth() auth: AuthContext, @Param("id") id: string) {
+    // Row 84: a task you can't see has no history either.
+    await this.access.assertTask(auth.orgId, auth, id);
     return this.tasks.activityFor(auth.orgId, id);
   }
 

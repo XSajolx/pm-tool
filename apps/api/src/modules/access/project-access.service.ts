@@ -44,6 +44,12 @@ export class ProjectAccessService {
   }
 
   async assertProject(orgId: string, viewer: Viewer, projectId: string) {
+    // Admins see every project - of their own organisation; an id from another one is "not found".
+    if (this.isAdmin(viewer)) {
+      const p = await this.db.query.projects.findFirst({ where: and(eq(projects.id, projectId), eq(projects.organizationId, orgId)), columns: { id: true } });
+      if (!p) throw new NotFoundException("Project not found");
+      return;
+    }
     if (!(await this.canSeeProject(orgId, viewer, projectId))) throw new NotFoundException("Project not found");
   }
 
@@ -66,16 +72,16 @@ export class ProjectAccessService {
   }
 
   async assertList(orgId: string, viewer: Viewer, listId: string) {
-    if (this.isAdmin(viewer)) return;
     const l = await this.db.query.lists.findFirst({ where: and(eq(lists.id, listId), eq(lists.organizationId, orgId)), columns: { spaceId: true } });
     if (!l) throw new NotFoundException("List not found");
+    if (this.isAdmin(viewer)) return;
     if (!(await this.canSeeSpace(orgId, viewer, l.spaceId))) throw new NotFoundException("List not found");
   }
 
   async assertTask(orgId: string, viewer: Viewer, taskId: string) {
-    if (this.isAdmin(viewer)) return;
     const t = await this.db.query.tasks.findFirst({ where: and(eq(tasks.id, taskId), eq(tasks.organizationId, orgId)), columns: { listId: true } });
     if (!t) throw new NotFoundException("Task not found");
+    if (this.isAdmin(viewer)) return;
     try {
       await this.assertList(orgId, viewer, t.listId);
     } catch {
@@ -116,17 +122,17 @@ export class ProjectAccessService {
 
   /** Same, starting from a list (lists outside any project fall back to workspace roles). */
   async assertCanContributeList(orgId: string, viewer: Viewer, listId: string) {
-    if (this.isAdmin(viewer)) return;
     await this.assertList(orgId, viewer, listId);
+    if (this.isAdmin(viewer)) return;
     const l = await this.db.query.lists.findFirst({ where: eq(lists.id, listId), columns: { spaceId: true } });
     const projectId = l ? await this.projectIdForSpace(orgId, l.spaceId) : null;
     if (projectId) await this.assertCanContribute(orgId, viewer, projectId);
   }
 
   async assertCanContributeTask(orgId: string, viewer: Viewer, taskId: string) {
-    if (this.isAdmin(viewer)) return;
     const t = await this.db.query.tasks.findFirst({ where: and(eq(tasks.id, taskId), eq(tasks.organizationId, orgId)), columns: { listId: true } });
     if (!t) throw new NotFoundException("Task not found");
+    if (this.isAdmin(viewer)) return;
     await this.assertCanContributeList(orgId, viewer, t.listId);
   }
 

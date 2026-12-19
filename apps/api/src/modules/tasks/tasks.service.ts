@@ -546,7 +546,7 @@ export class TasksService {
    * to that space's first status and drops stage/milestone (they are
    * project-specific).
    */
-  async bulkUpdate(orgId: string, userId: string, dto: BulkUpdateDto) {
+  async bulkUpdate(orgId: string, userId: string, dto: BulkUpdateDto, canEdit?: (taskId: string) => Promise<void>) {
     const { addTagIds = [], removeTagIds = [], listId, ...patch } = dto.patch;
     let targetList: { id: string; spaceId: string } | null = null;
     let targetStatusId: string | undefined;
@@ -572,8 +572,10 @@ export class TasksService {
           with: { list: { columns: { spaceId: true } } },
         });
         if (!before) throw new NotFoundException("Task not found");
+        // Row 85: the caller's per-task check (viewers are read-only); a refusal fails this task only.
+        if (canEdit) await canEdit(id);
 
-        if (targetList && targetList.id !== before.listId) {
+        if (targetList &&targetList.id !== before.listId) {
           const crossSpace = targetList.spaceId !== before.list.spaceId;
           await this.db
             .update(tasks)
