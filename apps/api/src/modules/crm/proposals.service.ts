@@ -175,6 +175,15 @@ export class ProposalsService {
     if (dto.currency !== undefined) patch.currency = dto.currency;
     if (dto.total !== undefined) patch.total = Math.max(0, dto.total);
     if (dto.validUntil !== undefined) patch.validUntil = dto.validUntil ? new Date(dto.validUntil) : null;
+    // Row 56: links must stay inside this organisation.
+    if (dto.companyId) {
+      const c = await this.db.query.companies.findFirst({ where: and(eq(companies.id, dto.companyId), eq(companies.organizationId, orgId)), columns: { id: true } });
+      if (!c) throw new BadRequestException("Company not found in this organization");
+    }
+    if (dto.contactId) {
+      const c = await this.db.query.contacts.findFirst({ where: and(eq(contacts.id, dto.contactId), eq(contacts.organizationId, orgId)), columns: { id: true } });
+      if (!c) throw new BadRequestException("Contact not found in this organization");
+    }
     if (dto.companyId !== undefined) patch.companyId = dto.companyId;
     if (dto.contactId !== undefined) patch.contactId = dto.contactId;
     await this.db.update(proposals).set(patch).where(eq(proposals.id, id));
