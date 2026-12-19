@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UsePipes } from "@nestjs/common";
+import { Body, Controller, Delete, Get, NotFoundException, Param, Patch, Post, Query, UsePipes } from "@nestjs/common";
 import { z } from "zod";
 import { ZodValidationPipe } from "../../common/zod-validation.pipe.js";
 import { MilestonesService } from "./milestones.service.js";
@@ -73,7 +73,15 @@ export class MilestonesController {
   @Patch("milestones/:id")
   @Roles("owner", "admin", "member")
   @UsePipes(new ZodValidationPipe(milestoneSchema.partial()))
-  update(@Auth() auth: AuthContext, @Param("id") id: string, @Body() dto: Partial<z.infer<typeof milestoneSchema>>) {
+  async update(@Auth() auth: AuthContext, @Param("id") id: string, @Body() dto: Partial<z.infer<typeof milestoneSchema>>) {
+    // Row 85: milestones are lead work, as on create.
+    const projectId = await this.milestones.projectIdOf(auth.orgId, id);
+    try {
+      await this.access.assertCanManage(auth.orgId, auth, projectId);
+    } catch (e) {
+      if (e instanceof NotFoundException) throw new NotFoundException("Milestone not found");
+      throw e;
+    }
     return this.milestones.update(auth.orgId, auth.userId, id, dto);
   }
 
