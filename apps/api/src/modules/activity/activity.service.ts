@@ -151,6 +151,8 @@ export class ActivityService {
       and(eq(activityLog.entityType, "stage"), sql`${activityLog.entityId} in (select id from project_stages where project_id = ${projectId})`),
       and(eq(activityLog.entityType, "milestone"), sql`${activityLog.entityId} in (select id from milestones where project_id = ${projectId})`),
       and(eq(activityLog.entityType, "document"), sql`${activityLog.entityId} in (select id from documents where project_id = ${projectId})`),
+      // Row 120: guest portal links granting this project (guest_invited / guest_revoked).
+      and(eq(activityLog.entityType, "invitation"), sql`${activityLog.entityId} in (select id from portal_access where organization_id = ${orgId} and project_ids @> ${JSON.stringify([projectId])}::jsonb)`),
     ];
     if (project.spaceId) {
       conds.push(

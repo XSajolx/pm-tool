@@ -125,7 +125,15 @@ export class DealsService implements OnModuleInit, OnModuleDestroy {
       orderBy: [asc(dealStages.position), asc(dealStages.createdAt)],
     });
     if (rows.length) return rows;
-    await this.db.insert(dealStages).values(DEFAULT_STAGES.map((st, i) => ({ ...st, organizationId: orgId, position: i + 1 })));
+    // Seed the defaults once: concurrent first visits (the board loads stages and deals
+    // in parallel, the page asks more than one endpoint) serialize on a per-org lock and
+    // only the first one inserts.
+    await this.db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`deal_stages:${orgId}`}))`);
+      const existing = await tx.query.dealStages.findFirst({ where: and(eq(dealStages.organizationId, orgId), isNull(dealStages.archivedAt)), columns: { id: true } });
+      if (existing) return;
+      await tx.insert(dealStages).values(DEFAULT_STAGES.map((st, i) => ({ ...st, organizationId: orgId, position: i + 1 })));
+    });
     return this.stages(orgId);
   }
 

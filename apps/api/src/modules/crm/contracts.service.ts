@@ -23,6 +23,7 @@ import { StorageService } from "../files/storage.service.js";
 import { DealsService } from "./deals.service.js";
 import { NotesService } from "./notes.service.js";
 import { renderPdf } from "./pdf.js";
+import { decodePng, pngFromDataUrl } from "./png.js";
 import { PLACEHOLDERS, renderSections } from "./merge-fields.js";
 export { PLACEHOLDERS, renderSections };
 
@@ -492,12 +493,19 @@ export class ContractsService {
         ? `${who}\n   /s/ ${s.signatureName ?? s.name}  —  signed ${s.signedAt.toISOString().replace("T", " ").slice(0, 16)} UTC (${s.signatureType === "drawn" ? "drawn signature on file" : "typed signature"})${s.signatureIp ? `, IP ${s.signatureIp}` : ""}`
         : `${who}\n   ____________________________  (not yet signed)`;
     });
+    // Row 158: drawn signatures appear as the image itself, under the signer's name.
+    const drawn = c.signers.flatMap((s) => {
+      if (!s.signedAt || s.signatureType !== "drawn") return [];
+      const png = pngFromDataUrl(s.signatureImage);
+      const image = png ? decodePng(png) : null;
+      return image ? [{ caption: `Signature of ${s.signatureName ?? s.name}:`, image }] : [];
+    });
     const audit = c.events.map((e) => `${e.at.toISOString().replace("T", " ").slice(0, 16)} UTC — ${e.kind}${e.detail ? `: ${e.detail}` : ""}${e.ip ? ` (IP ${e.ip})` : ""}`);
     return renderPdf({
       title: c.title,
       subtitle: [c.number, KIND_LABEL[c.kind], c.company?.name].filter(Boolean).join("  ·  "),
       meta: [c.status === "signed" && c.signedAt ? `Executed ${c.signedAt.toISOString().slice(0, 10)}` : `Status: ${c.status}`, c.sentAt ? `Sent ${c.sentAt.toISOString().slice(0, 10)}` : "", c.validUntil ? `Sign by ${c.validUntil.toISOString().slice(0, 10)}` : ""].filter(Boolean),
-      sections: [...body.map((s) => ({ title: s.title, body: s.body })), { title: "Signatures", body: sigLines.join("\n\n") }, { title: "Audit trail", body: audit.join("\n") }],
+      sections: [...body.map((s) => ({ title: s.title, body: s.body })), { title: "Signatures", body: sigLines.join("\n\n"), images: drawn }, { title: "Audit trail", body: audit.join("\n") }],
       footer: [org?.brandFooter, c.number].filter(Boolean).join("  ·  "),
     });
   }

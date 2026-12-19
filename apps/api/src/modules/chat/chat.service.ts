@@ -2,7 +2,7 @@ import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundEx
 import { and, asc, count, desc, eq, exists, gt, gte, ilike, inArray, isNull, lt, max, ne, or, sql } from "drizzle-orm";
 import { DRIZZLE } from "../../db/drizzle.module.js";
 import type { DB } from "../../db/index.js";
-import { attachments, channelBookmarks, channels, channelMembers, memberships, messages, notificationPreferences, notifications, projects, tasks } from "../../db/schema.js";
+import { attachments, channelBookmarks, channels, channelMembers, memberships, messages, notificationPreferences, notifications, organizations, projects, tasks } from "../../db/schema.js";
 import type { Role } from "../auth/auth.types.js";
 import { ActivityService } from "../activity/activity.service.js";
 import { FilesService } from "../files/files.service.js";
@@ -527,13 +527,16 @@ export class ChatService {
       .from(notificationPreferences)
       .where(and(eq(notificationPreferences.organizationId, orgId), inArray(notificationPreferences.userId, ids)));
     const muted = new Set(prefs.filter((p) => !p.mention).map((p) => p.userId));
+    // Row 73: the "chat" in-app switch (personal matrix <- workspace default <- on) gates "all messages" rows.
+    const org = await this.db.query.organizations.findFirst({ where: eq(organizations.id, orgId), columns: { notificationDefaults: true } });
+    const chatInApp = (id: string) => prefs.find((p) => p.userId === id)?.channels?.chat?.inApp ?? org?.notificationDefaults?.chat?.inApp ?? true;
     const actor = members.find((m) => m.id === actorId);
     const where = ch.type === "dm" ? "a direct message" : `#${ch.name}`;
     const excerpt = msg.body.length > 140 ? `${msg.body.slice(0, 137)}…` : msg.body;
 
     const values = ids
       // The global "mention" preference gates mentions; "all messages" is an explicit per-channel opt-in.
-      .filter((id) => receivers.get(id) === "all" || !muted.has(id))
+      .filter((id) => (receivers.get(id) === "all" ? chatInApp(id) : !muted.has(id)))
       .map((receiverId) => {
         const how = receivers.get(receiverId)!;
         const name = actor?.name ?? "Someone";

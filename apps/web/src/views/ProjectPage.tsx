@@ -684,7 +684,8 @@ function StageProgress({ stage, canEdit, bar }: { stage: Stage; canEdit: boolean
         )}
       </div>
       <div className="h-2 overflow-hidden rounded-full bg-slate-100">
-        <div className={cn("h-full rounded-full transition-all", bar)} style={{ width: `${stage.progressPct}%` }} />
+        {/* A completed stage shows a full bar (as on the client portal); the typed % stays as entered. */}
+        <div className={cn("h-full rounded-full transition-all", bar)} style={{ width: `${stage.status === "completed" ? 100 : stage.progressPct}%` }} />
       </div>
       {editing ? (
         <form
