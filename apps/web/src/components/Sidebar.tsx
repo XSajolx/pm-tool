@@ -237,7 +237,8 @@ export function Sidebar() {
 
       <nav className="px-2 pt-2">
         <NavLink to="/settings" label="Settings" icon={gearIcon} />
-        <NavLink to="/trash" label="Trash" icon={gearIcon} />
+        {/* Row 125: the Trash API is owner/admin/member only; guests don't see it. */}
+        {role && role !== "guest" && <NavLink to="/trash" label="Trash" icon={gearIcon} />}
       </nav>
 
       {/* Spaces */}
