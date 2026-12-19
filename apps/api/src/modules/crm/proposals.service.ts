@@ -358,10 +358,14 @@ export class ProposalsService {
     if (rc.version.version !== rc.proposal.currentVersion) throw new BadRequestException("A newer version of this proposal has been sent — please use the latest link");
     if (rc.version.validUntil && rc.version.validUntil < new Date()) throw new BadRequestException("This proposal has expired — ask for a refreshed version");
     const now = new Date();
-    await this.db
+    // Row 59: claim the acceptance atomically - a double-click's second request
+    // finds acceptedAt already set and writes no second note / notification.
+    const claimed = await this.db
       .update(proposalRecipients)
       .set({ acceptedAt: now, declinedAt: null, declineReason: null, signerName, signerTitle: input.signerTitle?.trim() || null, signatureIp: meta.ip ?? null, signatureUserAgent: meta.userAgent?.slice(0, 500) ?? null })
-      .where(eq(proposalRecipients.id, rc.id));
+      .where(and(eq(proposalRecipients.id, rc.id), isNull(proposalRecipients.acceptedAt)))
+      .returning({ id: proposalRecipients.id });
+    if (!claimed.length) return this.view(token);
     await this.db.update(proposals).set({ status: "accepted", acceptedAt: now, declinedAt: null, updatedAt: now }).where(eq(proposals.id, rc.proposalId));
     if (rc.proposal.dealId) {
       const won = (await this.dealsService.stages(rc.proposal.organizationId)).find((s) => s.kind === "won");
