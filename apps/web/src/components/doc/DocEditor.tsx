@@ -373,6 +373,12 @@ export function DocEditor({ docId, title, content, body, settings, onSave, onDir
  * ------------------------------------------------------------------ */
 const TEXT_COLORS = ["#0f172a", "#dc2626", "#ea580c", "#ca8a04", "#16a34a", "#2563eb", "#7c3aed", "#db2777"];
 
+/** A bare address ("dotbox.kr/brief") becomes https://…; anything with a scheme, or a relative / anchor link, is left as typed. */
+function withDefaultProtocol(href: string) {
+  if (!href || /^[a-z][a-z0-9+.-]*:/i.test(href) || /^[/#?]/.test(href)) return href;
+  return `https://${href}`;
+}
+
 function SelectionToolbar({ editor, onMakeTask, onSaveSnippet, onComment }: { editor: Editor; onMakeTask?: () => void; onSaveSnippet?: () => void; onComment?: () => void }) {
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkValue, setLinkValue] = useState("");
@@ -385,8 +391,10 @@ function SelectionToolbar({ editor, onMakeTask, onSaveSnippet, onComment }: { ed
         ? "h3"
         : "p";
 
-  const applyLink = () => {
-    const href = linkValue.trim();
+  // Row 4: "dotbox.kr/brief" gets https:// (setLink refuses a scheme-less host/path); the value is
+  // passed in so Remove does not re-apply the stale input value.
+  const applyLink = (value = linkValue) => {
+    const href = withDefaultProtocol(value.trim());
     if (href) editor.chain().focus().extendMarkRange("link").setLink({ href }).run();
     else editor.chain().focus().extendMarkRange("link").unsetLink().run();
     setLinkOpen(false);
@@ -410,7 +418,7 @@ function SelectionToolbar({ editor, onMakeTask, onSaveSnippet, onComment }: { ed
           className="w-56 rounded border border-border px-2 py-1 text-xs outline-none focus:border-indigo-400"
         />
         <button type="button" className="bubble-btn" onMouseDown={(e) => { e.preventDefault(); applyLink(); }}>Apply</button>
-        <button type="button" className="bubble-btn" onMouseDown={(e) => { e.preventDefault(); setLinkValue(""); applyLink(); }}>Remove</button>
+        <button type="button" className="bubble-btn" onMouseDown={(e) => { e.preventDefault(); setLinkValue(""); applyLink(""); }}>Remove</button>
       </div>
     );
   }
