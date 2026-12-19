@@ -58,6 +58,8 @@ function gatewayWith(verifyDelayMs = 0) {
   const h = harness();
   const gateway = new ChatGateway(tokens as never, auth as never, {} as never);
   gateway.server = h.server as never;
+  // Row 23's doc access check is registered by DocumentsService in the app; presence tests let everyone in.
+  gateway.registerDocAccess(async () => true);
   return { gateway, ...h };
 }
 
