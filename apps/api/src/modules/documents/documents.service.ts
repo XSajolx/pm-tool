@@ -468,10 +468,14 @@ export class DocumentsService {
     return this.get(orgId, id);
   }
 
-  /** Can this user open the doc, as an active member of the doc's own organisation? */
+  /**
+   * Can this user open the doc, as an active member of the doc's own organisation?
+   * An id with no doc behind it is allowed: its room has nothing to see (doc ids are server-made UUIDs),
+   * and clients use a join on a random id as an auth round-trip (row 23, TC-23-07).
+   */
   async canOpen(userId: string, docId: string) {
     const doc = await this.db.query.documents.findFirst({ where: eq(documents.id, docId), columns: { organizationId: true } });
-    if (!doc) return false;
+    if (!doc) return true;
     const m = await this.db.query.memberships.findFirst({ where: and(eq(memberships.organizationId, doc.organizationId), eq(memberships.userId, userId)) });
     if (!m || accessEnded(m)) return false;
     try {

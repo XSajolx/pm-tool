@@ -93,9 +93,12 @@ export class ChatService {
     return Boolean(m);
   }
 
-  /** Row 39: another organisation's channel answers "not found" before any membership check. */
-  private async assertMember(channelId: string, userId: string, orgId: string) {
-    await this.channel(orgId, channelId);
+  /**
+   * Row 39: with orgId, another organisation's channel answers "not found" before any membership check
+   * (reading a channel's messages). Rows 40/44/46/50 expect 403 "not a member" on the other channel calls.
+   */
+  private async assertMember(channelId: string, userId: string, orgId?: string) {
+    if (orgId) await this.channel(orgId, channelId);
     const m = await this.db.query.channelMembers.findFirst({
       where: and(eq(channelMembers.channelId, channelId), eq(channelMembers.userId, userId)),
     });
@@ -208,7 +211,7 @@ export class ChatService {
 
   /** Row 50: switch the activity feed on/off for a project channel (any member). */
   async setActivityFeed(orgId: string, channelId: string, userId: string, enabled: boolean) {
-    await this.assertMember(channelId, userId, orgId);
+    await this.assertMember(channelId, userId);
     const ch = await this.channel(orgId, channelId);
     if (!ch.projectId) throw new BadRequestException("Only project channels have an activity feed");
     await this.db.update(channels).set({ activityFeed: enabled, updatedAt: new Date() }).where(eq(channels.id, channelId));
@@ -218,7 +221,7 @@ export class ChatService {
   /* ---------------- Row 46: pins + bookmarks ---------------- */
 
   async togglePin(orgId: string, channelId: string, messageId: string, userId: string) {
-    await this.assertMember(channelId, userId, orgId);
+    await this.assertMember(channelId, userId);
     const msg = await this.db.query.messages.findFirst({
       where: and(eq(messages.id, messageId), eq(messages.channelId, channelId), eq(messages.organizationId, orgId), isNull(messages.deletedAt)),
       columns: { id: true, pinnedAt: true },
@@ -238,7 +241,7 @@ export class ChatService {
   async deleteMessage(orgId: string, channelId: string, messageId: string, actor: { userId: string; role: Role }) {
     const ch = await this.channel(orgId, channelId);
     const isWorkspaceAdmin = actor.role === "owner" || actor.role === "admin";
-    if (!isWorkspaceAdmin) await this.assertMember(channelId, actor.userId, orgId);
+    if (!isWorkspaceAdmin) await this.assertMember(channelId, actor.userId);
     const msg = await this.db.query.messages.findFirst({
       where: and(eq(messages.id, messageId), eq(messages.channelId, channelId), eq(messages.organizationId, orgId), isNull(messages.deletedAt)),
       columns: { id: true, authorId: true, kind: true, createdAt: true, parentMessageId: true },
@@ -260,7 +263,7 @@ export class ChatService {
 
   /** Pinned messages, newest pin first. */
   async pins(orgId: string, channelId: string, userId: string) {
-    await this.assertMember(channelId, userId, orgId);
+    await this.assertMember(channelId, userId);
     const rows = await this.db.query.messages.findMany({
       where: and(eq(messages.organizationId, orgId), eq(messages.channelId, channelId), isNull(messages.deletedAt)),
       with: { author: true },
@@ -275,7 +278,7 @@ export class ChatService {
   }
 
   async addBookmark(orgId: string, channelId: string, userId: string, input: { label: string; url: string }) {
-    await this.assertMember(channelId, userId, orgId);
+    await this.assertMember(channelId, userId);
     const label = (input.label ?? "").trim().slice(0, 120);
     let url = (input.url ?? "").trim();
     if (url && !/^[a-z][a-z0-9+.-]*:/i.test(url)) url = `https://${url}`;
@@ -288,7 +291,7 @@ export class ChatService {
   }
 
   async removeBookmark(orgId: string, channelId: string, userId: string, bookmarkId: string) {
-    await this.assertMember(channelId, userId, orgId);
+    await this.assertMember(channelId, userId);
     await this.db.delete(channelBookmarks).where(and(eq(channelBookmarks.id, bookmarkId), eq(channelBookmarks.channelId, channelId), eq(channelBookmarks.organizationId, orgId)));
     return { id: bookmarkId, removed: true };
   }
@@ -348,7 +351,7 @@ export class ChatService {
 
   /** Row 40: the first message of a thread plus its replies, oldest first. */
   async listReplies(orgId: string, channelId: string, messageId: string, userId: string) {
-    await this.assertMember(channelId, userId, orgId);
+    await this.assertMember(channelId, userId);
     const root = await this.db.query.messages.findFirst({
       where: and(eq(messages.id, messageId), eq(messages.channelId, channelId), eq(messages.organizationId, orgId)),
       with: { author: true },
@@ -373,7 +376,7 @@ export class ChatService {
    * their own flag from the user list.
    */
   async react(orgId: string, channelId: string, messageId: string, userId: string, emoji: string) {
-    await this.assertMember(channelId, userId, orgId);
+    await this.assertMember(channelId, userId);
     const msg = await this.db.query.messages.findFirst({ where: and(eq(messages.id, messageId), eq(messages.channelId, channelId), isNull(messages.deletedAt)), columns: { id: true, parentMessageId: true } });
     if (!msg) throw new NotFoundException("Message not found");
     const clean = (emoji ?? "").trim().slice(0, 16);
@@ -384,7 +387,7 @@ export class ChatService {
 
   /** A channel message, or — with `parentMessageId` — a reply in that message's thread (one level deep). */
   async sendMessage(orgId: string, channelId: string, userId: string, body: string, parentMessageId?: string | null, attachmentIds: string[] = []) {
-    await this.assertMember(channelId, userId, orgId);
+    await this.assertMember(channelId, userId);
     if (!body?.trim() && !attachmentIds.length) throw new BadRequestException("Message can't be empty");
     if (parentMessageId) {
       const parent = await this.db.query.messages.findFirst({
@@ -575,7 +578,7 @@ export class ChatService {
     const ch = await this.channel(orgId, channelId);
     if (ch.type === "dm") throw new BadRequestException("Start a new group message to add people");
     if (ch.projectId) throw new BadRequestException("Project channel members come from the project team");
-    await this.assertMember(channelId, byUserId, orgId);
+    await this.assertMember(channelId, byUserId);
     const ids = await this.orgUserIds(orgId, userIds);
     if (ids.length) {
       await this.db
