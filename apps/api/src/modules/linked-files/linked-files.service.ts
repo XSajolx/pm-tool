@@ -4,32 +4,12 @@ import { DRIZZLE } from "../../db/drizzle.module.js";
 import type { DB } from "../../db/index.js";
 import { linkedFiles } from "../../db/schema.js";
 import { IntegrationsService } from "../integrations/integrations.service.js";
+import { parseFileUrl, type Parsed, type Provider } from "./parse-file-url.js";
+
+export { parseFileUrl };
 
 export type LinkedEntity = "task" | "document" | "project" | "contact" | "company";
 export const LINKED_ENTITIES: LinkedEntity[] = ["task", "document", "project", "contact", "company"];
-type Provider = "google_drive" | "dropbox" | "link";
-
-interface Parsed { provider: Provider; externalId: string | null; url: string }
-
-/** Recognise Drive / Dropbox links; anything else is kept as a plain link. */
-export function parseFileUrl(raw: string): Parsed {
-  let u: URL;
-  try {
-    u = new URL(raw.trim());
-  } catch {
-    throw new BadRequestException("That doesn't look like a link");
-  }
-  const host = u.hostname.toLowerCase();
-  if (host === "drive.google.com" || host === "docs.google.com") {
-    const m = u.pathname.match(/\/(?:file|document|spreadsheets|presentation|forms|drawings)\/d\/([^/]+)/) ?? u.pathname.match(/\/folders\/([^/?]+)/);
-    const id = m?.[1] ?? u.searchParams.get("id");
-    return { provider: "google_drive", externalId: id, url: u.toString() };
-  }
-  if (host.endsWith("dropbox.com") || host.endsWith("dropboxusercontent.com")) {
-    return { provider: "dropbox", externalId: null, url: u.toString() };
-  }
-  return { provider: "link", externalId: null, url: u.toString() };
-}
 
 /**
  * Row 124: link a file from Drive / Dropbox to a record. If the provider is
