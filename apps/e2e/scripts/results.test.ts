@@ -3,7 +3,7 @@ import { parse } from "csv-parse/sync";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildRows, readReport, run, toCsv, toSummary, type Report } from "./results.js";
+import { buildRows, markUnstable, parseArgs, readPrevious, readReport, run, toCsv, toSummary, type Report, type Status } from "./results.js";
 import type { Case } from "../src/cases.js";
 
 const c = (n: number, extra: Partial<Case> = {}): Case => ({
@@ -124,6 +124,45 @@ describe("results matrix", () => {
     expect(md.indexOf("RUN ERRORS")).toBeGreaterThan(-1);
     expect(md.indexOf("RUN ERRORS")).toBeLessThan(md.indexOf("## By phase"));
     expect(md).toContain("global-setup blew up");
+  });
+  it("summary states where evidence lives and the host timezone", () => {
+    const md = toSummary(rows, cases, [], { timeZone: "Asia/Dhaka (UTC+06:00)" });
+    expect(md).toContain("gitignored local artifacts");
+    expect(md).toContain("Host timezone (read when this summary was generated): Asia/Dhaka (UTC+06:00).");
+    expect(toSummary(rows, cases)).toMatch(/Host timezone \(read when this summary was generated\): \S+ \(UTC[+-]\d\d:\d\d\)\./);
+  });
+  it("unstable: a changed verdict is marked with both verdicts; not_run on either side is not compared", () => {
+    const prev = new Map<string, Status>([["TC-1-1", "pass"], ["TC-1-2", "fail"], ["TC-1-3", "fail"]]);
+    const marked = markUnstable(rows, prev);
+    expect(marked.map((r) => r.status)).toEqual(["unstable", "fail", "unstable", "not_run"]);
+    expect(marked[0]!.reason).toMatch(/^unstable: pass in run 1, fail in run 2 \| /);
+    expect(marked[2]!.reason).toBe("unstable: fail in run 1, blocked in run 2 | no-email-sink");
+    const md = toSummary(marked, cases, [], { compared: true, timeZone: "UTC (UTC+00:00)" });
+    expect(md).toContain("| Phase | pass | fail | blocked | not_run | unstable | total |");
+    expect(md).toContain("## Unstable (2)");
+    expect(md.indexOf("## Unstable")).toBeLessThan(md.indexOf("## Failures"));
+  });
+  it("without --previous the output is the same as before the option existed", () => {
+    const dir = mkdtempSync(join(tmpdir(), "res-"));
+    writeFileSync(join(dir, "r.json"), JSON.stringify(report));
+    run(join(dir, "r.json"), join(dir, "out"), cases);
+    expect(readFileSync(join(dir, "out", "p0-results.csv"), "utf8")).toBe(toCsv(buildRows(cases, report)));
+    const md = readFileSync(join(dir, "out", "summary.md"), "utf8");
+    expect(md).toBe(toSummary(buildRows(cases, report), cases, []));
+    expect(md).not.toContain("unstable");
+  });
+  it("--previous reads an earlier report.json or p0-results.csv", () => {
+    const dir = mkdtempSync(join(tmpdir(), "res-"));
+    writeFileSync(join(dir, "r.json"), JSON.stringify(report));
+    run(join(dir, "r.json"), join(dir, "out1"), cases);
+    const fromCsv = readPrevious(join(dir, "out1", "p0-results.csv"), cases);
+    const fromJson = readPrevious(join(dir, "r.json"), cases);
+    expect([...fromCsv]).toEqual([...fromJson]);
+    const { rows: same } = run(join(dir, "r.json"), join(dir, "out2"), cases, join(dir, "out1", "p0-results.csv"));
+    expect(same.map((r) => r.status)).toEqual(["fail", "fail", "blocked", "not_run"]);
+    expect(parseArgs(["--previous", "a.csv", "--out", "o"])).toMatchObject({ previous: "a.csv", out: "o" });
+    expect(() => parseArgs(["--previous"])).toThrow(/incomplete/);
+    expect(() => parseArgs(["--bogus", "x"])).toThrow(/unknown/);
   });
   it("a report without suites is a clear error naming the file", () => {
     const dir = mkdtempSync(join(tmpdir(), "res-"));
