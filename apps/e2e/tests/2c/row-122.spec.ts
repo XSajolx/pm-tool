@@ -32,30 +32,32 @@ test("TC-122-01 Opening the portal is logged and stamps last opened", async ({ b
   // the log itself: before each bounded reload we let the log settle (unchanged for 1.5 s) and record how many events the earlier loads wrote; the load that
   // finally renders the heading wrote exactly one more pair (home + project). expected total = events written before the last reload + 2. The clause is not weakened:
   // a missing, duplicated or mislabelled event for the rendering load still fails, and with no reload the total must be exactly 2.
-  let priorLogged = 0;
+  // The per-label counts are recorded at the settled snapshot too, so the rendering load must add exactly one home and one project event.
+  const split = (es: Engagement) => ({ homes: es.filter((e) => e.label === null).length, projects: es.filter((e) => e.label === "Riverside").length });
+  let prior = { logged: 0, homes: 0, projects: 0 };
   const retries = await gotoReady(page, `/portal/${r.token}`, heading("Riverside"), async () => {
+    let settled: Engagement = [];
     let n = -1;
     for (let stable = 0; stable < 3; ) {
       await page.waitForTimeout(500);
-      const now = (await engagementOf(admin, r.project.id)).length;
-      stable = now === n ? stable + 1 : 0;
-      n = now;
+      settled = await engagementOf(admin, r.project.id);
+      stable = settled.length === n ? stable + 1 : 0;
+      n = settled.length;
     }
-    priorLogged = n;
+    prior = { logged: n, ...split(settled) };
     return true;
   });
   const events = await engagementOf(admin, r.project.id);
-  expect(events, `home + project events of the rendering load, after ${priorLogged} written by ${retries} earlier stuck load(s)`).toHaveLength(priorLogged + 2);
+  expect(events, `home + project events of the rendering load, after ${prior.logged} written by ${retries} earlier stuck load(s)`).toHaveLength(prior.logged + 2);
   for (const e of events) {
     expect(e.kind).toBe("opened");
     expect(e.who).toBe("Mr. Kim");
   }
-  const homes = events.filter((e) => e.label === null).length;
-  const projects = events.filter((e) => e.label === "Riverside").length;
+  const { homes, projects } = split(events);
   expect(homes + projects, "every event is the portal home (no label) or the project open (its name)").toBe(events.length);
-  expect(homes, "the portal home carries no label").toBeGreaterThanOrEqual(1);
-  expect(projects, "the project open carries the project name").toBeGreaterThanOrEqual(1);
-  if (retries === 0) expect([homes, projects], "no reload: exactly one of each").toEqual([1, 1]);
+  expect([homes - prior.homes, projects - prior.projects], "the rendering load added exactly one portal home (no label) and one project open (its name)").toEqual([1, 1]);
+  if (retries > 0)
+    test.info().annotations.push({ type: "note", description: `TC-122-01: the portal load was retried ${retries} time(s); before the last reload the log had settled at ${prior.logged} event(s) (${prior.homes} home, ${prior.projects} project); after it ${events.length} (${homes} home, ${projects} project)` });
 
   // 3: Sajol reloads Project Riverside
   await team.page.reload();
