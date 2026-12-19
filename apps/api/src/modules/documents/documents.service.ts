@@ -286,12 +286,14 @@ export class DocumentsService {
   }
 
   async toggleStar(orgId: string, userId: string, documentId: string) {
-    const existing = await this.db.query.documentStars.findFirst({ where: and(eq(documentStars.documentId, documentId), eq(documentStars.userId, userId)) });
+    // Stars are scoped by organisation: a doc outside the caller's org is "not found" either way.
+    await this.get(orgId, documentId);
+    const mine = and(eq(documentStars.organizationId, orgId), eq(documentStars.documentId, documentId), eq(documentStars.userId, userId));
+    const existing = await this.db.query.documentStars.findFirst({ where: mine });
     if (existing) {
-      await this.db.delete(documentStars).where(and(eq(documentStars.documentId, documentId), eq(documentStars.userId, userId)));
+      await this.db.delete(documentStars).where(mine);
       return { documentId, starred: false };
     }
-    await this.get(orgId, documentId);
     await this.db.insert(documentStars).values({ organizationId: orgId, userId, documentId }).onConflictDoNothing();
     return { documentId, starred: true };
   }
