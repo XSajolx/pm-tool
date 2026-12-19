@@ -41,6 +41,7 @@ export function TaskDetail({ taskId, listId, spaceId, statuses, members, onClose
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ["task", taskId] });
     qc.invalidateQueries({ queryKey: ["tasks", listId] });
+    qc.invalidateQueries({ queryKey: ["activity", taskId] });
   };
   const addAssignee = useMutation({
     mutationFn: (userId: string) => api.addAssignee(taskId, userId),
@@ -65,6 +66,7 @@ export function TaskDetail({ taskId, listId, spaceId, statuses, members, onClose
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["task", taskId] });
       qc.invalidateQueries({ queryKey: ["tasks", listId] });
+      qc.invalidateQueries({ queryKey: ["activity", taskId] }); // the Activity tab shows the change just made
     },
   });
 
