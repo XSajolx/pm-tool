@@ -560,6 +560,7 @@ export function DocPage() {
                 <button
                   type="button"
                   onClick={async () => {
+                    window.dispatchEvent(new CustomEvent("pm-doc-discard-edits", { detail: { docId: doc.id } }));
                     const fresh = await api.getDocument(doc.id);
                     qc.setQueryData(["document", doc.id], fresh);
                     setRemoteChange(null);
@@ -588,6 +589,7 @@ export function DocPage() {
                 onSave={(patch) => save.mutate(patch)}
                 onComment={(sel) => { setPendingComment(sel); setCommentsOpen(true); }}
                 guest={role === "guest"}
+                holdSave={Boolean(remoteChange)}
               />
             </div>
 

@@ -46,6 +46,9 @@ export interface DocEditorProps {
   /** Rows 10/64: a workspace guest. The API refuses their writes, so the editor does not offer the
    *  actions that only write (task / snippet from a selection, table structure). */
   guest?: boolean;
+  /** Row 23: a teammate saved while we had unsaved edits. Hold autosave (timer and blur) until the
+   *  person picks "Keep mine" (hold released: the edit is saved) or "Load their version" (discarded). */
+  holdSave?: boolean;
 }
 
 /** The block set a doc can contain — shared with read-only renderers (share page, row 65). */
@@ -115,7 +118,7 @@ export function bodyToContent(body: string): Record<string, unknown> {
 
 const SAVE_DELAY_MS = 800;
 
-export function DocEditor({ docId, title, content, body, settings, onSave, onDirtyChange, onComment, guest = false }: DocEditorProps) {
+export function DocEditor({ docId, title, content, body, settings, onSave, onDirtyChange, onComment, guest = false, holdSave = false }: DocEditorProps) {
   const [slash, setSlash] = useState<SlashState | null>(null);
   const [taskFrom, setTaskFrom] = useState<string | null>(null);
   const slashRef = useRef<SlashState | null>(null);
@@ -160,13 +163,22 @@ export function DocEditor({ docId, title, content, body, settings, onSave, onDir
         ed.commands.setTextSelection(Math.min(from, ed.state.doc.content.size));
       } catch { /* selection out of range after a big change */ }
     };
+    // Row 23: "Load their version" - drop the pending edit so nothing (blur, unmount) saves it.
+    const onDiscard = (e: Event) => {
+      if ((e as CustomEvent<{ docId: string }>).detail?.docId !== docId) return;
+      if (saveTimer.current) window.clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+      dirtyRef.current = false;
+    };
     window.addEventListener("pm-doc-remote-content", onRemote);
+    window.addEventListener("pm-doc-discard-edits", onDiscard);
     window.addEventListener("pm-doc-comment-mark", onMark);
     window.addEventListener("pm-doc-comment-unmark", onUnmark);
     document.addEventListener("click", onClick);
     return () => {
       window.removeEventListener("pm-doc-pick-file", onPick);
       window.removeEventListener("pm-doc-remote-content", onRemote);
+      window.removeEventListener("pm-doc-discard-edits", onDiscard);
       window.removeEventListener("pm-doc-comment-mark", onMark);
       window.removeEventListener("pm-doc-comment-unmark", onUnmark);
       document.removeEventListener("click", onClick);
@@ -177,11 +189,14 @@ export function DocEditor({ docId, title, content, body, settings, onSave, onDir
   const dirtyRef = useRef(false);
   const onSaveRef = useRef(onSave);
   onSaveRef.current = onSave;
+  const holdRef = useRef(holdSave);
+  holdRef.current = holdSave;
 
-  const flush = (editor: Editor) => {
+  /** `force`: the editor is going away (unmount), so save even while held - unless the edit was discarded. */
+  const flush = (editor: Editor, force = false) => {
     if (saveTimer.current) window.clearTimeout(saveTimer.current);
     saveTimer.current = null;
-    if (!dirtyRef.current) return;
+    if (!dirtyRef.current || (holdRef.current && !force)) return;
     dirtyRef.current = false;
     onDirtyChange?.(false);
     onSaveRef.current({ content: editor.getJSON() as Record<string, unknown>, body: editor.getText({ blockSeparator: "\n" }) });
@@ -280,10 +295,16 @@ export function DocEditor({ docId, title, content, body, settings, onSave, onDir
   // Flush pending edits when the editor unmounts (route change, doc switch).
   useEffect(() => {
     return () => {
-      if (editorRef.current) flush(editorRef.current);
+      if (editorRef.current) flush(editorRef.current, true);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docId]);
+
+  // Row 23: "Keep mine" releases the hold - save the edit that was waiting.
+  useEffect(() => {
+    if (!holdSave && editorRef.current && dirtyRef.current) flush(editorRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [holdSave]);
 
   if (!editor) return null;
 
