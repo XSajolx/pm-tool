@@ -24,6 +24,7 @@ import { ActivityService, type FieldChange } from "../activity/activity.service.
 import { NotificationsService } from "../notifications/notifications.service.js";
 import { ProjectsService } from "../projects/projects.service.js";
 import { ChatEventsService } from "../chat/chat-events.service.js";
+import { isReferenceClash, nextTaskReference, TASK_REFERENCE_PREFIX } from "./task-reference.js";
 
 /** Fields worth recording a diff for. Anything else changes silently. */
 const TRACKED_FIELDS = [
@@ -283,6 +284,7 @@ export class TasksService {
       if (!msg) throw new BadRequestException("Unknown chat message");
     }
     let statusId = dto.statusId;
+    let statusListId = dto.listId;
     if (dto.parentTaskId) {
       // Subtasks are one level deep: a subtask cannot have its own subtasks.
       const parent = await this.db.query.tasks.findFirst({
@@ -291,42 +293,58 @@ export class TasksService {
       });
       if (!parent) throw new NotFoundException("Parent task not found");
       if (parent.parentTaskId) throw new BadRequestException("Subtasks can only go one level deep");
-      // A subtask starts in the space's first status so it shows up in every view.
-      if (!statusId) {
-        const list = await this.db.query.lists.findFirst({ where: eq(lists.id, parent.listId), columns: { spaceId: true } });
-        const first = list
-          ? await this.db.query.statuses.findFirst({
-              where: and(eq(statuses.spaceId, list.spaceId), eq(statuses.organizationId, orgId)),
-              orderBy: (st, { asc }) => [asc(st.position)],
-            })
-          : null;
-        statusId = first?.id;
+      statusListId = parent.listId;
+    }
+    // A task with no status starts in the space's first status so it shows up in every view.
+    if (!statusId) {
+      const list = await this.db.query.lists.findFirst({ where: and(eq(lists.id, statusListId), eq(lists.organizationId, orgId)), columns: { spaceId: true } });
+      const first = list
+        ? await this.db.query.statuses.findFirst({
+            where: and(eq(statuses.spaceId, list.spaceId), eq(statuses.organizationId, orgId)),
+            orderBy: (st, { asc }) => [asc(st.position)],
+          })
+        : null;
+      statusId = first?.id;
+    }
+    // Every task gets a short per-org reference ("PM-142"). Two creates racing for the
+    // same number clash on tasks_org_reference_uq; the loser retries with the next one.
+    let task: typeof tasks.$inferSelect | undefined;
+    for (let attempt = 0; ; attempt++) {
+      const [top] = await this.db
+        .select({ max: sql<number | null>`max((substring(${tasks.reference} from ${`^${TASK_REFERENCE_PREFIX}-([0-9]+)$`}))::int)` })
+        .from(tasks)
+        .where(eq(tasks.organizationId, orgId));
+      try {
+        [task] = await this.db
+          .insert(tasks)
+          .values({
+            reference: nextTaskReference(top?.max),
+            organizationId: orgId,
+            listId: dto.listId,
+            title: dto.title,
+            description: dto.description,
+            statusId,
+            priority: dto.priority ?? undefined,
+            parentTaskId: dto.parentTaskId,
+            stageId: dto.stageId ?? undefined,
+            milestoneId: dto.milestoneId ?? undefined,
+            recurrence: dto.recurrence ?? undefined,
+            recurrenceInterval: dto.recurrenceInterval ?? undefined,
+            companyId: crm.companyId ?? undefined,
+            contactId: crm.contactId ?? undefined,
+            dealId: crm.dealId ?? undefined,
+            sourceMessageId: dto.sourceMessageId ?? undefined,
+            startDate: dto.startDate ? new Date(dto.startDate) : undefined,
+            dueDate: dto.dueDate ? new Date(dto.dueDate) : undefined,
+            timeEstimateMinutes: dto.timeEstimateMinutes ?? undefined,
+            createdById: userId,
+          })
+          .returning();
+        break;
+      } catch (e) {
+        if (attempt >= 4 || !isReferenceClash(e)) throw e;
       }
     }
-    const [task] = await this.db
-      .insert(tasks)
-      .values({
-        organizationId: orgId,
-        listId: dto.listId,
-        title: dto.title,
-        description: dto.description,
-        statusId,
-        priority: dto.priority ?? undefined,
-        parentTaskId: dto.parentTaskId,
-        stageId: dto.stageId ?? undefined,
-        milestoneId: dto.milestoneId ?? undefined,
-        recurrence: dto.recurrence ?? undefined,
-        recurrenceInterval: dto.recurrenceInterval ?? undefined,
-        companyId: crm.companyId ?? undefined,
-        contactId: crm.contactId ?? undefined,
-        dealId: crm.dealId ?? undefined,
-        sourceMessageId: dto.sourceMessageId ?? undefined,
-        startDate: dto.startDate ? new Date(dto.startDate) : undefined,
-        dueDate: dto.dueDate ? new Date(dto.dueDate) : undefined,
-        timeEstimateMinutes: dto.timeEstimateMinutes ?? undefined,
-        createdById: userId,
-      })
-      .returning();
 
     if (dto.assigneeIds?.length && task) {
       await this.db.insert(taskAssignees).values(
