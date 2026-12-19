@@ -3,7 +3,7 @@ import { FollowButton } from "../components/FollowButton.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type Doc, type DocSettings, type DocSummary } from "../lib/api.js";
+import { api, errorMessage, type Doc, type DocSettings, type DocSummary } from "../lib/api.js";
 import { useAuth } from "../lib/auth.js";
 import { useEscape } from "../lib/useEscape.js";
 import { relativeTime } from "../components/TaskCollaboration.js";
@@ -127,8 +127,10 @@ export function DocsPage() {
       navigate({ to: "/docs/$docId", params: { docId: doc.id } });
     },
   });
-  const duplicate = useMutation({ mutationFn: (id: string) => api.duplicateDocument(id), onSuccess: invalidate });
-  const remove = useMutation({ mutationFn: (id: string) => api.deleteDocument(id), onSuccess: invalidate });
+  // Row 5: a refused card action (e.g. a non-author deleting) must say so, not fail silently.
+  const [actionError, setActionError] = useState<string | null>(null);
+  const duplicate = useMutation({ mutationFn: (id: string) => api.duplicateDocument(id), onSuccess: () => { setActionError(null); void invalidate(); }, onError: (e) => setActionError(`Couldn't duplicate: ${errorMessage(e)}`) });
+  const remove = useMutation({ mutationFn: (id: string) => api.deleteDocument(id), onSuccess: () => { setActionError(null); void invalidate(); }, onError: (e) => setActionError(`Couldn't delete: ${errorMessage(e)}`) });
 
   const searching = Boolean(debounced);
 
@@ -188,6 +190,14 @@ export function DocsPage() {
         </div>
 
         <div className="flex-1 overflow-y-auto p-6">
+          {actionError && (
+            <div role="alert" className="mb-3 flex items-center gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+              <span className="flex-1">{actionError}</span>
+              <button type="button" onClick={() => setActionError(null)} className="text-red-500 hover:text-red-700" aria-label="Dismiss">
+                ✕
+              </button>
+            </div>
+          )}
           {isLoading ? (
             <p className="text-sm text-muted-foreground">Loading…</p>
           ) : docs.length ? (
