@@ -196,8 +196,10 @@ export class DocumentsService {
     return this.get(orgId, row!.id);
   }
 
-  async update(orgId: string, userId: string, id: string, dto: DocumentWrite) {
-    const current = await this.get(orgId, id);
+  async update(orgId: string, actor: Viewer, id: string, dto: DocumentWrite) {
+    const userId = actor.userId;
+    // Row 62: writing needs the same access as reading.
+    const current = await this.get(orgId, id, actor);
     if (dto.parentId) {
       if (dto.parentId === id) throw new BadRequestException("A document cannot be its own parent");
       await this.assertNotDescendant(orgId, id, dto.parentId);
@@ -526,8 +528,9 @@ export class DocumentsService {
     return d?.title ?? "Deal";
   }
 
-  async addLink(orgId: string, userId: string, docId: string, entityType: DocLinkEntity, entityId: string) {
-    await this.get(orgId, docId);
+  async addLink(orgId: string, actor: Viewer, docId: string, entityType: DocLinkEntity, entityId: string) {
+    const userId = actor.userId;
+    await this.get(orgId, docId, actor);
     const label = await this.entityLabel(orgId, entityType, entityId);
     // A label equal to the generic word means the lookup found nothing in this org.
     if (["Project", "Task", "Client", "Deal"].includes(label)) throw new BadRequestException("That record isn't in this workspace");
@@ -538,15 +541,16 @@ export class DocumentsService {
     return this.get(orgId, docId);
   }
 
-  async removeLink(orgId: string, docId: string, linkId: string) {
+  async removeLink(orgId: string, actor: Viewer, docId: string, linkId: string) {
+    await this.get(orgId, docId, actor);
     await this.db.delete(documentLinks).where(and(eq(documentLinks.id, linkId), eq(documentLinks.documentId, docId), eq(documentLinks.organizationId, orgId)));
     return this.get(orgId, docId);
   }
 
   /** Copy of a doc (content, settings, project, parent) titled "<title> (copy)". */
-  async duplicate(orgId: string, userId: string, id: string) {
-    const src = await this.get(orgId, id);
-    return this.create(orgId, userId, {
+  async duplicate(orgId: string, actor: Viewer, id: string) {
+    const src = await this.get(orgId, id, actor);
+    return this.create(orgId, actor.userId, {
       title: `${src.title} (copy)`,
       body: src.body,
       content: src.content,
@@ -560,7 +564,7 @@ export class DocumentsService {
 
   /** Creator or admin can archive. Subpages move up to the archived doc's parent. */
   async archive(orgId: string, actor: { userId: string; role: Role }, id: string) {
-    const doc = await this.get(orgId, id);
+    const doc = await this.get(orgId, id, actor);
     const isAdmin = actor.role === "owner" || actor.role === "admin";
     if (doc.createdBy?.id !== actor.userId && !isAdmin) {
       throw new ForbiddenException("Only the author or an admin can delete this document");
