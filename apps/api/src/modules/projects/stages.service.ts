@@ -237,8 +237,19 @@ export class StagesService {
   }
 
   /** Timeline of a stage: started / completed / reopened (with notes). */
-  activityFor(orgId: string, id: string) {
+  async activityFor(orgId: string, id: string) {
+    await this.projectIdOf(orgId, id);
     return this.activity.listFor(orgId, "stage", id);
+  }
+
+  /** The project a stage belongs to (for project-role checks); "Stage not found" outside the organisation. */
+  async projectIdOf(orgId: string, id: string) {
+    const row = await this.db.query.projectStages.findFirst({
+      where: and(eq(projectStages.id, id), eq(projectStages.organizationId, orgId)),
+      columns: { projectId: true },
+    });
+    if (!row) throw new NotFoundException("Stage not found");
+    return row.projectId;
   }
 
   /** Stages of the project that owns `spaceId` (for task pickers). */
