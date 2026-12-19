@@ -59,13 +59,14 @@ export function parseQuickAdd(input: string, now = new Date()): QuickParse {
 
   // Relative words.
   take(/\s(today|tod)\s/i, () => (due = today));
-  take(/\s(tomorrow|tmr|tmrw)\s/i, () => {
-    due = new Date(today);
-    due.setDate(due.getDate() + 1);
-  });
+  // The longer phrase first, or "tomorrow" would match inside it.
   take(/\s(day after tomorrow)\s/i, () => {
     due = new Date(today);
     due.setDate(due.getDate() + 2);
+  });
+  take(/\s(tomorrow|tmr|tmrw)\s/i, () => {
+    due = new Date(today);
+    due.setDate(due.getDate() + 1);
   });
   take(/\snext week\s/i, () => {
     due = new Date(today);
@@ -80,7 +81,11 @@ export function parseQuickAdd(input: string, now = new Date()): QuickParse {
     due = new Date(today);
     if (unit.startsWith("d")) due.setDate(due.getDate() + n);
     else if (unit.startsWith("w")) due.setDate(due.getDate() + 7 * n);
-    else due.setMonth(due.getMonth() + n);
+    else {
+      // Same day N months on, clamped to that month's last day (Oct 31 + 1 month = Nov 30, not Dec 1).
+      const last = new Date(today.getFullYear(), today.getMonth() + n + 1, 0).getDate();
+      due = new Date(today.getFullYear(), today.getMonth() + n, Math.min(today.getDate(), last));
+    }
   });
   // Weekday, optionally with "next" / "this" / "on".
   take(/\s(?:(next|this|on)\s+)?(sunday|monday|tuesday|wednesday|thursday|friday|saturday|sun|mon|tue|tues|wed|thu|thur|thurs|fri|sat)\s/i, (m) => {
