@@ -159,7 +159,9 @@ export class TasksController {
 
   /** Field-level history: who changed what, and from what to what. */
   @Get(":id/activity")
-  activity(@Auth() auth: AuthContext, @Param("id") id: string) {
+  async activity(@Auth() auth: AuthContext, @Param("id") id: string) {
+    // Row 84: a task you can't see has no history either.
+    await this.access.assertTask(auth.orgId, auth, id);
     return this.tasks.activityFor(auth.orgId, id);
   }
 
