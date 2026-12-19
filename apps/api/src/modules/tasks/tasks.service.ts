@@ -385,6 +385,16 @@ export class TasksService {
         body: "assigned you a new task",
       });
     }
+    // Row 77: people following the project hear about new tasks (no channel line).
+    if (!task!.parentTaskId) {
+      await this.chatEvents.postForList(orgId, task!.listId, userId, {
+        type: "task_created",
+        text: `created ${task!.reference ? `${task!.reference} ` : ""}${task!.title}`,
+        link: `/t/${task!.id}`,
+        entityId: task!.id,
+        followersOnly: true,
+      });
+    }
 
     return task;
   }
