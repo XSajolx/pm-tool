@@ -618,7 +618,15 @@ export function DocPage() {
         <DocHistoryPanel
           docId={doc.id}
           onClose={() => setHistoryOpen(false)}
-          onRestored={() => { qc.invalidateQueries({ queryKey: ["document", doc.id] }); setEditorKey((k) => k + 1); }}
+          onRestored={async () => {
+            // Row 21: remount the editor only once the restored doc is in the cache; bumping the key in the
+            // same tick as the invalidate remounted it from the stale cached copy.
+            try {
+              qc.setQueryData(["document", doc.id], await api.getDocument(doc.id));
+            } finally {
+              setEditorKey((k) => k + 1);
+            }
+          }}
         />
       )}
       {commentsOpen && (
