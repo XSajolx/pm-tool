@@ -587,6 +587,7 @@ export function DocPage() {
                 onDirtyChange={(d) => { setDirty(d); dirtyRef.current = d; if (!d) setRemoteChange((c) => c); }}
                 onSave={(patch) => save.mutate(patch)}
                 onComment={(sel) => { setPendingComment(sel); setCommentsOpen(true); }}
+                guest={role === "guest"}
               />
             </div>
 

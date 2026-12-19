@@ -43,6 +43,9 @@ export interface DocEditorProps {
   onDirtyChange?: (dirty: boolean) => void;
   /** Row 16: the selection toolbar's "Comment" - the page opens its composer with this quote. */
   onComment?: (sel: { from: number; to: number; quote: string }) => void;
+  /** Rows 10/64: a workspace guest. The API refuses their writes, so the editor does not offer the
+   *  actions that only write (task / snippet from a selection, table structure). */
+  guest?: boolean;
 }
 
 /** The block set a doc can contain — shared with read-only renderers (share page, row 65). */
@@ -112,7 +115,7 @@ export function bodyToContent(body: string): Record<string, unknown> {
 
 const SAVE_DELAY_MS = 800;
 
-export function DocEditor({ docId, title, content, body, settings, onSave, onDirtyChange, onComment }: DocEditorProps) {
+export function DocEditor({ docId, title, content, body, settings, onSave, onDirtyChange, onComment, guest = false }: DocEditorProps) {
   const [slash, setSlash] = useState<SlashState | null>(null);
   const [taskFrom, setTaskFrom] = useState<string | null>(null);
   const slashRef = useRef<SlashState | null>(null);
@@ -296,7 +299,7 @@ export function DocEditor({ docId, title, content, body, settings, onSave, onDir
             const { from, to } = editor.state.selection;
             onComment({ from, to, quote: editor.state.doc.textBetween(from, to, "\n").trim().slice(0, 500) });
           } : undefined}
-          onSaveSnippet={async () => {
+          onSaveSnippet={guest ? undefined : async () => {
             const name = window.prompt("Name this snippet (e.g. Payment terms)");
             if (!name?.trim()) return;
             const { from, to } = editor.state.selection;
@@ -306,7 +309,7 @@ export function DocEditor({ docId, title, content, body, settings, onSave, onDir
             const snippet = await api.createSnippet({ name: name.trim(), content: { type: "doc", content: blocks }, body });
             editor.chain().focus().deleteRange({ from, to }).insertContentAt(from, { type: "snippetBlock", attrs: { snippetId: snippet.id } }).run();
           }}
-          onMakeTask={() => {
+          onMakeTask={guest ? undefined : () => {
             const { from, to } = editor.state.selection;
             const text = editor.state.doc.textBetween(from, to, "\n").trim();
             if (text) setTaskFrom(text);
@@ -322,14 +325,16 @@ export function DocEditor({ docId, title, content, body, settings, onSave, onDir
           onCreated={() => setTaskFrom(null)}
         />
       )}
-      <BubbleMenu
-        editor={editor}
-        pluginKey="tableMenu"
-        tippyOptions={{ duration: 100, placement: "top-start", maxWidth: "none" }}
-        shouldShow={({ editor }) => editor.isActive("table")}
-      >
-        <TableToolbar editor={editor} />
-      </BubbleMenu>
+      {!guest && (
+        <BubbleMenu
+          editor={editor}
+          pluginKey="tableMenu"
+          tippyOptions={{ duration: 100, placement: "top-start", maxWidth: "none" }}
+          shouldShow={({ editor }) => editor.isActive("table")}
+        >
+          <TableToolbar editor={editor} />
+        </BubbleMenu>
+      )}
       <EditorContent editor={editor} />
       {/* Row 13: the slash menu's Image / File items open this picker */}
       <input
