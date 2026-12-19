@@ -316,15 +316,6 @@ export function DocEditor({ docId, title, content, body, settings, onSave, onDir
           }}
         />
       </BubbleMenu>
-      {taskFrom && (
-        <QuickAdd
-          open
-          onClose={() => setTaskFrom(null)}
-          initialText={taskFrom.split("\n")[0]!.slice(0, 140)}
-          docSource={{ docId, title: title ?? "Untitled", selection: taskFrom }}
-          onCreated={() => setTaskFrom(null)}
-        />
-      )}
       {!guest && (
         <BubbleMenu
           editor={editor}
@@ -367,6 +358,17 @@ export function DocEditor({ docId, title, content, body, settings, onSave, onDir
             runSlashItem(editor, slash, item);
             setSlash(null);
           }}
+        />
+      )}
+      {/* Row 64: kept last. The BubbleMenus' elements are moved out of this div by tippy, so React must
+          never insert a node "before" one of them (that threw insertBefore and crashed the page). */}
+      {taskFrom && (
+        <QuickAdd
+          open
+          onClose={() => setTaskFrom(null)}
+          initialText={taskFrom.split("\n")[0]!.slice(0, 140)}
+          docSource={{ docId, title: title ?? "Untitled", selection: taskFrom }}
+          onCreated={() => setTaskFrom(null)}
         />
       )}
     </div>
