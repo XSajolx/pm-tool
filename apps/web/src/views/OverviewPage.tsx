@@ -59,6 +59,8 @@ export function OverviewPage() {
   const rows = useMemo(() => {
     const q = filters.q.trim().toLowerCase();
     const list = projects.filter((p) => {
+      // A trashed project (archivedAt set, status not archived) belongs to Trash, never to the overview.
+      if (p.archivedAt && p.status !== "archived") return false;
       if (filters.status !== "all" && p.status !== filters.status) return false;
       if (filters.leadId && p.leadId !== filters.leadId) return false;
       if (filters.stage && p.stats.currentStage?.name !== filters.stage) return false;
