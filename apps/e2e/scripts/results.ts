@@ -5,7 +5,7 @@ import { loadP0Cases, type Case } from "../src/cases.js";
 
 type Annotation = { type: string; description?: string };
 type Attachment = { name: string; path?: string };
-type TestResult = { status: string; error?: { message?: string }; attachments?: Attachment[] };
+type TestResult = { status: string; error?: { message?: string }; errors?: { message?: string }[]; attachments?: Attachment[] };
 type PwTest = { projectName: string; status: string; annotations: Annotation[]; results: TestResult[] };
 type Spec = { title: string; tests: PwTest[] };
 export type Suite = { title?: string; specs?: Spec[]; suites?: Suite[] };
@@ -18,6 +18,7 @@ const E2E_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ANSI = /\u001b\[[0-9;]*m/g;
 // fail > blocked > not_run > pass
 const SEVERITY: Record<Status, number> = { fail: 3, blocked: 2, not_run: 1, pass: 0 };
+const OBSERVED_MAX = 300;
 
 type Outcome = { status: Status; reason: string; evidence: string; project: string };
 
@@ -44,9 +45,12 @@ function outcome(t: PwTest): Outcome {
     const why = blocked ? blocked.description ?? "" : "skipped without blocked()";
     return { ...base, status: blocked ? "blocked" : "not_run", reason: [why, driftReason].filter(Boolean).join(" | ") };
   }
+  // a pass never reports the declared finding: only what was observed to fail is a defect
   if (t.status === "expected" || t.status === "flaky") return { ...base, status: "pass", reason: driftReason };
-  const err = (last?.error?.message ?? `${last?.status ?? t.status}`).replace(ANSI, "").split("\n")[0]!.trim();
-  const reason = [note(t, "finding") || err, driftReason].filter(Boolean).join(" | ");
+  const raw = last?.error?.message ?? last?.errors?.[0]?.message ?? `${last?.status ?? t.status}`;
+  const oneLine = raw.replace(ANSI, "").replace(/\s+/g, " ").trim();
+  const observed = `observed: ${oneLine.length > OBSERVED_MAX ? `${oneLine.slice(0, OBSERVED_MAX - 1)}…` : oneLine}`;
+  const reason = [note(t, "finding"), observed, driftReason].filter(Boolean).join(" | ");
   return { ...base, status: "fail", reason };
 }
 

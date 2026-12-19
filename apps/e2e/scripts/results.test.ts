@@ -57,8 +57,8 @@ describe("results matrix", () => {
   it("has one row per case with the four statuses", () => {
     expect(rows.map((r) => r.status)).toEqual(["fail", "fail", "blocked", "not_run"]);
   });
-  it("fail reason is the finding annotation, evidence lists screenshot and trace", () => {
-    expect(by["TC-1-2"]!.reason).toBe("X");
+  it("fail reason is the finding annotation plus what was observed, evidence lists screenshot and trace", () => {
+    expect(by["TC-1-2"]!.reason).toBe("X | observed: Error: boom second line");
     expect(by["TC-1-2"]!.evidence).toBe("test-results/artifacts/a/shot.png; test-results/artifacts/a/trace.zip");
   });
   it("blocked keys on the blocked annotation", () => {
@@ -78,6 +78,18 @@ describe("results matrix", () => {
     });
     expect(r[0]).toMatchObject({ status: "pass", reason: "case-drift: renamed" });
     expect(r[1]).toMatchObject({ status: "not_run", reason: "skipped without blocked()" });
+  });
+  it("a pass never reports its declared finding; a fail without one reports only what was observed, on one capped line", () => {
+    const long = "Error: expect(received).toBe(expected)\n\n  Expected: 404\n  Received: 201\n" + "x".repeat(500);
+    const r = buildRows([c(1), c(2)], { suites: [{ title: "x", specs: [
+      spec("TC-1-1 a", [t("desktop", "expected", [{ type: "finding", description: "declared defect" }])]),
+      spec("TC-1-2 b", [t("desktop", "unexpected", [], { error: { message: long } })]),
+    ] }] });
+    expect(r[0]).toMatchObject({ status: "pass", reason: "" });
+    expect(r[1]!.reason.startsWith("observed: Error: expect(received).toBe(expected) Expected: 404 Received: 201 x")).toBe(true);
+    expect(r[1]!.reason).not.toContain("\n");
+    expect(r[1]!.reason.length).toBe("observed: ".length + 300);
+    expect(r[1]!.reason.endsWith("…")).toBe(true);
   });
   it("CSV round-trips quoting and column order", () => {
     const tricky = buildRows([c(1, { feature: 'say "hi", ok\nline2' })], { suites: [] });
