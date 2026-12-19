@@ -83,7 +83,8 @@
 .doc-prose .code-block pre code { background: transparent; padding: 0; font-size: inherit; color: inherit; }
 
 /* Placeholders */
-.doc-prose .is-empty::before { content: attr(data-placeholder); color: hsl(215 16% 70%); float: left; height: 0; pointer-events: none; }
+/* Row 11: an empty banner is "empty" too (includeChildren), but its ::before is the variant icon; only its paragraph shows the hint. */
+.doc-prose .is-empty:not(.callout)::before { content: attr(data-placeholder); color: hsl(215 16% 70%); float: left; height: 0; pointer-events: none; }
 
 /* Slash menu */
 .slash-menu { position: fixed; z-index: 50; width: 290px; overflow-y: auto; border-radius: 10px; border: 1px solid hsl(214 32% 88%); background: #fff; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14); padding: 4px; }
