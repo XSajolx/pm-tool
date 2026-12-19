@@ -33,6 +33,10 @@ interface SocketIdentity {
 export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   private readonly logger = new Logger(ChatGateway.name);
   private readonly identities = new Map<string, SocketIdentity>();
+  /** Token checks still running, so a message sent right after connecting waits for it instead of being refused. */
+  private readonly verifying = new Map<string, Promise<void>>();
+  /** Row 23: doc rooms captured on `disconnecting`; by `disconnect` socket.io has already emptied client.rooms. */
+  private readonly leavingDocs = new Map<string, string[]>();
 
   @WebSocketServer() server!: Server;
 
@@ -43,26 +47,42 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   ) {}
 
   async handleConnection(client: Socket) {
+    client.on("disconnecting", () => {
+      this.leavingDocs.set(client.id, [...client.rooms].filter((r) => r.startsWith("doc:")));
+    });
     const token = client.handshake.auth?.token as string | undefined;
     if (!token) {
       client.disconnect(true);
       return;
     }
-    try {
-      const claims = await this.tokens.verify(token);
-      const user = await this.auth.resolveUser(claims);
-      this.identities.set(client.id, { userId: user.id, name: user.name });
-      // Personal room: lets any service push to a person without knowing their
-      // socket id, and survives reconnects and multiple open tabs.
-      void client.join(userRoom(user.id));
-    } catch {
-      this.logger.debug(`socket ${client.id} rejected: bad token`);
-      client.disconnect(true);
-    }
+    const verify = (async () => {
+      try {
+        const claims = await this.tokens.verify(token);
+        const user = await this.auth.resolveUser(claims);
+        this.identities.set(client.id, { userId: user.id, name: user.name });
+        // Personal room: lets any service push to a person without knowing their
+        // socket id, and survives reconnects and multiple open tabs.
+        void client.join(userRoom(user.id));
+      } catch {
+        this.logger.debug(`socket ${client.id} rejected: bad token`);
+        client.disconnect(true);
+      }
+    })();
+    this.verifying.set(client.id, verify);
+    await verify;
+    this.verifying.delete(client.id);
+  }
+
+  /** The socket's identity once its token check (possibly still running) is done; undefined if it failed. */
+  private async identityOf(client: Socket) {
+    await this.verifying.get(client.id);
+    return this.identities.get(client.id);
   }
 
   handleDisconnect(client: Socket) {
-    const docs = [...client.rooms].filter((r) => r.startsWith("doc:"));
+    const docs = this.leavingDocs.get(client.id) ?? [];
+    this.leavingDocs.delete(client.id);
+    this.verifying.delete(client.id);
     this.identities.delete(client.id);
     // Row 23: tell the others in each doc that this person left.
     for (const room of docs) setTimeout(() => void this.emitDocPresence(room), 0);
@@ -76,7 +96,8 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
    */
   @SubscribeMessage("doc:join")
   async docJoin(@ConnectedSocket() client: Socket, @MessageBody() docId: string) {
-    const me = this.identities.get(client.id);
+    // Row 23: the web app emits doc:join as it connects, usually before the token check has finished.
+    const me = await this.identityOf(client);
     if (!me || typeof docId !== "string" || !/^[0-9a-f-]{36}$/i.test(docId)) return { error: "unauthorized" };
     const room = `doc:${docId}`;
     await client.join(room);
@@ -109,7 +130,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   @SubscribeMessage("join")
   async join(@ConnectedSocket() client: Socket, @MessageBody() channelId: string) {
-    const me = this.identities.get(client.id);
+    const me = await this.identityOf(client);
     if (!me) return { error: "unauthorized" };
     if (!(await this.chat.isMember(channelId, me.userId))) {
       return { error: "forbidden" };
