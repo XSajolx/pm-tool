@@ -71,7 +71,9 @@ export const ImageBlock = Node.create({
     };
   },
   parseHTML() {
-    return [{ tag: "img[src]" }, { tag: "figure[data-type=imageBlock]" }];
+    // Only images this editor rendered itself (copy/paste between docs). A foreign
+    // <img> in pasted HTML is dropped: images enter a doc by upload only.
+    return [{ tag: "img.doc-image-el[src]" }, { tag: "figure[data-type=imageBlock]" }];
   },
   renderHTML({ HTMLAttributes }) {
     return ["img", mergeAttributes(HTMLAttributes, { class: "doc-image-el" })];

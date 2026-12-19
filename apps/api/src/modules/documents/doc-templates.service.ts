@@ -2,7 +2,7 @@ import { Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { DRIZZLE } from "../../db/drizzle.module.js";
 import type { DB } from "../../db/index.js";
-import { docTemplates, documents } from "../../db/schema.js";
+import { docTemplates, documents, projects } from "../../db/schema.js";
 import { textOf, type PmNode } from "./doc-content.js";
 
 export interface DocTemplateWrite {
@@ -90,6 +90,9 @@ export class DocTemplatesService {
    * Quiet: no chat "shared a doc" lines for scaffolding.
    */
   async applyKit(orgId: string, userId: string, projectId: string, opts: { onlyInKit?: boolean; templateIds?: string[] } = {}) {
+    // The project must be this organisation's: never file docs under another tenant's project.
+    const project = /^[0-9a-f-]{36}$/i.test(projectId) && (await this.db.query.projects.findFirst({ where: and(eq(projects.id, projectId), eq(projects.organizationId, orgId)), columns: { id: true } }));
+    if (!project) throw new NotFoundException("Project not found");
     try {
       const all = await this.list(orgId);
       const chosen = all.filter((t) => (opts.templateIds ? opts.templateIds.includes(t.id) : opts.onlyInKit === false || t.inKit));
@@ -97,11 +100,14 @@ export class DocTemplatesService {
       const existing = await this.db.query.documents.findMany({ where: and(eq(documents.projectId, projectId), eq(documents.organizationId, orgId), isNull(documents.archivedAt)), columns: { title: true } });
       const have = new Set(existing.map((d) => d.title.toLowerCase()));
       const created: string[] = [];
-      for (const t of chosen) {
+      // Doc lists show the most recently updated first; step updatedAt back one ms per
+      // template so the kit reads in its own order (first template on top).
+      const at = Date.now();
+      for (const [i, t] of chosen.entries()) {
         if (have.has(t.title.toLowerCase())) continue;
         const [row] = await this.db
           .insert(documents)
-          .values({ organizationId: orgId, projectId, title: t.title, icon: t.icon, content: t.content, body: t.body, settings: {}, createdById: userId, updatedById: userId })
+          .values({ organizationId: orgId, projectId, title: t.title, icon: t.icon, content: t.content, body: t.body, settings: {}, createdById: userId, updatedById: userId, updatedAt: new Date(at - i) })
           .returning({ id: documents.id });
         created.push(row!.id);
       }

@@ -52,6 +52,16 @@ export function mentionedUserIds(node: PmNode | null | undefined, out = new Set<
   return out;
 }
 
+/**
+ * Row 15: who a save newly @-mentions - in `after` but not `before`, never the
+ * author, and only people in `members` (a crafted mention of someone outside
+ * the workspace must not reach them).
+ */
+export function newlyMentioned(before: PmNode | null | undefined, after: PmNode | null | undefined, actorId: string, members: ReadonlySet<string>): string[] {
+  const had = mentionedUserIds(before);
+  return [...mentionedUserIds(after)].filter((uid) => !had.has(uid) && uid !== actorId && members.has(uid));
+}
+
 /** Plain text of a node (block separator = newline). */
 export function textOf(node: PmNode): string {
   if (node.text) return node.text;
