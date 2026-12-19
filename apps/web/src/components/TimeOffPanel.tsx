@@ -43,7 +43,7 @@ export function TimeOffPanel({ isAdmin }: { isAdmin: boolean }) {
   const decide = useMutation({ mutationFn: ({ id, approve }: { id: string; approve: boolean }) => api.decideLeave(id, { approve }), onSuccess: refresh });
   const pendingOthers = all.filter((l) => l.status === "pending" && !mine.some((m) => m.id === l.id));
   const input = "rounded-md border border-border bg-white px-2 py-1 text-xs text-slate-700";
-  const fmt = (d: string) => new Date(d).toLocaleDateString();
+  const fmt = (d: string) => new Date(d).toLocaleDateString(undefined, { timeZone: "UTC" }); // leave days are stored as UTC midnights
 
   return (
     <section className="mt-4 rounded-lg border border-border bg-white">
