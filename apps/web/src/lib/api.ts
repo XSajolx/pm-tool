@@ -292,6 +292,11 @@ export interface Doc {
   sharedAt: string | null;
   /** Row 119 */
   clientVisible: boolean;
+  /** Row 121: the client's decision from the portal. */
+  clientDecision?: "approved" | "changes_requested" | null;
+  clientDecidedAt?: string | null;
+  clientDecidedBy?: string | null;
+  clientDecisionNote?: string | null;
   /** Row 63: sign-off. */
   reviewStatus: DocReviewStatus;
   approverId: string | null;

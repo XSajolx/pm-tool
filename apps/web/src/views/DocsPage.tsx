@@ -549,6 +549,17 @@ export function DocPage() {
                 ))}
               </p>
             )}
+            {doc.clientDecision && (
+              <div
+                className={`mt-3 rounded-md border px-3 py-2 text-xs ${doc.clientDecision === "approved" ? "border-green-200 bg-green-50 text-green-800" : "border-amber-200 bg-amber-50 text-amber-900"}`}
+                data-testid="doc-client-decision"
+              >
+                <span className="font-medium">{doc.clientDecision === "approved" ? "✓ Client approved" : "Client requested changes"}</span>
+                {doc.clientDecidedBy ? ` · ${doc.clientDecidedBy}` : ""}
+                {doc.clientDecidedAt ? ` · ${relativeTime(doc.clientDecidedAt)}` : ""}
+                {doc.clientDecisionNote && <p className="mt-1 whitespace-pre-wrap">{doc.clientDecisionNote}</p>}
+              </div>
+            )}
             {saveError && (
               <div role="alert" className="mt-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700" data-testid="doc-save-error">
                 {saveError}
