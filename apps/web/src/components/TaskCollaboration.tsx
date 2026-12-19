@@ -13,6 +13,7 @@ import { FollowButton } from "./FollowButton.js";
 import { TaskTimerButton } from "./TaskTimerButton.js";
 import { TaskAttachments } from "./TaskAttachments.js";
 import { cn } from "../lib/utils.js";
+import { useAuth } from "../lib/auth.js";
 
 const QUICK_EMOJI = ["👍", "🎉", "🚀", "👀", "🔥"];
 
@@ -91,6 +92,9 @@ interface Props {
  */
 export function TaskCollaboration({ taskId, listId, statuses }: Props) {
   const qc = useQueryClient();
+  // Uploading and removing files is owner/admin/member only (POST /files @Roles); guests just read.
+  const { role } = useAuth();
+  const canAttach = role === "owner" || role === "admin" || role === "member";
   const [tab, setTab] = useState<"comments" | "activity">("comments");
   const [draft, setDraft] = useState("");
   // Mentions picked from the popover. Names typed by hand are matched
@@ -220,7 +224,7 @@ export function TaskCollaboration({ taskId, listId, statuses }: Props) {
       </div>
 
       {/* Row 2: attachments */}
-      <TaskAttachments taskId={taskId} />
+      <TaskAttachments taskId={taskId} canEdit={canAttach} />
 
       {/* Comments / activity */}
       <div className="border-t border-border">
