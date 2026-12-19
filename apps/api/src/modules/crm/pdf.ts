@@ -3,13 +3,20 @@
  * proposal version gets a frozen PDF). Helvetica only, A4, word-wrapped,
  * paginated. Good enough for a proposal; swap for a real renderer later.
  */
+import type { RgbImage } from "./png.js";
+
 export interface PdfDoc {
   title: string;
   subtitle?: string;
   meta?: string[];
-  sections: { title: string; body: string }[];
+  /** `images`: pictures drawn after the section body (row 158: drawn signatures), each under its caption. */
+  sections: { title: string; body: string; images?: { caption: string; image: RgbImage }[] }[];
   footer?: string;
 }
+
+/** Largest box a section image is scaled into, in points. */
+const IMG_MAX_W = 220;
+const IMG_MAX_H = 70;
 
 const PAGE_W = 595.28;
 const PAGE_H = 841.89;
@@ -47,8 +54,9 @@ function wrap(text: string, maxChars: number): string[] {
 }
 
 export function renderPdf(doc: PdfDoc): Buffer {
-  type Op = { text: string; size: number; bold?: boolean; gap?: number };
+  type Op = { text: string; size: number; bold?: boolean; gap?: number; image?: { name: string; w: number; h: number } };
   const ops: Op[] = [];
+  const images: RgbImage[] = [];
   ops.push({ text: doc.title, size: 20, bold: true, gap: 6 });
   if (doc.subtitle) ops.push({ text: doc.subtitle, size: 11, gap: 2 });
   for (const m of doc.meta ?? []) ops.push({ text: m, size: 9 });
@@ -56,6 +64,13 @@ export function renderPdf(doc: PdfDoc): Buffer {
   for (const sec of doc.sections) {
     ops.push({ text: sec.title, size: 13, bold: true, gap: 4 });
     for (const l of wrap(sec.body || "—", 92)) ops.push({ text: l, size: 10 });
+    for (const img of sec.images ?? []) {
+      images.push(img.image);
+      const scale = Math.min(IMG_MAX_W / img.image.width, IMG_MAX_H / img.image.height, 1);
+      ops.push({ text: "", size: 10, gap: 4 });
+      ops.push({ text: img.caption, size: 9 });
+      ops.push({ text: "", size: 10, image: { name: `Im${images.length}`, w: img.image.width * scale, h: img.image.height * scale } });
+    }
     ops.push({ text: "", size: 10, gap: 8 });
   }
 
@@ -69,9 +84,11 @@ export function renderPdf(doc: PdfDoc): Buffer {
     y = PAGE_H - MARGIN;
   };
   for (const op of ops) {
-    const h = Math.max(LINE, op.size * 1.35);
+    const h = op.image ? op.image.h + 4 : Math.max(LINE, op.size * 1.35);
     if (y - h < MARGIN + 20) newPage();
-    if (op.text !== "") {
+    if (op.image) {
+      cur.push(`q ${op.image.w.toFixed(2)} 0 0 ${op.image.h.toFixed(2)} ${MARGIN} ${(y - op.image.h).toFixed(2)} cm /${op.image.name} Do Q`);
+    } else if (op.text !== "") {
       cur.push(`BT /${op.bold ? "F2" : "F1"} ${op.size} Tf ${MARGIN} ${y.toFixed(2)} Td (${esc(op.text)}) Tj ET`);
     }
     y -= h + (op.gap ?? 0);
@@ -87,12 +104,20 @@ export function renderPdf(doc: PdfDoc): Buffer {
   };
   const fontN = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
   const fontB = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
+  // Images as XObjects, hex-encoded so the file stays plain text (no compression anywhere).
+  const xobjects = images
+    .map((img, i) => {
+      const hex = `${img.rgb.toString("hex")}>`;
+      return `/Im${i + 1} ${add(`<< /Type /XObject /Subtype /Image /Width ${img.width} /Height ${img.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /ASCIIHexDecode /Length ${hex.length} >>\nstream\n${hex}\nendstream`)} 0 R`;
+    })
+    .join(" ");
+  const resources = `<< /Font << /F1 ${fontN} 0 R /F2 ${fontB} 0 R >>${xobjects ? ` /XObject << ${xobjects} >>` : ""} >>`;
   const pagesN = objects.length + 1 + pages.length * 2; // reserve: after all page+content objects
   const pageNums: number[] = [];
   pages.forEach((lines, i) => {
     const content = [...lines, `BT /F1 8 Tf ${MARGIN} ${(MARGIN - 20).toFixed(2)} Td (${footer ? footer + "  ·  " : ""}Page ${i + 1} of ${pages.length}) Tj ET`].join("\n");
     const contentN = add(`<< /Length ${Buffer.byteLength(content, "latin1")} >>\nstream\n${content}\nendstream`);
-    const pageN = add(`<< /Type /Page /Parent ${pagesN} 0 R /MediaBox [0 0 ${PAGE_W} ${PAGE_H}] /Resources << /Font << /F1 ${fontN} 0 R /F2 ${fontB} 0 R >> >> /Contents ${contentN} 0 R >>`);
+    const pageN = add(`<< /Type /Page /Parent ${pagesN} 0 R /MediaBox [0 0 ${PAGE_W} ${PAGE_H}] /Resources ${resources} /Contents ${contentN} 0 R >>`);
     pageNums.push(pageN);
   });
   const realPagesN = add(`<< /Type /Pages /Kids [${pageNums.map((n) => `${n} 0 R`).join(" ")}] /Count ${pageNums.length} >>`);
