@@ -90,7 +90,8 @@ export class TasksService {
         milestone: { columns: { id: true, name: true, targetDate: true, reachedAt: true } },
         ...CRM_WITH,
         assignees: { with: { user: true } },
-        subtasks: true,
+        // The card/row counter ("☑ 1/2") reads each subtask's status category; archived ones don't count.
+        subtasks: { where: isNull(tasks.archivedAt), with: { status: true } },
       },
       orderBy: (t, { asc }) => [asc(t.position)],
     });
@@ -109,6 +110,7 @@ export class TasksService {
         sourceMessage: { columns: { id: true, channelId: true, body: true, createdAt: true }, with: { author: { columns: { id: true, name: true } }, channel: { columns: { id: true, name: true, type: true } } } },
         assignees: { with: { user: true } },
         subtasks: {
+          where: isNull(tasks.archivedAt),
           with: { status: true, assignees: { with: { user: true } } },
           orderBy: (t, { asc }) => [asc(t.position), asc(t.createdAt)],
         },
