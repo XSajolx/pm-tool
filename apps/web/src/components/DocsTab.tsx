@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type DocLinkEntity } from "../lib/api.js";
+import { api, errorMessage, type DocLinkEntity } from "../lib/api.js";
+import { useAuth } from "../lib/auth.js";
 import { relativeTime } from "./TaskCollaboration.js";
 import { cn } from "../lib/utils.js";
 
@@ -15,6 +16,11 @@ export function DocsTab({ entityType, entityId, projectId, compact }: { entityTy
   const navigate = useNavigate();
   const [attaching, setAttaching] = useState(false);
   const [pick, setPick] = useState("");
+  // Row 61: guests can read attached docs but every attach / create is refused, so they get no buttons;
+  // anyone else whose request is refused (e.g. a project viewer) is told why.
+  const { role } = useAuth();
+  const [error, setError] = useState<string | null>(null);
+  const failed = (what: string) => (e: unknown) => setError(`Couldn't ${what}: ${errorMessage(e)}`);
   const key = ["documents", "linked", entityType, entityId];
   const { data: docs = [], isLoading } = useQuery({ queryKey: key, queryFn: () => api.getDocuments({ entityType, entityId }) });
   const { data: all = [] } = useQuery({ queryKey: ["documents", "", ""], queryFn: () => api.getDocuments(), enabled: attaching });
@@ -27,8 +33,10 @@ export function DocsTab({ entityType, entityId, projectId, compact }: { entityTy
     onSuccess: () => {
       setPick("");
       setAttaching(false);
+      setError(null);
       refresh();
     },
+    onError: failed("attach the doc"),
   });
   const create = useMutation({
     mutationFn: async () => {
@@ -40,6 +48,7 @@ export function DocsTab({ entityType, entityId, projectId, compact }: { entityTy
       refresh();
       navigate({ to: "/docs/$docId", params: { docId: doc.id } });
     },
+    onError: failed("create the doc"),
   });
   const linked = new Set(docs.map((d) => d.id));
   const candidates = all.filter((d) => !linked.has(d.id));
@@ -50,6 +59,7 @@ export function DocsTab({ entityType, entityId, projectId, compact }: { entityTy
       refresh();
       if (!ids.length) window.alert("All starter-kit docs already exist on this project.");
     },
+    onError: failed("apply the starter kit"),
   });
 
   return (
@@ -81,42 +91,49 @@ export function DocsTab({ entityType, entityId, projectId, compact }: { entityTy
       ) : (
         <p className={cn("text-muted-foreground", compact ? "text-xs" : "rounded-lg border border-dashed border-border py-6 text-center text-sm")}>No docs attached yet.</p>
       )}
-      <div className="flex flex-wrap items-center gap-1.5">
-        {attaching ? (
-          <>
-            <select value={pick} onChange={(e) => setPick(e.target.value)} className="max-w-[260px] rounded-md border border-border bg-white px-2 py-1 text-xs">
-              <option value="">Choose a doc…</option>
-              {candidates.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.icon ? `${d.icon} ` : ""}
-                  {d.title}
-                  {d.project ? ` (${d.project.name})` : ""}
-                </option>
-              ))}
-            </select>
-            <button type="button" disabled={!pick || attach.isPending} onClick={() => attach.mutate(pick)} className="rounded-md bg-indigo-600 px-2 py-1 text-xs font-medium text-white disabled:opacity-50">
-              Attach
-            </button>
-            <button type="button" onClick={() => setAttaching(false)} className="px-1 text-xs text-slate-500 hover:text-slate-800">
-              Cancel
-            </button>
-          </>
-        ) : (
-          <>
-            <button type="button" onClick={() => setAttaching(true)} className="rounded-md border border-dashed border-border px-2 py-1 text-xs text-slate-600 hover:bg-muted">
-              + Attach existing doc
-            </button>
-            <button type="button" onClick={() => create.mutate()} disabled={create.isPending} className="rounded-md border border-border px-2 py-1 text-xs text-slate-600 hover:bg-muted disabled:opacity-50">
-              {create.isPending ? "Creating…" : "New doc"}
-            </button>
-            {entityType === "project" && (
-              <button type="button" onClick={() => kit.mutate()} disabled={kit.isPending} title="Create the brief, kickoff notes, SOW and QA checklist from Settings › Doc starter kit" className="rounded-md border border-border px-2 py-1 text-xs text-slate-600 hover:bg-muted disabled:opacity-50">
-                {kit.isPending ? "Applying…" : "📚 Apply starter kit"}
+      {error && (
+        <p role="alert" className="text-xs text-red-600">
+          {error}
+        </p>
+      )}
+      {role !== "guest" && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {attaching ? (
+            <>
+              <select value={pick} onChange={(e) => setPick(e.target.value)} className="max-w-[260px] rounded-md border border-border bg-white px-2 py-1 text-xs">
+                <option value="">Choose a doc…</option>
+                {candidates.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.icon ? `${d.icon} ` : ""}
+                    {d.title}
+                    {d.project ? ` (${d.project.name})` : ""}
+                  </option>
+                ))}
+              </select>
+              <button type="button" disabled={!pick || attach.isPending} onClick={() => attach.mutate(pick)} className="rounded-md bg-indigo-600 px-2 py-1 text-xs font-medium text-white disabled:opacity-50">
+                Attach
               </button>
-            )}
-          </>
-        )}
-      </div>
+              <button type="button" onClick={() => setAttaching(false)} className="px-1 text-xs text-slate-500 hover:text-slate-800">
+                Cancel
+              </button>
+            </>
+          ) : (
+            <>
+              <button type="button" onClick={() => setAttaching(true)} className="rounded-md border border-dashed border-border px-2 py-1 text-xs text-slate-600 hover:bg-muted">
+                + Attach existing doc
+              </button>
+              <button type="button" onClick={() => create.mutate()} disabled={create.isPending} className="rounded-md border border-border px-2 py-1 text-xs text-slate-600 hover:bg-muted disabled:opacity-50">
+                {create.isPending ? "Creating…" : "New doc"}
+              </button>
+              {entityType === "project" && (
+                <button type="button" onClick={() => kit.mutate()} disabled={kit.isPending} title="Create the brief, kickoff notes, SOW and QA checklist from Settings › Doc starter kit" className="rounded-md border border-border px-2 py-1 text-xs text-slate-600 hover:bg-muted disabled:opacity-50">
+                  {kit.isPending ? "Applying…" : "📚 Apply starter kit"}
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }
