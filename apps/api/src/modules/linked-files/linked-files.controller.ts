@@ -34,6 +34,8 @@ export class LinkedFilesController {
   @UsePipes(new ZodValidationPipe(addSchema))
   async add(@Auth() auth: AuthContext, @Body() dto: z.infer<typeof addSchema>) {
     await this.guard(auth, dto.entityType, dto.entityId);
+    // Row 124: a link may only hang off a record of this organisation.
+    await this.files.assertEntityInOrg(auth.orgId, dto.entityType, dto.entityId);
     return this.files.add(auth.orgId, auth.userId, dto);
   }
 

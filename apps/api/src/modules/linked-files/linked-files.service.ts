@@ -2,7 +2,7 @@ import { BadRequestException, Inject, Injectable, NotFoundException } from "@nes
 import { and, asc, eq } from "drizzle-orm";
 import { DRIZZLE } from "../../db/drizzle.module.js";
 import type { DB } from "../../db/index.js";
-import { linkedFiles } from "../../db/schema.js";
+import { companies, contacts, documents, linkedFiles, projects, tasks } from "../../db/schema.js";
 import { IntegrationsService } from "../integrations/integrations.service.js";
 import { parseFileUrl, type Parsed, type Provider } from "./parse-file-url.js";
 
@@ -30,6 +30,13 @@ export class LinkedFilesService {
       orderBy: [asc(linkedFiles.createdAt)],
     });
     return rows.map((f) => this.shape(f));
+  }
+
+  /** 404 unless the record a link is attached to belongs to this organisation. */
+  async assertEntityInOrg(orgId: string, entityType: LinkedEntity, entityId: string) {
+    const table = { task: tasks, document: documents, project: projects, contact: contacts, company: companies }[entityType];
+    const [row] = await this.db.select({ id: table.id }).from(table).where(and(eq(table.id, entityId), eq(table.organizationId, orgId))).limit(1);
+    if (!row) throw new NotFoundException(`${entityType[0]!.toUpperCase()}${entityType.slice(1)} not found`);
   }
 
   async add(orgId: string, userId: string, dto: { entityType: LinkedEntity; entityId: string; url: string; name?: string | null }) {
