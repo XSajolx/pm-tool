@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UsePipes } from "@nestjs/common";
+import { Body, Controller, Delete, Get, NotFoundException, Param, Patch, Post, Query, UsePipes } from "@nestjs/common";
+import { ProjectAccessService } from "../access/project-access.service.js";
 import { z } from "zod";
 import { ZodValidationPipe } from "../../common/zod-validation.pipe.js";
 import { NOTIF_TYPES, NotificationsService, type InboxTab, type MutableEntity } from "./notifications.service.js";
@@ -57,8 +58,9 @@ export class NotificationsController {
     private readonly notifications: NotificationsService,
     private readonly reminders: RemindersService,
     private readonly digest: DigestService,
-  
+
     private readonly activity: ActivityService,
+    private readonly access: ProjectAccessService,
   ) {}
 
   /** Row 76: what my digest would contain right now. */
@@ -105,7 +107,16 @@ export class NotificationsController {
 
   @Post("follows")
   @UsePipes(new ZodValidationPipe(muteSchema))
-  follow(@Auth() auth: AuthContext, @Body() dto: z.infer<typeof muteSchema>) {
+  async follow(@Auth() auth: AuthContext, @Body() dto: z.infer<typeof muteSchema>) {
+    // Row 77: only follow what you can open - else its activity would be fanned out to you.
+    const { projectId } = await this.notifications.followTarget(auth.orgId, dto.entityType, dto.entityId);
+    const notFound = `${dto.entityType === "task" ? "Task" : dto.entityType === "document" ? "Document" : "Project"} not found`;
+    try {
+      if (dto.entityType === "task") await this.access.assertTask(auth.orgId, auth, dto.entityId);
+      else if (projectId) await this.access.assertProject(auth.orgId, auth, projectId);
+    } catch {
+      throw new NotFoundException(notFound);
+    }
     return this.notifications.follow(auth.orgId, auth.userId, dto.entityType, dto.entityId, "manual");
   }
 

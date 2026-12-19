@@ -617,6 +617,27 @@ export class NotificationsService {
     return { following: true };
   }
 
+  /**
+   * Row 77: a manual follow is only for something in this workspace. Returns the
+   * project the entity sits in (if any) so the caller can check project access;
+   * 404 when it isn't this organisation's.
+   */
+  async followTarget(orgId: string, entityType: MutableEntity, entityId: string): Promise<{ projectId: string | null }> {
+    if (entityType === "project") {
+      const p = await this.db.query.projects.findFirst({ where: and(eq(projects.id, entityId), eq(projects.organizationId, orgId)), columns: { id: true } });
+      if (!p) throw new NotFoundException("Project not found");
+      return { projectId: p.id };
+    }
+    if (entityType === "document") {
+      const d = await this.db.query.documents.findFirst({ where: and(eq(documents.id, entityId), eq(documents.organizationId, orgId)), columns: { projectId: true } });
+      if (!d) throw new NotFoundException("Document not found");
+      return { projectId: d.projectId ?? null };
+    }
+    const t = await this.db.query.tasks.findFirst({ where: and(eq(tasks.id, entityId), eq(tasks.organizationId, orgId)), columns: { id: true } });
+    if (!t) throw new NotFoundException("Task not found");
+    return { projectId: null };
+  }
+
   async unfollow(userId: string, entityType: MutableEntity, entityId: string) {
     await this.db
       .delete(follows)
