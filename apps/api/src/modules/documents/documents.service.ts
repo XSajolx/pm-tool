@@ -5,6 +5,8 @@ import type { DB } from "../../db/index.js";
 import { companies, deals, documentAccess, documentLinks, documentStars, documentVisits, documents, memberships, projectMembers, projects, tasks, users, type DocumentSettings } from "../../db/schema.js";
 import type { Role } from "../auth/auth.types.js";
 import { ChatEventsService } from "../chat/chat-events.service.js";
+import { ChatGateway } from "../chat/chat.gateway.js";
+import { accessEnded } from "../auth/auth.service.js";
 import { ActivityService } from "../activity/activity.service.js";
 import { DocVersionsService } from "./doc-versions.service.js";
 import { NotificationsService, pendingApproval } from "../notifications/notifications.service.js";
@@ -46,6 +48,7 @@ export class DocumentsService {
     private readonly snippets: SnippetsService,
     private readonly activity: ActivityService,
     private readonly versions: DocVersionsService,
+    private readonly gateway: ChatGateway,
   ) {}
 
   /** Row 65 + 66: what leaves the team — internal blocks gone, snippets expanded. */
@@ -421,6 +424,8 @@ export class DocumentsService {
 
   /** Row 75: inbox cards decide doc reviews through here. */
   onModuleInit() {
+    // Row 23: a doc's live room is open only to people who can open the doc.
+    this.gateway.registerDocAccess((userId, docId) => this.canOpen(userId, docId));
     this.notifications.registerApproval("doc_review", (d) =>
       this.decideReview(d.orgId, { userId: d.userId, role: d.role as Viewer["role"] }, d.entityId, d.approve, d.note),
     );
@@ -459,6 +464,20 @@ export class DocumentsService {
       await this.chatEvents.postProjectEvent(orgId, doc.projectId, actor.userId, { type: "doc_shared", text: `approved the doc “${doc.title}”`, link: `/docs/${id}`, entityId: id });
     }
     return this.get(orgId, id);
+  }
+
+  /** Can this user open the doc, as an active member of the doc's own organisation? */
+  async canOpen(userId: string, docId: string) {
+    const doc = await this.db.query.documents.findFirst({ where: eq(documents.id, docId), columns: { organizationId: true } });
+    if (!doc) return false;
+    const m = await this.db.query.memberships.findFirst({ where: and(eq(memberships.organizationId, doc.organizationId), eq(memberships.userId, userId)) });
+    if (!m || accessEnded(m)) return false;
+    try {
+      await this.get(doc.organizationId, docId, { userId, role: m.role });
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /** Which of `userIds` belong to the organisation. */

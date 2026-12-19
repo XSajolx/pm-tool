@@ -33,6 +33,8 @@ interface SocketIdentity {
 export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   private readonly logger = new Logger(ChatGateway.name);
   private readonly identities = new Map<string, SocketIdentity>();
+  /** Row 23: may this user open this doc? Registered by DocumentsService (it can't be injected here: it depends on chat). */
+  private docAccess: ((userId: string, docId: string) => Promise<boolean>) | null = null;
 
   @WebSocketServer() server!: Server;
 
@@ -78,10 +80,16 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   async docJoin(@ConnectedSocket() client: Socket, @MessageBody() docId: string) {
     const me = this.identities.get(client.id);
     if (!me || typeof docId !== "string" || !/^[0-9a-f-]{36}$/i.test(docId)) return { error: "unauthorized" };
+    // Only people who can open the doc may watch its room (presence names, titles of saves).
+    if (!this.docAccess || !(await this.docAccess(me.userId, docId).catch(() => false))) return { error: "forbidden" };
     const room = `doc:${docId}`;
     await client.join(room);
     await this.emitDocPresence(room);
     return { joined: docId };
+  }
+
+  registerDocAccess(check: (userId: string, docId: string) => Promise<boolean>) {
+    this.docAccess = check;
   }
 
   @SubscribeMessage("doc:leave")
