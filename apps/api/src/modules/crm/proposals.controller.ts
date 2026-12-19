@@ -90,7 +90,9 @@ export class ProposalsController {
     return this.proposals.saveAsTemplate(auth.orgId, id, dto);
   }
 
+  /** Row 57: sent proposals are staff-only - guests can't download them. */
   @Get("proposals/:id/versions/:version/pdf")
+  @Roles("owner", "admin", "member")
   async pdf(@Auth() auth: AuthContext, @Param("id") id: string, @Param("version") version: string, @Res() res: Response) {
     const { bytes, filename } = await this.proposals.versionPdf(auth.orgId, id, Number(version));
     res.setHeader("content-type", "application/pdf");
