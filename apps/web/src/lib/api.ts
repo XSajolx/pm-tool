@@ -88,7 +88,9 @@ async function request<T>(path: string, init?: RequestInit, retry = true): Promi
 
   if (!res.ok) throw new ApiError(res.status, `API ${res.status}: ${await res.text()}`);
   if (res.status === 204) return undefined as T;
-  return res.json() as Promise<T>;
+  // Nest answers a handler's `null` (e.g. GET /time/running with no timer) as 200 with an empty body; that is null, not a parse error.
+  const body = await res.text();
+  return (body ? JSON.parse(body) : null) as T;
 }
 
 /** Unauthenticated calls for client-facing pages (proposal links). The token in the URL is the credential. */
