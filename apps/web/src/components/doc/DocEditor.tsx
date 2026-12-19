@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import { BubbleMenu, EditorContent, useEditor, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
+import Code from "@tiptap/extension-code";
 import Underline from "@tiptap/extension-underline";
 import Highlight from "@tiptap/extension-highlight";
 import Link from "@tiptap/extension-link";
@@ -47,7 +48,9 @@ export interface DocEditorProps {
 /** The block set a doc can contain — shared with read-only renderers (share page, row 65). */
 export function docExtensions(opts: { placeholder?: boolean } = {}) {
   return [
-    StarterKit.configure({ codeBlock: false, heading: { levels: [1, 2, 3] } }),
+    StarterKit.configure({ codeBlock: false, code: false, heading: { levels: [1, 2, 3] } }),
+    // Row 4: stock inline code excludes every other mark, so <> stripped B/I/U/S and blocked H. Let them stack.
+    Code.extend({ excludes: "" }),
     CodeBlockWithCopy,
     Underline,
     Highlight,

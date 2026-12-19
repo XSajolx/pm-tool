@@ -18,6 +18,7 @@
     "@tanstack/react-router": "^1.95.1",
     "@tiptap/core": "^2.27.3",
     "@tiptap/extension-bubble-menu": "^2.27.3",
+    "@tiptap/extension-code": "^2.27.3",
     "@tiptap/extension-code-block": "^2.27.3",
     "@tiptap/extension-color": "^2.27.3",
     "@tiptap/extension-font-family": "^2.27.3",
