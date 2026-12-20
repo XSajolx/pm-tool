@@ -8,14 +8,14 @@ Evidence paths are relative to apps/e2e and point at gitignored local artifacts 
 
 | Phase | pass | fail | blocked | not_run | unstable | total |
 |---|---|---|---|---|---|---|
-| 1a | 69 | 1 | 2 | 0 | 0 | 72 |
+| 1a | 70 | 0 | 2 | 0 | 0 | 72 |
 | 1b | 120 | 0 | 2 | 0 | 0 | 122 |
-| 1c | 62 | 1 | 0 | 0 | 1 | 64 |
+| 1c | 64 | 0 | 0 | 0 | 0 | 64 |
 | 2a | 70 | 0 | 0 | 0 | 0 | 70 |
-| 2b | 68 | 0 | 4 | 0 | 0 | 72 |
-| 2c | 85 | 1 | 5 | 0 | 0 | 91 |
+| 2b | 67 | 1 | 4 | 0 | 0 | 72 |
+| 2c | 84 | 2 | 5 | 0 | 0 | 91 |
 | 3a | 35 | 0 | 4 | 0 | 0 | 39 |
-| 4a | 40 | 1 | 2 | 0 | 0 | 43 |
+| 4a | 39 | 1 | 2 | 0 | 1 | 43 |
 | 5a | 62 | 0 | 12 | 0 | 0 | 74 |
 | **Total** | 611 | 4 | 31 | 0 | 1 | 647 |
 
@@ -23,15 +23,15 @@ Evidence paths are relative to apps/e2e and point at gitignored local artifacts 
 
 | Module | pass | fail | blocked | not_run | unstable | total |
 |---|---|---|---|---|---|---|
-| Auth & Roles | 52 | 1 | 2 | 0 | 0 | 55 |
+| Auth & Roles | 53 | 0 | 2 | 0 | 0 | 55 |
 | Automations | 8 | 0 | 0 | 0 | 0 | 8 |
 | Chat | 52 | 0 | 0 | 0 | 0 | 52 |
-| Contracts | 18 | 0 | 0 | 0 | 0 | 18 |
-| CRM | 38 | 1 | 4 | 0 | 0 | 43 |
-| Dashboards | 29 | 0 | 2 | 0 | 0 | 31 |
-| Docs | 132 | 1 | 0 | 0 | 1 | 134 |
-| Inbox | 29 | 0 | 5 | 0 | 0 | 34 |
-| Other | 56 | 0 | 4 | 0 | 0 | 60 |
+| Contracts | 17 | 1 | 0 | 0 | 0 | 18 |
+| CRM | 39 | 0 | 4 | 0 | 0 | 43 |
+| Dashboards | 28 | 0 | 2 | 0 | 1 | 31 |
+| Docs | 134 | 0 | 0 | 0 | 0 | 134 |
+| Inbox | 28 | 1 | 5 | 0 | 0 | 34 |
+| Other | 55 | 1 | 4 | 0 | 0 | 60 |
 | Productivity | 55 | 0 | 4 | 0 | 0 | 59 |
 | Reporting | 13 | 1 | 0 | 0 | 0 | 14 |
 | Resource Planning | 10 | 0 | 0 | 0 | 0 | 10 |
@@ -41,28 +41,28 @@ Evidence paths are relative to apps/e2e and point at gitignored local artifacts 
 
 ## Unstable (1)
 
-### TC-8-01 Insert a checklist from the slash menu and from the "[ ] " shortcut
+### TC-103-10 Cross-organization members and entries never appear
 
-- Reason: unstable: fail in run 1, pass in run 2
+- Reason: unstable: fail in run 1, pass in run 2 \| case-drift: Org A and Org B are two throwaway workspaces; 'Sakif' is the owner of the first and also owner of the second (a table write adds the membership, as 1b row 71 does), 'Zed' is a member of the second who logged 5 x 8h = 40h this week. The browser keeps the first workspace after sign-in, so the test selects the wanted workspace and reloads. 'No orgId param accepted' is checked by sending ?orgId=<Org B> to the API.
 - Evidence: none
 
 
 ## Failures (4)
 
-### TC-18-02 Global search lists docs with icon, title, project and snippet; Enter navigates
+### TC-75-02 Reject with a note via Enter key; requester receives the note
 
-- Reason: observed: Error: expect(locator).toBeVisible() failed Locator: getByTestId('global-search').getByLabel('Search') Expected: visible Timeout: 5000ms Error: element(s) not found Call log: - Expect "toBeVisible" getByTestId('global-search').getByLabel('Search') with timeout 5000ms - waiting for getByTestId('glob…
-- Evidence: test-results/artifacts/1c-row-18-TC-18-02-Global--6a2e8-and-snippet-Enter-navigates-desktop/trace.zip
+- Reason: observed: Error: expect(locator).toBeEnabled() failed Locator: getByRole('button', { name: 'Resubmit week' }) Expected: enabled Received: disabled Timeout: 5000ms Call log: - Expect "toBeEnabled" getByRole('button', { name: 'Resubmit week' }) with timeout 5000ms - waiting for getByRole('button', { name: 'Res… \| case-drift: a throwaway workspace: owner 'Sajol' (approver) and member 'Rafi' who submits the current week (the /timesheets page shows the current week, so W is this week). POST /notifications/:id/decide answers 201 where the case says 200. Escape is exercised first on the same card.
+- Evidence: test-results/artifacts/2b-row-75-TC-75-02-Reject--39001-requester-receives-the-note-desktop/trace.zip
 
-### TC-52-02 Only one primary contact per company (server demotes the previous one)
+### TC-122-06 Engagement events are isolated per organisation
 
-- Reason: Opened from the company page, 'Edit contact' does not know the contact's company: the Company select shows 'No company' and the 'Primary contact for this company' checkbox is not rendered (it only shows when a company is selected), so Ms. Lee cannot be made primary from the UI as step 2 says. CompanyPage passes the raw company.contacts row (companyId only) to ContactDialog, which reads contact.company?.id. Saving that dialog would also send companyId: null. \| observed: Error: locator.evaluate: Error: strict mode violation: locator('form').filter({ has: getByRole('heading', { name: 'Edit contact' }) }).getByLabel('Company') resolved to 2 elements: 1) <select class="w-full rounded-md border border-border bg-white px-3 py-1.5 text-sm outline-none transition focus:bo… \| case-drift: company 'Dotbox' → 'Dotbox <uid>'. Because the checkbox is missing (finding), the server rule itself is exercised with PATCH /crm/contacts/<lee> {isPrimary: true} (a T13 probe, not the case's UI step) and the Contacts tab and the API are then read as the case says in steps 3 and 4.
-- Evidence: test-results/artifacts/2c-row-52-TC-52-02-Only-on-45c6a-r-demotes-the-previous-one--desktop/trace.zip
+- Reason: An Org A admin asking GET /portal/engagement/<Org B project> gets 200 with an empty list, where the case expects 404. ProjectAccessService.canSeeProject (access/project-access.service.ts:42-44) answers true for any admin before it looks at the project, so assertProject never checks that the project belongs to the organisation; the list is empty only because PortalService.engagement filters by organizationId. No Org B event leaks. \| observed: Test timeout of 30000ms exceeded. \| case-drift: 'Org A admin / Org B project' → two throwaway workspaces, each with an admin and a Riverside the client opened; 'Query portal_events' is read through GET /portal/engagement of each organisation (event ids are disjoint, and each list holds exactly its own organisation's events). Both organisations' events exist, so an absent foreign row means something.
+- Evidence: test-results/artifacts/2c-row-122-TC-122-06-Engag-1b2ee-e-isolated-per-organisation-desktop/trace.zip
 
-### TC-82-05 Guest is blocked from finance, rates, reports and settings writes
+### TC-158-11 Deadline expiry on open and on sign
 
-- Reason: GET /api/finance/invoices (the invoice list) answers 200 to a guest instead of 403 'Requires role: owner or admin': InvoicesController.list/summary/settings/:id carry no @Roles decorator (the rates, reports and SSO routes are guarded and do answer 403). Baseline has no invoices, so the guest saw an empty list; with invoices present the same route would return them. \| observed: Error: expect(received).toBe(expected) // Object.is equality Expected: "Requires role: owner or admin" Received: "Requires role: owner or admin or member" \| case-drift: Paths differ from the case: GET /api/invoices is GET /api/finance/invoices, GET /api/rates is GET /api/finance/rates, GET /api/reports/utilisation is GET /api/finance/reports/utilization (US spelling). The first would 404 before any guard; I used the real routes. Expectation unchanged.
-- Evidence: test-results/artifacts/1a-row-82-TC-82-05-Guest-i-83fc2-reports-and-settings-writes-desktop/trace.zip
+- Reason: observed: Test timeout of 30000ms exceeded. \| case-drift: 'validUntil = yesterday (set via PATCH before send or DB)' is set through the API on create, which accepts a past date, so neither the server clock nor the database is touched. The case's second message variant ('The signing deadline has passed…' while the status is still sent) is probed with a second contract nobody opened (T13). 'Back to draft' is clicked because the case names it ('resets expiredAt'). The control for 'sign UI hidden' is the same page of a contract that has not expired.
+- Evidence: test-results/artifacts/2c-row-158-TC-158-11-Deadline-expiry-on-open-and-on-sign-desktop/trace.zip
 
 ### TC-161-03 Expenses net of refunds, personal and rejected excluded; margin
 
