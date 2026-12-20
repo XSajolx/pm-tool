@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { ConflictException, Inject, Injectable, Logger } from "@nestjs/common";
 import { and, eq, isNull } from "drizzle-orm";
 import type { JWTPayload } from "jose";
@@ -5,6 +6,7 @@ import { DRIZZLE } from "../../db/drizzle.module.js";
 import type { DB } from "../../db/index.js";
 import { invitations, memberships, organizations, users } from "../../db/schema.js";
 import type { AuthContext, Role } from "./auth.types.js";
+import { isSlugClash, slugBase } from "./org-slug.js";
 
 /** Shape of the Supabase claims we actually read. */
 type Claims = JWTPayload & {
@@ -76,6 +78,9 @@ export class AuthService {
     const rows = await this.db.query.memberships.findMany({
       where: eq(memberships.userId, userId),
       with: { organization: true },
+      // Oldest membership first: the web opens the first one when nothing valid is stored, so the default workspace
+      // must not depend on the physical row order (it changed between runs).
+      orderBy: (m, { asc }) => [asc(m.createdAt), asc(m.id)],
     });
     return rows.map((m) => ({
       organizationId: m.organizationId,
@@ -140,29 +145,31 @@ export class AuthService {
    * brand-new signup belongs to nothing yet and every other route is org-scoped.
    */
   async createOrganization(userId: string, name: string) {
-    const slug = await this.uniqueSlug(name);
-
-    return this.db.transaction(async (tx) => {
-      const [org] = await tx
-        .insert(organizations)
-        .values({ name, slug, ownerId: userId })
-        .returning();
-      await tx.insert(memberships).values({
-        organizationId: org!.id,
-        userId,
-        role: "owner" satisfies Role,
-      });
-      return { id: org!.id, name: org!.name, slug: org!.slug, role: "owner" as Role };
-    });
+    // The free-slug check and the insert are not atomic: a workspace with the same name created at the same moment
+    // can take the slug first (organizations_slug_uq). Then look again and retry instead of answering 500.
+    for (let attempt = 0; ; attempt++) {
+      const slug = attempt < 5 ? await this.uniqueSlug(name) : `${slugBase(name)}-${randomUUID().slice(0, 8)}`;
+      try {
+        return await this.db.transaction(async (tx) => {
+          const [org] = await tx
+            .insert(organizations)
+            .values({ name, slug, ownerId: userId })
+            .returning();
+          await tx.insert(memberships).values({
+            organizationId: org!.id,
+            userId,
+            role: "owner" satisfies Role,
+          });
+          return { id: org!.id, name: org!.name, slug: org!.slug, role: "owner" as Role };
+        });
+      } catch (e) {
+        if (!isSlugClash(e) || attempt >= 5) throw e;
+      }
+    }
   }
 
   private async uniqueSlug(name: string) {
-    const base =
-      name
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-|-$/g, "")
-        .slice(0, 48) || "workspace";
+    const base = slugBase(name);
 
     for (let i = 0; i < 50; i++) {
       const candidate = i === 0 ? base : `${base}-${i + 1}`;
