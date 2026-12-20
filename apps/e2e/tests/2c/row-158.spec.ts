@@ -464,6 +464,7 @@ test("TC-158-10 Decline with reason; cannot sign afterwards", async ({ browser, 
 });
 
 test("TC-158-11 Deadline expiry on open and on sign", async ({ browser, baseline, caseDrift }) => {
+  test.slow(); // two public contract loads in a row, each may spend gotoReady's 15 s retry
   caseDrift("'validUntil = yesterday (set via PATCH before send or DB)' is set through the API on create, which accepts a past date, so neither the server clock nor the database is touched. The case's second message variant ('The signing deadline has passed…' while the status is still sent) is probed with a second contract nobody opened (T13). 'Back to draft' is clicked because the case names it ('resets expiredAt'). The control for 'sign UI hidden' is the same page of a contract that has not expired.");
   const set = await contractSet(baseline, "CRM Contract Expiry Co", { lee: true });
   const admin = set.admin;

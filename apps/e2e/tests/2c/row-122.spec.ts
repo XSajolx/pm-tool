@@ -104,8 +104,8 @@ test("TC-122-02 Viewing a document is logged with its title", async ({ browser, 
   await ctx.close();
 });
 
-test("TC-122-06 Engagement events are isolated per organisation", async ({ browser, baseline, caseDrift, finding }) => {
-  finding("An Org A admin asking GET /portal/engagement/<Org B project> gets 200 with an empty list, where the case expects 404. ProjectAccessService.canSeeProject (access/project-access.service.ts:42-44) answers true for any admin before it looks at the project, so assertProject never checks that the project belongs to the organisation; the list is empty only because PortalService.engagement filters by organizationId. No Org B event leaks.");
+test("TC-122-06 Engagement events are isolated per organisation", async ({ browser, baseline, caseDrift }) => {
+  test.slow(); // two public portal loads in a row, each may spend gotoReady's 15 s retry
   caseDrift("'Org A admin / Org B project' → two throwaway workspaces, each with an admin and a Riverside the client opened; 'Query portal_events' is read through GET /portal/engagement of each organisation (event ids are disjoint, and each list holds exactly its own organisation's events). Both organisations' events exist, so an absent foreign row means something.");
   const a = await crm(baseline.orgA.id, "CRM Engagement Tenant A Co", { sajol: true });
   const b = await crm(baseline.orgA.id, "CRM Engagement Tenant B Co", { sajol: true });

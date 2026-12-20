@@ -82,8 +82,13 @@ export const workloadRows = (page: Page) => workload(page).getByRole("listitem")
 
 /** For a user who belongs to two workspaces: the web keeps the first one after sign-in, so store the wanted workspace and reload. */
 export async function useWorkspace(page: Page, orgId: string) {
+  // Wait for the signed-in shell first: until /auth/me has answered, the app may still write its own default
+  // workspace over ours (TC-103-10 then opened the other workspace, 1 run in 2).
+  await expect(page.getByRole("link", { name: "Dashboards", exact: true })).toBeVisible({ timeout: 15_000 });
   await page.evaluate((id: string) => localStorage.setItem("pm:activeOrgId", id), orgId);
   await page.reload();
+  await expect(page.getByRole("link", { name: "Dashboards", exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("pm:activeOrgId")), { message: "the wanted workspace stuck" }).toBe(orgId);
 }
 
 /** Open Dashboards through the sidebar link. */
