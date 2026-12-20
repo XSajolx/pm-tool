@@ -71,17 +71,20 @@ export class InvoicesController {
   ) {}
 
   @Get()
+  @Roles("owner", "admin", "member")
   list(@Auth() auth: AuthContext, @Query("status") status?: string, @Query("companyId") companyId?: string, @Query("projectId") projectId?: string) {
     return this.invoices.list(auth.orgId, { status, companyId, projectId });
   }
 
   @Get("summary")
+  @Roles("owner", "admin", "member")
   summary(@Auth() auth: AuthContext) {
     return this.invoices.summary(auth.orgId);
   }
 
   /* row 139 */
   @Get("settings")
+  @Roles("owner", "admin", "member")
   settings(@Auth() auth: AuthContext) {
     return this.invoices.settings(auth.orgId);
   }
@@ -95,6 +98,7 @@ export class InvoicesController {
 
   /* row 154 */
   @Get(":id/reminders")
+  @Roles("owner", "admin", "member")
   reminders(@Auth() auth: AuthContext, @Param("id") id: string) {
     return this.dunning.forInvoice(auth.orgId, id);
   }
@@ -119,6 +123,7 @@ export class InvoicesController {
   }
 
   @Get(":id/versions")
+  @Roles("owner", "admin", "member")
   versions(@Auth() auth: AuthContext, @Param("id") id: string) {
     return this.invoices.versions(auth.orgId, id);
   }
@@ -144,11 +149,13 @@ export class InvoicesController {
   }
 
   @Get(":id")
+  @Roles("owner", "admin", "member")
   get(@Auth() auth: AuthContext, @Param("id") id: string) {
     return this.invoices.get(auth.orgId, id);
   }
 
   @Get(":id/pdf")
+  @Roles("owner", "admin", "member")
   async pdf(@Auth() auth: AuthContext, @Param("id") id: string, @Res() res: Response) {
     const { bytes, filename } = await this.invoices.pdf(auth.orgId, id);
     res.setHeader("content-type", "application/pdf");
