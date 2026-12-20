@@ -94,11 +94,10 @@ export class ChatService {
   }
 
   /**
-   * Row 39: with orgId, another organisation's channel answers "not found" before any membership check
-   * (reading a channel's messages). Rows 40/44/46/50 expect 403 "not a member" on the other channel calls.
+   * Membership is checked before the org: another organisation's channel answers 403
+   * "Not a member of this channel" everywhere (rows 39/40/44/46/50, decided 2026-12-21).
    */
-  private async assertMember(channelId: string, userId: string, orgId?: string) {
-    if (orgId) await this.channel(orgId, channelId);
+  private async assertMember(channelId: string, userId: string) {
     const m = await this.db.query.channelMembers.findFirst({
       where: and(eq(channelMembers.channelId, channelId), eq(channelMembers.userId, userId)),
     });
@@ -325,7 +324,7 @@ export class ChatService {
    * reply count and the time of the latest reply so the row can show "3 replies".
    */
   async listMessages(orgId: string, channelId: string, userId: string) {
-    await this.assertMember(channelId, userId, orgId);
+    await this.assertMember(channelId, userId);
     const rows = await this.db.query.messages.findMany({
       where: and(eq(messages.organizationId, orgId), eq(messages.channelId, channelId), isNull(messages.parentMessageId)),
       with: { author: true },
@@ -562,6 +561,9 @@ export class ChatService {
 
   /** Any org member can join a public named channel. Private and project channels are invite-only. */
   async join(orgId: string, channelId: string, userId: string) {
+    // Row 39: another organisation's channel is a 403, like every other chat call; an unknown id stays 404.
+    const elsewhere = await this.db.query.channels.findFirst({ where: eq(channels.id, channelId), columns: { organizationId: true } });
+    if (elsewhere && elsewhere.organizationId !== orgId) throw new ForbiddenException("Not a member of this channel");
     const ch = await this.channel(orgId, channelId);
     if (ch.type !== "channel") throw new ForbiddenException("Channel not found");
     if (ch.projectId) throw new ForbiddenException("Join the project team to get into its channel");
