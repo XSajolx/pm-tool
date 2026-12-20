@@ -125,7 +125,16 @@ export function DocEditor({ docId, title, content, body, settings, onSave, onDir
   // Row 15: "@" mentions - same state machine as "/" blocks.
   const [mention, setMention] = useState<MentionState | null>(null);
   const mentionRef = useRef<MentionState | null>(null);
-  mentionRef.current = mention;
+  // The key handler reads these refs, so they change with the state, not at the next render: a key
+  // pressed before React re-renders (Enter then ArrowDown) must not see a menu that is already closed.
+  const setSlashNow = (next: SlashState | null) => {
+    slashRef.current = next;
+    setSlash(next);
+  };
+  const setMentionNow = (next: MentionState | null) => {
+    mentionRef.current = next;
+    setMention(next);
+  };
   const mentionItems = useMentionItems(mention?.query ?? "");
   const mentionItemsRef = useRef(mentionItems);
   mentionItemsRef.current = mentionItems;
@@ -184,7 +193,6 @@ export function DocEditor({ docId, title, content, body, settings, onSave, onDir
       document.removeEventListener("click", onClick);
     };
   }, []);
-  slashRef.current = slash;
   const saveTimer = useRef<number | null>(null);
   const dirtyRef = useRef(false);
   const onSaveRef = useRef(onSave);
@@ -231,17 +239,17 @@ export function DocEditor({ docId, title, content, body, settings, onSave, onDir
             const items = mentionItemsRef.current;
             if (event.key === "ArrowDown" || event.key === "ArrowUp") {
               event.preventDefault();
-              if (items.length) setMention({ ...m, index: (m.index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length });
+              if (items.length) setMentionNow({ ...m, index: (m.index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length });
               return true;
             }
             if ((event.key === "Enter" || event.key === "Tab") && items[m.index]) {
               event.preventDefault();
               insertMention(editorRef.current!, m, items[m.index]!);
-              setMention(null);
+              setMentionNow(null);
               return true;
             }
             if (event.key === "Escape") {
-              setMention(null);
+              setMentionNow(null);
               return true;
             }
           }
@@ -252,7 +260,7 @@ export function DocEditor({ docId, title, content, body, settings, onSave, onDir
             event.preventDefault();
             if (!items.length) return true;
             const delta = event.key === "ArrowDown" ? 1 : -1;
-            setSlash({ ...state, index: (state.index + delta + items.length) % items.length });
+            setSlashNow({ ...state, index: (state.index + delta + items.length) % items.length });
             return true;
           }
           if (event.key === "Enter" || event.key === "Tab") {
@@ -260,11 +268,11 @@ export function DocEditor({ docId, title, content, body, settings, onSave, onDir
             if (!item) return false;
             event.preventDefault();
             runSlashItem(editorRef.current!, state, item);
-            setSlash(null);
+            setSlashNow(null);
             return true;
           }
           if (event.key === "Escape") {
-            setSlash(null);
+            setSlashNow(null);
             return true;
           }
           return false;
@@ -275,12 +283,12 @@ export function DocEditor({ docId, title, content, body, settings, onSave, onDir
         onDirtyChange?.(true);
         if (saveTimer.current) window.clearTimeout(saveTimer.current);
         saveTimer.current = window.setTimeout(() => flush(editor), SAVE_DELAY_MS);
-        setSlash((prev) => readSlashState(editor, prev));
-        setMention((prev) => readMentionState(editor, prev, mentionItemsRef.current.length));
+        setSlashNow(readSlashState(editor, slashRef.current));
+        setMentionNow(readMentionState(editor, mentionRef.current, mentionItemsRef.current.length));
       },
       onSelectionUpdate: ({ editor }) => {
-        setSlash((prev) => readSlashState(editor, prev));
-        setMention((prev) => readMentionState(editor, prev, mentionItemsRef.current.length));
+        setSlashNow(readSlashState(editor, slashRef.current));
+        setMentionNow(readMentionState(editor, mentionRef.current, mentionItemsRef.current.length));
       },
       onBlur: ({ editor }) => {
         // Save immediately on blur so nothing is lost when the user navigates away.
@@ -364,20 +372,20 @@ export function DocEditor({ docId, title, content, body, settings, onSave, onDir
         <MentionMenu
           state={mention}
           items={mentionItems}
-          onHover={(index) => setMention({ ...mention, index })}
+          onHover={(index) => setMentionNow({ ...mention, index })}
           onPick={(item) => {
             insertMention(editor, mention, item);
-            setMention(null);
+            setMentionNow(null);
           }}
         />
       )}
       {slash && (
         <SlashMenu
           state={slash}
-          onHover={(index) => setSlash({ ...slash, index })}
+          onHover={(index) => setSlashNow({ ...slash, index })}
           onPick={(item) => {
             runSlashItem(editor, slash, item);
-            setSlash(null);
+            setSlashNow(null);
           }}
         />
       )}
