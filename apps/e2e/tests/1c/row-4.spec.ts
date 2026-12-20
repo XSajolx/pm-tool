@@ -343,8 +343,11 @@ test("TC-4-12 Pasted HTML is sanitised to the editor schema", async ({ as, api, 
   const pubDialogs = collectDialogs(pub);
   await gotoPublic(pub, `/d/${outside.shareToken}`, (p) => p.locator("strong"));
   await expect(pub.locator("strong")).toHaveText("x");
-  await expect(pub.locator("script, [onmouseover], [onerror]")).toHaveCount(0);
-  await expect.soft(pub.locator("img")).toHaveCount(0);
+  // scoped to the rendered doc: the page itself carries the dev server's own <script> tags, which are not pasted content
+  const pubDoc = pub.locator(".doc-prose");
+  await expect(pubDoc).toBeVisible();
+  await expect(pubDoc.locator("script, [onmouseover], [onerror], a[href^='javascript:' i]")).toHaveCount(0);
+  await expect.soft(pubDoc.locator("img")).toHaveCount(0);
   await pub.getByText("link").click();
   const portal = await openPortalDoc(pub, outside.portalToken, title);
   await expect(portal.locator("strong")).toHaveText("x");
