@@ -67,8 +67,7 @@ test("TC-161-02 Accrual basis dates income by issue date and excludes non-issued
   await ctx.close();
 });
 
-test("TC-161-03 Expenses net of refunds, personal and rejected excluded; margin", async ({ browser, baseline, caseDrift, finding }) => {
-  finding("The pending (unapproved) 45 Travel expense is counted: Expenses 295.00, Net 705.00, Margin 70.5%, categories Software 250.00 (84.75%) and Travel 45.00 (15.25%), expenseCount 3 instead of 2. ReportsService.pnl() only excludes personal and rejected rows. The case itself notes this and says to log it. Personal (80), rejected (120) and the refund (-50) behave as specified.");
+test("TC-161-03 Expenses net of refunds, personal and rejected excluded; margin", async ({ browser, baseline, caseDrift }) => {
   caseDrift("a throwaway workspace: owner 'Sakif' enters the approved rows (an admin's expense is approved on entry); the pending 45 Travel and the rejected 120 are entered by member 'Rafi' (members' expenses wait for approval), the 120 is then rejected by the owner. Income 1,000 on cash basis (one invoice paid in September). Money prints with the symbol.");
   const ws = await workspace(baseline.orgA.id, "Expense PnL Co", "Sakif");
   const rafi = await ws.add("member", "Rafi");
@@ -84,7 +83,7 @@ test("TC-161-03 Expenses net of refunds, personal and rejected excluded; margin"
   const r = await pnlOf(ws.ownerApi, "cash");
   // each excluded kind plus the positive control: personal 80 and rejected 120 are out, the refund is subtracted, Software 300 - 50 is in
   expect(r.categories.find((c) => c.category === "Software")!.amount).toBe(250);
-  expect(r.totals.expenses - 45, "everything but the pending Travel row: 300 - 50, no personal, no rejected").toBe(250);
+  expect(r.totals.expenses, "300 - 50: no personal, no rejected, no pending").toBe(250);
   expect(r.vendors.map((v) => v.vendor)).not.toContain("Gym");
   expect(r.vendors.map((v) => v.vendor)).not.toContain("Taxi Co");
 
