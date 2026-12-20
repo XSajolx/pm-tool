@@ -66,7 +66,14 @@ test("TC-110-01 Set standard weekly hours and working days", async ({ browser, b
 });
 
 test("TC-110-02 Add a public holiday and a company closure", async ({ browser, baseline, caseDrift }) => {
-  caseDrift(ACC + ". Asserted as 2xx.");
+  // The case's 2026-12-16 / 2026-12-31 are future days off; the settings list shows only upcoming days, so the same month-days are used in the
+  // first year where Dec 16 is still ahead of the run date, and the weekday labels follow from that year.
+  const now = new Date();
+  const year = now.getTime() < Date.UTC(now.getUTCFullYear(), 11, 16) ? now.getUTCFullYear() : now.getUTCFullYear() + 1;
+  const vdDate = `${year}-12-16`;
+  const yeDate = `${year}-12-31`;
+  const dayLabel = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+  caseDrift(ACC + `. Asserted as 2xx. The case's dates 2026-12-16 / 2026-12-31 lie in the past on later runs (the list shows upcoming days off only); ${vdDate} / ${yeDate} are used, labelled "${dayLabel(vdDate)}" / "${dayLabel(yeDate)}".`);
   const ws = await workspace(baseline.orgA.id, "Holiday Co");
   const sajol = await ws.add("admin", "Sajol");
   const ctx = await browser.newContext({ baseURL: WEB_URL });
@@ -87,16 +94,16 @@ test("TC-110-02 Add a public holiday and a company closure", async ({ browser, b
     await expect(page.getByLabel("Holiday date")).toHaveValue("");
     await expect(page.getByPlaceholder("Name, e.g. Victory Day")).toHaveValue("");
   };
-  await add("2026-12-16", "Victory Day", "Public holiday");
-  await add("2026-12-31", "Year-end closure", "Company closure");
+  await add(vdDate, "Victory Day", "Public holiday");
+  await add(yeDate, "Year-end closure", "Company closure");
 
   const vd = page.locator("li").filter({ hasText: "Victory Day" });
-  await expect(vd).toContainText("Wed, Dec 16");
+  await expect(vd).toContainText(dayLabel(vdDate));
   const vdPill = vd.getByText("holiday", { exact: true });
   await expect(vdPill).toBeVisible();
   await expect(vdPill).toHaveClass(/green/);
   const ye = page.locator("li").filter({ hasText: "Year-end closure" });
-  await expect(ye).toContainText("Thu, Dec 31");
+  await expect(ye).toContainText(dayLabel(yeDate));
   const yePill = ye.getByText("closure", { exact: true });
   await expect(yePill).toBeVisible();
   await expect(yePill).toHaveClass(/amber/);
