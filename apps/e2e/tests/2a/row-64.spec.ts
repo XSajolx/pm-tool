@@ -22,7 +22,7 @@ import {
 const SELECTION = "Send revised SOW to Dotbox by Friday";
 
 test("TC-64-01 Selection becomes a task linked back to the doc", async ({ browser, baseline, caseDrift, finding }) => {
-  caseDrift("a throwaway workspace with an admin renamed Sajol stands in for the baseline (the project, its list and tasks are written): project 'Riverside' with its first list renamed 'Backlog' (SQL, arrangement only), and the starter kit's own 'Kickoff notes' doc given the selected sentence. This stack never assigns a task reference, so 'Attached to' shows '✓ <title>' with no 'RIV-nn' prefix (same drift as TC-14-01)");
+  caseDrift("a throwaway workspace with an admin renamed Sajol stands in for the baseline (the project, its list and tasks are written): project 'Riverside' with its first list renamed 'Backlog' (SQL, arrangement only), and the starter kit's own 'Kickoff notes' doc given the selected sentence. Task references are per organisation ('PM-n'), not per project, so 'Attached to' shows '✓ PM-n <title>' where the case writes 'RIV-nn'");
   finding("Clicking \"✓ Task\" in the selection toolbar crashes the page: the app's error boundary shows \"Something went wrong!\" with \"Failed to execute 'insertBefore' on 'Node': The node before which the new node is to be inserted is not a child of this node.\" (three page errors), and the quick-add dialog never appears. Reproduced with a triple click, with the keyboard selection and with a mouse drag, so it is not specific to how the text was selected. Responsible: apps/web/src/components/doc/DocEditor.tsx (the QuickAdd rendered as a sibling of the BubbleMenu at about line 313: onMakeTask sets taskFrom, the selection then changes and the BubbleMenu's tippy element is detached while React inserts the dialog). Nothing after step 2 of the case can be reached through the UI.");
   test.slow();
   const ws = await workspace(baseline.orgA.id, "Doc task workspace", "Sakif");
@@ -69,7 +69,7 @@ test("TC-64-01 Selection becomes a task linked back to the doc", async ({ browse
   const attached = panel.getByText("Attached to", { exact: true }).locator("..");
   const row = attached.locator("li").filter({ hasText: SELECTION });
   await expect(row).toBeVisible();
-  await expect(row).toContainText(`✓ ${SELECTION}`);
+  await expect(row).toContainText(new RegExp(`✓\\s*[A-Z]+-\\d+ ${SELECTION}`));
   // 6: open the task: its Docs field lists the doc
   await row.getByRole("link", { name: SELECTION }).click();
   await expect(page).toHaveURL(new RegExp(`/l/${project.listId}`));
