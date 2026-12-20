@@ -2,6 +2,7 @@ import { test, expect } from "../../src/fixtures.js";
 import { WEB_URL } from "../../src/stack-env.js";
 import { openSettingsSection, uiSignIn } from "./auth-helpers.js";
 import { json, path, workspace } from "./b-helpers.js";
+import { mondayOf } from "../1b/c-helpers.js";
 
 const NOTICE = "You can view these settings. Only owners and admins can change them.";
 type Calendar = { standardWeeklyHours: number; workingDays: number[]; holidays: { id: string; date: string; name: string; kind: string }[]; members: { userId: string; weeklyCapacityHours: number; workingDays: number[] | null }[] };
@@ -16,7 +17,7 @@ test("TC-110-01 Set standard weekly hours and working days", async ({ browser, b
   const member = await ws.add("member", "Mem");
   const DAY = 86_400_000;
   const now = new Date();
-  const monday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - ((now.getUTCDay() + 6) % 7)) + 14 * DAY);
+  const monday = new Date(mondayOf(now).getTime() + 14 * DAY); // this week in the workspace's timezone, plus two
   const week = monday.toISOString().slice(0, 10);
   const sat = new Date(monday.getTime() + 5 * DAY).toISOString().slice(0, 10);
   expect((await ws.ownerApi.post("time/calendar/holidays", { data: { date: `${sat}T00:00:00.000Z`, name: "Saturday closure", kind: "closure" } })).status()).toBeLessThan(300);
@@ -121,7 +122,7 @@ test("TC-110-04 Expected hours drop on a holiday", async ({ browser, baseline, c
   const rafi = await ws.add("member", "Rafi");
   const karim = await ws.add("member", "Karim");
   const DAY = 86_400_000;
-  const mondayNow = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate() - ((new Date().getUTCDay() + 6) % 7)));
+  const mondayNow = mondayOf(new Date()); // this week in the workspace's timezone
   const monday = new Date(mondayNow.getTime() + 14 * DAY);
   const week = monday.toISOString().slice(0, 10);
   const wed = new Date(monday.getTime() + 2 * DAY).toISOString().slice(0, 10);
@@ -140,9 +141,12 @@ test("TC-110-04 Expected hours drop on a holiday", async ({ browser, baseline, c
   await uiSignIn(page, rafi.acct.email, rafi.acct.password);
   await page.goto("/timesheets");
   const header = page.getByText(new RegExp(`^${weekLabel} – `));
+  const shown = page.getByText(/^[A-Z][a-z]{2} \d+ – [A-Z][a-z]{2} \d+$/);
+  await expect(shown).toBeVisible();
   for (let i = 0; i < 6 && !(await header.isVisible()); i++) {
+    const before = await shown.textContent();
     await page.getByRole("button", { name: "›", exact: true }).click();
-    await page.waitForResponse((r) => new URL(r.url()).pathname === "/api/time/timesheet");
+    await expect(shown).not.toHaveText(before!); // the page shows the next week before the header is read again
   }
   await expect(header).toBeVisible();
   const badge = page.getByTitle(/Logged this week vs your expected hours/);
