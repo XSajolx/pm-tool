@@ -81,7 +81,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!data.session) setLoading(false);
     });
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, next) => {
       setSession(next);
       if (!next) {
         hasUser.current = false;
@@ -90,7 +90,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setMfa(null);
         setActiveOrg(null);
         setActiveOrgIdState(null);
-        queryClient.clear();
+        // Only a real sign-out drops the cache. The startup event (INITIAL_SESSION) also comes with no session for an
+        // anonymous visitor; clearing then destroyed a public page's in-flight query (portal, contract, proposal links),
+        // which stayed on "Loading…" for good although the API had answered.
+        if (event === "SIGNED_OUT") queryClient.clear();
         setLoading(false);
       }
     });
