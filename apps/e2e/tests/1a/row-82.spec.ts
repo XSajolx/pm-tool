@@ -69,19 +69,18 @@ test("TC-82-04 Member sees People & roles read-only", async ({ as, api, baseline
   expect(members.find((m) => m.id === baseline.people.nadia.id)?.role).toBe("guest");
 });
 
-test("TC-82-05 Guest is blocked from finance, rates, reports and settings writes", async ({ api, baseline, uid, caseDrift, finding }) => {
-  finding("GET /api/finance/invoices (the invoice list) answers 200 to a guest instead of 403 'Requires role: owner or admin': InvoicesController.list/summary/settings/:id carry no @Roles decorator (the rates, reports and SSO routes are guarded and do answer 403). Baseline has no invoices, so the guest saw an empty list; with invoices present the same route would return them.");
-  caseDrift("Paths differ from the case: GET /api/invoices is GET /api/finance/invoices, GET /api/rates is GET /api/finance/rates, GET /api/reports/utilisation is GET /api/finance/reports/utilization (US spelling). The first would 404 before any guard; I used the real routes. Expectation unchanged.");
+test("TC-82-05 Guest is blocked from finance, rates, reports and settings writes", async ({ api, baseline, uid }) => {
   const nadia = await api("nadia");
-  const denied = [
-    await nadia.get("/finance/invoices"),
-    await nadia.get("/finance/rates"),
-    await nadia.get("/finance/reports/utilization"),
-    await nadia.patch("/auth/sso", { data: { ssoDomain: "guest.example" } }),
+  // case reworded 2026-12-21: invoice reads are open to members, so the guest's refusal names member too
+  const denied: [import("@playwright/test").APIResponse, string][] = [
+    [await nadia.get("/finance/invoices"), "Requires role: owner or admin or member"],
+    [await nadia.get("/finance/rates"), "Requires role: owner or admin"],
+    [await nadia.get("/finance/reports/utilization"), "Requires role: owner or admin"],
+    [await nadia.patch("/auth/sso", { data: { ssoDomain: "guest.example" } }), "Requires role: owner or admin"],
   ];
-  for (const r of denied) {
-    expect.soft(r.status(), r.url()).toBe(403);
-    if (r.status() === 403) expect((await r.json()).message).toBe("Requires role: owner or admin");
+  for (const [r, message] of denied) {
+    expect(r.status(), r.url()).toBe(403);
+    expect((await r.json()).message, r.url()).toBe(message);
   }
   const space = await nadia.post("/spaces", { data: { name: `guest-space-${uid()}` } });
   expect(space.status()).toBe(403);
