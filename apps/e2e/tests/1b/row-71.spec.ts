@@ -11,8 +11,26 @@ type Row = { id: string; organizationId: string; title: string; readAt: string |
 
 const homeLink = (page: Page) => page.getByRole("link", { name: /^Home/ });
 const rowOf = (page: Page, title: string) => page.locator("li").filter({ hasText: title });
+/** Every URL the page navigates to (client-side history changes included), so a deep link that the app then resolves elsewhere is still seen. */
+const navLog = (page: Page) => {
+  const urls: string[] = [];
+  page.on("framenavigated", (f) => {
+    if (f === page.mainFrame()) urls.push(new URL(f.url()).pathname);
+  });
+  return urls;
+};
+/**
+ * The case's task deep link is /t/:taskId. That route is a stable link that resolves the task's list and replaces itself with
+ * /l/:listId?task=:taskId (TaskOpenPage), so a URL check made at the wrong moment sees either one. Assert both: the app did go to
+ * /t/:taskId, and the URL settles on the task's list with its panel open.
+ */
+async function expectTaskDeepLink(page: Page, urls: string[], taskId: string, listId: string) {
+  await expect(page).toHaveURL(new RegExp(`/l/${listId}\\?task=${taskId}$`));
+  expect(urls, "the app navigated to /t/:taskId").toContain(`/t/${taskId}`);
+}
 
-test("TC-71-01 Sidebar badge equals live unread count and updates after opening a row", async ({ browser, baseline, uid }) => {
+test("TC-71-01 Sidebar badge equals live unread count and updates after opening a row", async ({ browser, baseline, uid, caseDrift }) => {
+  caseDrift("'the app navigates to the entity': the task link /t/:taskId resolves to the task's list with its panel open (/l/:listId?task=:taskId); the test checks the app went to /t/:taskId and waits for that settled URL.");
   const ws = await workspace(baseline.orgA.id, "Inbox Badge Co");
   const rafi = await ws.add("member", "Rafi");
   const p = await project(ws, "Riverside", [{ acct: rafi.acct }]);
@@ -33,6 +51,7 @@ test("TC-71-01 Sidebar badge equals live unread count and updates after opening 
   const { page, ctx } = await signedIn(browser, rafi.acct);
   await expect(homeLink(page)).toHaveText(/Home\s*3$/);
   await page.goto("/inbox");
+  const urls = navLog(page);
   const first = rowOf(page, unread[0]!); // newest unread row
   await expect(first).toBeVisible();
   const read = page.waitForResponse(path(`notifications/${ids[0]}/read`, "PATCH"));
@@ -40,7 +59,7 @@ test("TC-71-01 Sidebar badge equals live unread count and updates after opening 
   const res = await read;
   expect(res.status()).toBe(200);
   expect((await res.json()).readAt).not.toBeNull();
-  await expect(page).toHaveURL(new RegExp(`/t/${task.id}$`)); // navigated to the entity
+  await expectTaskDeepLink(page, urls, task.id, p.listId); // navigated to the entity
 
   await page.goto("/inbox");
   await expect(homeLink(page)).toHaveText(/Home\s*2$/);
@@ -48,7 +67,8 @@ test("TC-71-01 Sidebar badge equals live unread count and updates after opening 
   await ctx.close();
 });
 
-test("TC-71-03 Clicking a row marks it read and deep-links per entity type", async ({ browser, baseline, uid }) => {
+test("TC-71-03 Clicking a row marks it read and deep-links per entity type", async ({ browser, baseline, uid, caseDrift }) => {
+  caseDrift("task -> /t/:taskId: that link resolves to the task's list with its panel open (/l/:listId?task=:taskId); the test checks the app went to /t/:taskId and waits for that settled URL. Every other entity type is checked on its own URL as written.");
   const ws = await workspace(baseline.orgA.id, "Inbox Links Co");
   const rafi = await ws.add("member", "Rafi");
   const p = await project(ws, "Riverside", [{ acct: rafi.acct }]);
@@ -75,6 +95,7 @@ test("TC-71-03 Clicking a row marks it read and deep-links per entity type", asy
 
   const { page, ctx } = await signedIn(browser, rafi.acct);
   await page.goto("/inbox");
+  const urls = navLog(page);
   await expect(page.getByRole("button", { name: /^All/ })).toBeVisible();
   let remaining = cases.length;
   for (const c of cases) {
@@ -85,7 +106,8 @@ test("TC-71-03 Clicking a row marks it read and deep-links per entity type", asy
     const read = page.waitForResponse(path(`notifications/${await idOf(rafiApi, c.title)}/read`, "PATCH"));
     await row.click();
     expect((await read).status()).toBe(200);
-    await expect(page, `${c.label} deep link`).toHaveURL(new RegExp(`${c.url.replace(/\//g, "\\/")}$`));
+    if (c.entityType === "task") await expectTaskDeepLink(page, urls, task.id, p.listId);
+    else await expect(page, `${c.label} deep link`).toHaveURL(new RegExp(`${c.url.replace(/\//g, "\\/")}$`));
     remaining--;
     expect((await json<Counts>(await rafiApi.get("notifications/unread-count"), "count")).count, `badge after ${c.label}`).toBe(remaining);
     await page.goto("/inbox");
