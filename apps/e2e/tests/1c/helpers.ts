@@ -197,7 +197,23 @@ export async function watchDocEvents(token: string, docId: string) {
   return { events, close: () => void socket.close() };
 }
 
-export const docStart = (page: Page) => page.keyboard.press(process.platform === "darwin" ? "Meta+ArrowUp" : "Control+Home");
+/**
+ * Caret to the start of the doc. Clicks into the first block first: a click elsewhere followed at once by the
+ * shortcut can lose the race with ProseMirror's own post-click selection sync, which puts the caret back where
+ * the click landed (TC-8-01 then typed into the last paragraph, about 1 run in 10 under load).
+ */
+export async function docStart(page: Page) {
+  const ed = editorOf(page);
+  await ed.locator(":scope > *").first().click();
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+ArrowUp" : "Control+Home");
+  await expect
+    .poll(() => page.evaluate(() => {
+      const first = document.querySelector(".doc-prose[contenteditable]")?.firstElementChild;
+      const at = window.getSelection()?.anchorNode;
+      return !!first && !!at && first.contains(at);
+    }), { message: "the caret is in the doc's first block" })
+    .toBe(true);
+}
 export const emptyPara = (): PmNode => ({ type: "paragraph" });
 export const taskList = (...items: { text: string; checked?: boolean }[]): PmNode => ({
   type: "taskList",
