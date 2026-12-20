@@ -169,8 +169,8 @@ test("TC-88-08 Cross-org project cannot be written into a grid cell", async ({ b
   const rafi = await a.add("member", "Rafi");
   const sajol = await a.add("admin", "Sajol");
   const pa = await project(a, "Riverside", [{ acct: rafi.acct }]);
-  const pb = await project(b, "Acme Site");
   const bUser = await b.add("member", "Olga");
+  const pb = await project(b, "Acme Site", [{ acct: bUser.acct }]); // Olga logs on Acme Site, so she is on it (members log only on their projects, TC-84-04)
   const monday = runMonday();
   const tue = addDays(monday, 1);
   await logTime(b.ownerApi, pb.id, at9(monday), 3600, { description: "B only" });

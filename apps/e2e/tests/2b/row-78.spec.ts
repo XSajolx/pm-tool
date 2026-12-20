@@ -71,13 +71,14 @@ test("TC-78-01 Forwarded email becomes a task in the project's first list with a
 });
 
 test("TC-78-02 Subject reference [PM-142] files the mail as a comment on that task", async ({ baseline, caseDrift }) => {
-  caseDrift("The webhook (a POST) answers 201 where the case says 200 (NestJS default, no @HttpCode); asserted as 200 or 201, every other clause as written. A throwaway workspace: owner 'Sajol' (project lead), admin 'Mina' (the member who sends the mail), member 'Rafi' (follows the task). The task's reference 'PM-142' is a DB write (the product never assigns references; precondition arrangement). A second mail from an unknown sender shows the author falling back to the lead.");
+  caseDrift("The webhook (a POST) answers 201 where the case says 200 (NestJS default, no @HttpCode); asserted as 200 or 201, every other clause as written. A throwaway workspace: owner 'Sajol' (project lead), admin 'Mina' (the member who sends the mail), member 'Rafi' (follows the task). Rafi is added to Riverside so he can follow its task (precondition 'Rafi follows it'). The task's reference is set to 'PM-142' by a DB write (the precondition names that reference). A second mail from an unknown sender shows the author falling back to the lead.");
   test.slow();
   const { ws, proj } = await riverside(baseline.orgA.id, "Email Ref Co");
   const mina = await ws.add("admin", "Mina");
   const rafi = await ws.add("member", "Rafi");
   const t = await makeTask(ws.ownerApi, proj.listId, "Homepage banner copy");
   await withSql((sql) => sql`update tasks set reference = 'PM-142' where id = ${t.id}`); // ARRANGEMENT: the precondition names task PM-142
+  await json(await ws.ownerApi.post(`projects/${proj.id}/members`, { data: { userIds: [rafi.acct.id] } }), "Rafi on Riverside"); // a member follows a task only on a project he is on (TC-77-10)
   await json(await rafi.api.post("notifications/follows", { data: { entityType: "task", entityId: t.id } }), "Rafi follows");
   const addr = await addressOf(ws.ownerApi, proj.id);
   const email = (id: string) => withSql((sql) => sql<{ email: string }[]>`select email from users where id = ${id}`).then((r) => r[0]!.email); // ARRANGEMENT: the member's address for the From header
