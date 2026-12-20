@@ -189,9 +189,12 @@ test("TC-71-11 Cross-organization isolation of inbox rows and counts", async ({ 
     const ctx = await browser.newContext({ baseURL: "http://localhost:5174" });
     const page = await ctx.newPage();
     await uiSignIn(page, sakif.email, sakif.password);
-    // The app clears the stored workspace while signed out, so pick the active one after sign-in and reload.
+    // The app clears the stored workspace while signed out, so pick the active one after sign-in and reload. Wait for the
+    // signed-in shell first: until /auth/me has answered, the app may still write its default workspace over ours.
+    await expect(homeLink(page)).toBeVisible({ timeout: 15_000 });
     await page.evaluate((id: string) => localStorage.setItem("pm:activeOrgId", id), orgId);
     await page.reload();
+    await expect.poll(() => page.evaluate(() => localStorage.getItem("pm:activeOrgId")), { message: "the wanted workspace stuck" }).toBe(orgId);
     await expect(homeLink(page)).toHaveText(new RegExp(`Home\\s*${n}$`));
     await ctx.close();
   }
