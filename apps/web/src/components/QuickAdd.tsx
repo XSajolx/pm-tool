@@ -77,7 +77,15 @@ export function QuickAdd({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const parsed = useMemo(() => parseQuickAdd(text), [text]);
+  // Row 64: a doc selection keeps its words verbatim as the title ("by Friday" is not a due date);
+  // once the person edits the pre-filled text it parses as usual.
+  const parsed = useMemo(
+    () =>
+      docSource && text === initialText
+        ? { title: text.trim(), dueDate: null, dueLabel: null, priority: null, assignees: [], tags: [] }
+        : parseQuickAdd(text),
+    [text, docSource, initialText],
+  );
   const matchedMembers = useMemo(
     () =>
       parsed.assignees
@@ -119,6 +127,7 @@ export function QuickAdd({
       qc.invalidateQueries({ queryKey: ["tasks", listId] });
       qc.invalidateQueries({ queryKey: ["my-tasks"] });
       qc.invalidateQueries({ queryKey: ["tags"] });
+      if (docSource) qc.invalidateQueries({ queryKey: ["document", docSource.docId] });
       setDone({ id: task.id, title: task.title, listId, listName: target.name });
       setText("");
       inputRef.current?.focus();
