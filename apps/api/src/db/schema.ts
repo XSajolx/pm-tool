@@ -94,6 +94,8 @@ export const organizations = pgTable(
     brandFaviconUrl: text("brand_favicon_url"),
     /** Row 80: Google Workspace domain - a verified Google sign-in on this domain auto-joins as member. */
     ssoDomain: varchar("sso_domain", { length: 255 }),
+    /** IANA timezone whose calendar decides days and weeks for time tracking (timesheets, timer, leave, resourcing). */
+    timezone: varchar("timezone", { length: 64 }).notNull().default("Asia/Dhaka"),
     /** Row 81: roles that must have 2FA enrolled before they can use the workspace. */
     mfaRequiredRoles: jsonb("mfa_required_roles").$type<string[]>().notNull().default([]),
     /** Row 94: when to nudge people whose week is incomplete. Weekday 0-6 (Sun-Sat), local hour. Null = defaults (Fri 16:00, Mon 09:00). */
@@ -2439,7 +2441,7 @@ export const timesheetSubmissions = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    /** Monday 00:00 UTC (see time.service startOfWeek). */
+    /** The week's Monday as a calendar date (UTC midnight); which Monday is the workspace's own (common/workspace-time.ts). */
     weekStart: timestamp("week_start", { withTimezone: true }).notNull(),
     /** submitted | approved | rejected */
     status: varchar("status", { length: 16 }).notNull().default("submitted"),

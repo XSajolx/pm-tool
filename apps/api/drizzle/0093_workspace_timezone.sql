@@ -1,0 +1,1 @@
+ALTER TABLE "organizations" ADD COLUMN "timezone" varchar(64) DEFAULT 'Asia/Dhaka' NOT NULL;

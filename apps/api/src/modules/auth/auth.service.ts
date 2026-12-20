@@ -7,6 +7,7 @@ import type { DB } from "../../db/index.js";
 import { invitations, memberships, organizations, users } from "../../db/schema.js";
 import type { AuthContext, Role } from "./auth.types.js";
 import { isSlugClash, slugBase } from "./org-slug.js";
+import { isValidTimeZone } from "../../common/workspace-time.js";
 
 /** Shape of the Supabase claims we actually read. */
 type Claims = JWTPayload & {
@@ -144,7 +145,9 @@ export class AuthService {
    * Creates an organization and makes the caller its owner. Needed because a
    * brand-new signup belongs to nothing yet and every other route is org-scoped.
    */
-  async createOrganization(userId: string, name: string) {
+  async createOrganization(userId: string, name: string, timezone?: string) {
+    // The creator's browser zone (sent by the web) decides the workspace's days and weeks; anything unknown keeps the default.
+    const zone = timezone && isValidTimeZone(timezone) ? timezone : undefined;
     // The free-slug check and the insert are not atomic: a workspace with the same name created at the same moment
     // can take the slug first (organizations_slug_uq). Then look again and retry instead of answering 500.
     for (let attempt = 0; ; attempt++) {
@@ -153,7 +156,7 @@ export class AuthService {
         return await this.db.transaction(async (tx) => {
           const [org] = await tx
             .insert(organizations)
-            .values({ name, slug, ownerId: userId })
+            .values({ name, slug, ownerId: userId, ...(zone ? { timezone: zone } : {}) })
             .returning();
           await tx.insert(memberships).values({
             organizationId: org!.id,

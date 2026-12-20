@@ -4,7 +4,8 @@ import { DRIZZLE } from "../../db/drizzle.module.js";
 import type { DB } from "../../db/index.js";
 import { allocations, holidays, leaveRequests, memberships, organizations, projectStages, projects, reminders, timeEntries, users } from "../../db/schema.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
-import { startOfWeek } from "../time/time.service.js";
+import { isValidTimeZone, mondayOf, weekOf, zonedStart } from "../../common/workspace-time.js";
+import { orgTimeZone } from "../../common/workspace-time-db.js";
 import { backgroundJobsEnabled, registerJob } from "../../common/jobs.js";
 
 const WEEK_MS = 7 * 86_400_000;
@@ -80,7 +81,12 @@ export class ResourcingService implements OnModuleInit, OnModuleDestroy {
 
   async board(orgId: string, fromWeek: string, weeks = 12) {
     const count = Math.min(Math.max(weeks, 1), 26);
-    const start = startOfWeek(new Date(fromWeek));
+    const tz = await orgTimeZone(this.db, orgId);
+    const start = weekOf(fromWeek, tz);
+    // Inlined, not a bind parameter: SELECT and GROUP BY must be the same expression for Postgres, and two parameters
+    // are not. Safe because the zone is checked against the runtime's IANA list (quotes doubled all the same).
+    if (!isValidTimeZone(tz)) throw new Error(`invalid workspace timezone: ${tz}`);
+    const zone = sql.raw(`'${tz.replace(/'/g, "''")}'`);
     const end = new Date(start.getTime() + count * WEEK_MS);
     const weekStarts = Array.from({ length: count }, (_, i) => new Date(start.getTime() + i * WEEK_MS));
 
@@ -101,12 +107,12 @@ export class ResourcingService implements OnModuleInit, OnModuleDestroy {
           userId: timeEntries.userId,
           projectId: timeEntries.projectId,
           stageId: timeEntries.stageId,
-          weekStart: sql<string>`to_char(date_trunc('week', ${timeEntries.startedAt} at time zone 'UTC'), 'YYYY-MM-DD')`,
+          weekStart: sql<string>`to_char(date_trunc('week', ${timeEntries.startedAt} at time zone ${zone}), 'YYYY-MM-DD')`,
           seconds: sql<number>`coalesce(sum(${timeEntries.durationSeconds}), 0)::int`,
         })
         .from(timeEntries)
-        .where(and(eq(timeEntries.organizationId, orgId), gte(timeEntries.startedAt, start), lt(timeEntries.startedAt, end)))
-        .groupBy(timeEntries.userId, timeEntries.projectId, timeEntries.stageId, sql`date_trunc('week', ${timeEntries.startedAt} at time zone 'UTC')`),
+        .where(and(eq(timeEntries.organizationId, orgId), gte(timeEntries.startedAt, zonedStart(start, tz)), lt(timeEntries.startedAt, zonedStart(end, tz))))
+        .groupBy(timeEntries.userId, timeEntries.projectId, timeEntries.stageId, sql`date_trunc('week', ${timeEntries.startedAt} at time zone ${zone})`),
     ]);
     const available = await this.availability(orgId, weekStarts, people);
 
@@ -202,7 +208,7 @@ export class ResourcingService implements OnModuleInit, OnModuleDestroy {
       const st = await this.db.query.projectStages.findFirst({ where: and(eq(projectStages.id, stageId), eq(projectStages.projectId, project.id)), columns: { id: true } });
       if (!st) throw new BadRequestException("That stage is not on this project");
     }
-    const weekStart = startOfWeek(new Date(dto.weekStart));
+    const weekStart = weekOf(dto.weekStart, await orgTimeZone(this.db, orgId));
     const stageWhere = stageId ? eq(allocations.stageId, stageId) : isNull(allocations.stageId);
     const where = and(eq(allocations.userId, dto.userId), eq(allocations.projectId, dto.projectId), eq(allocations.weekStart, weekStart), stageWhere);
 
@@ -230,7 +236,7 @@ export class ResourcingService implements OnModuleInit, OnModuleDestroy {
 
   /** Raw allocations for a set of people, for the grid's edit popover. */
   async allocationsFor(orgId: string, userIds: string[], fromWeek: string, weeks = 12) {
-    const start = startOfWeek(new Date(fromWeek));
+    const start = weekOf(fromWeek, await orgTimeZone(this.db, orgId));
     const end = new Date(start.getTime() + Math.min(Math.max(weeks, 1), 26) * WEEK_MS);
     if (!userIds.length) return [];
     return this.db
@@ -277,7 +283,8 @@ export class ResourcingService implements OnModuleInit, OnModuleDestroy {
   /** Daily: every planned week from now on, in case capacity or leave changed under the plan. */
   async sweepOverAllocation() {
     try {
-      const from = startOfWeek(new Date());
+      // All workspaces at once: start a week early so no zone's current week is skipped.
+      const from = new Date(mondayOf(new Date(new Date().toISOString().slice(0, 10))).getTime() - WEEK_MS);
       const rows = await this.db.selectDistinct({ orgId: allocations.organizationId, userId: allocations.userId, weekStart: allocations.weekStart }).from(allocations).where(gte(allocations.weekStart, from));
       let n = 0;
       for (const r of rows) if (await this.checkOverAllocation(r.orgId, r.userId, r.weekStart)) n++;

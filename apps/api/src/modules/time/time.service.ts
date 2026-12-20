@@ -14,6 +14,8 @@ import { accessEnded } from "../auth/auth.service.js";
 import { WorkCalendarService } from "./work-calendar.service.js";
 import { ProjectAccessService } from "../access/project-access.service.js";
 import type { Role } from "../auth/auth.types.js";
+import { calendarDate, dayAnchor, dayIndex, weekOf as weekContaining, zonedRange } from "../../common/workspace-time.js";
+import { orgTimeZone } from "../../common/workspace-time-db.js";
 
 export interface Actor {
   userId: string;
@@ -41,11 +43,10 @@ export interface ManualEntryDto extends StartDto {
 
 const DAY_MS = 86_400_000;
 
-/** Monday 00:00 UTC of the week containing `d`. The one definition of "week". */
-export function startOfWeek(d: Date) {
-  const day = (d.getUTCDay() + 6) % 7; // Mon=0 … Sun=6
-  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day));
-}
+/**
+ * A week is keyed by its Monday as a calendar date (UTC midnight). Which Monday an instant belongs to, and the instants
+ * a week starts and ends at, follow the workspace's timezone (organizations.timezone) - see common/workspace-time.ts.
+ */
 
 @Injectable()
 export class TimeService {
@@ -67,8 +68,7 @@ export class TimeService {
 
   /** Submit my week. The approver (named, else an org owner/admin) gets an inbox card. */
   async submitWeek(orgId: string, actor: Actor, weekOf: string, approverId?: string) {
-    const weekStart = startOfWeek(new Date(weekOf));
-    const weekEnd = new Date(weekStart.getTime() + 7 * DAY_MS);
+    const { tz, weekStart, from: weekFrom, to: weekEnd } = await this.week(orgId, weekOf);
     const existing = await this.db.query.timesheetSubmissions.findFirst({
       where: and(eq(timesheetSubmissions.userId, actor.userId), eq(timesheetSubmissions.weekStart, weekStart)),
     });
@@ -80,7 +80,7 @@ export class TimeService {
     const [sum] = await this.db
       .select({ seconds: sql<number>`coalesce(sum(${timeEntries.durationSeconds}), 0)::int` })
       .from(timeEntries)
-      .where(and(eq(timeEntries.organizationId, orgId), eq(timeEntries.userId, actor.userId), gte(timeEntries.startedAt, weekStart), lt(timeEntries.startedAt, weekEnd), isNull(timeEntries.archivedAt)));
+      .where(and(eq(timeEntries.organizationId, orgId), eq(timeEntries.userId, actor.userId), gte(timeEntries.startedAt, weekFrom), lt(timeEntries.startedAt, weekEnd), isNull(timeEntries.archivedAt)));
     const totalSeconds = sum?.seconds ?? 0;
 
     let approver = approverId ?? null;
@@ -368,8 +368,7 @@ export class TimeService {
    */
   async timesheet(orgId: string, actor: Actor, weekOf: string, forUserId?: string) {
     const userId = this.resolveUser(actor, forUserId) ?? actor.userId;
-    const weekStart = startOfWeek(new Date(weekOf));
-    const weekEnd = new Date(weekStart.getTime() + 7 * DAY_MS);
+    const { tz, weekStart, from: weekFrom, to: weekEnd } = await this.week(orgId, weekOf);
 
     // Row 110: expected hours after holidays, on the person's working days.
     const exp = await this.calendar.expectedFor(orgId, weekStart, [userId]);
@@ -377,7 +376,7 @@ export class TimeService {
       where: and(
         eq(timeEntries.organizationId, orgId),
         eq(timeEntries.userId, userId),
-        gte(timeEntries.startedAt, weekStart),
+        gte(timeEntries.startedAt, weekFrom),
         lt(timeEntries.startedAt, weekEnd),
       ),
       with: { project: true, task: { columns: { id: true, title: true, reference: true } } },
@@ -389,7 +388,7 @@ export class TimeService {
       { projectId: string; projectName: string; color: string; internal: boolean; taskId: string | null; taskTitle: string | null; taskReference: string | null; hours: number[] }
     >();
     for (const r of rows) {
-      const day = Math.floor((r.startedAt.getTime() - weekStart.getTime()) / DAY_MS);
+      const day = dayIndex(weekStart, r.startedAt, tz);
       const seconds = r.endedAt
         ? r.durationSeconds
         : Math.round((Date.now() - r.startedAt.getTime()) / 1000);
@@ -459,13 +458,13 @@ export class TimeService {
     const userId = this.resolveUser(actor, dto.userId) ?? actor.userId;
     const cellProject = await this.assertProjectAndTask(orgId, dto.projectId, dto.taskId ?? undefined);
     await this.assertCanLog(orgId, actor, cellProject);
-    await this.assertWeekUnlocked(orgId, userId, new Date(dto.date));
+    // A cell is a calendar day: read only the date part, so a zone west of UTC cannot shift it to the day before.
+    await this.assertWeekUnlocked(orgId, userId, dto.date.slice(0, 10));
     // Row 88: a cell is (project, task-or-none, day).
     const taskMatch = dto.taskId ? eq(timeEntries.taskId, dto.taskId) : isNull(timeEntries.taskId);
 
-    const day = new Date(dto.date);
-    const dayStart = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate()));
-    const dayEnd = new Date(dayStart.getTime() + DAY_MS);
+    const tz = await orgTimeZone(this.db, orgId);
+    const { from: dayStart, to: dayEnd } = zonedRange(calendarDate(dto.date), 1, tz);
 
     const existing = await this.db.query.timeEntries.findMany({
       where: and(
@@ -501,7 +500,7 @@ export class TimeService {
       return { ok: true };
     }
 
-    const startedAt = new Date(dayStart.getTime() + 9 * 3_600_000); // 09:00 UTC, arbitrary but stable
+    const startedAt = dayAnchor(calendarDate(dto.date), tz); // 09:00 UTC that day (09:00 local far west of UTC), arbitrary but stable
     const endedAt = new Date(startedAt.getTime() + seconds * 1000);
     const [first, ...extra] = existing;
     if (first) {
@@ -619,8 +618,7 @@ export class TimeService {
    * submission; otherwise "in_progress" when hours exist, "not_started" when not.
    */
   async teamBoard(orgId: string, weekOf: string) {
-    const weekStart = startOfWeek(new Date(weekOf));
-    const weekEnd = new Date(weekStart.getTime() + 7 * DAY_MS);
+    const { tz, weekStart, from: weekFrom, to: weekEnd } = await this.week(orgId, weekOf);
     const members = await this.db.query.memberships.findMany({ where: eq(memberships.organizationId, orgId), with: { user: { columns: { id: true, name: true, email: true, avatarUrl: true } } } });
     const active = members.filter((m) => !accessEnded(m) && m.role !== "guest");
     const ids = active.map((m) => m.userId);
@@ -630,7 +628,7 @@ export class TimeService {
       this.db
         .select({ userId: timeEntries.userId, seconds: sql<number>`coalesce(sum(${timeEntries.durationSeconds}), 0)::int`, billable: sql<number>`coalesce(sum(case when ${timeEntries.billable} then ${timeEntries.durationSeconds} else 0 end), 0)::int` })
         .from(timeEntries)
-        .where(and(eq(timeEntries.organizationId, orgId), inArray(timeEntries.userId, ids), gte(timeEntries.startedAt, weekStart), lt(timeEntries.startedAt, weekEnd), isNull(timeEntries.archivedAt)))
+        .where(and(eq(timeEntries.organizationId, orgId), inArray(timeEntries.userId, ids), gte(timeEntries.startedAt, weekFrom), lt(timeEntries.startedAt, weekEnd), isNull(timeEntries.archivedAt)))
         .groupBy(timeEntries.userId),
       this.db.query.timesheetSubmissions.findMany({ where: and(eq(timesheetSubmissions.organizationId, orgId), eq(timesheetSubmissions.weekStart, weekStart), inArray(timesheetSubmissions.userId, ids)) }),
     ]);
@@ -667,8 +665,7 @@ export class TimeService {
    * against their expected hours - the numbers behind the workload widget.
    */
   async workload(orgId: string, weekOf: string, onlyUserId?: string) {
-    const weekStart = startOfWeek(new Date(weekOf));
-    const weekEnd = new Date(weekStart.getTime() + 7 * DAY_MS);
+    const { tz, weekStart, from: weekFrom, to: weekEnd } = await this.week(orgId, weekOf);
     const members = await this.db.query.memberships.findMany({ where: eq(memberships.organizationId, orgId), with: { user: { columns: { id: true, name: true, avatarUrl: true } } } });
     const active = members.filter((m) => !accessEnded(m) && m.role !== "guest" && (!onlyUserId || m.userId === onlyUserId));
     const ids = active.map((m) => m.userId);
@@ -686,7 +683,7 @@ export class TimeService {
       })
       .from(timeEntries)
       .leftJoin(projects, eq(projects.id, timeEntries.projectId))
-      .where(and(eq(timeEntries.organizationId, orgId), inArray(timeEntries.userId, ids), gte(timeEntries.startedAt, weekStart), lt(timeEntries.startedAt, weekEnd), isNull(timeEntries.archivedAt)))
+      .where(and(eq(timeEntries.organizationId, orgId), inArray(timeEntries.userId, ids), gte(timeEntries.startedAt, weekFrom), lt(timeEntries.startedAt, weekEnd), isNull(timeEntries.archivedAt)))
       .groupBy(timeEntries.userId, timeEntries.projectId, projects.name, projects.color, projects.kind, timeEntries.source);
     const byUser = new Map<string, typeof rows>();
     for (const row of rows) byUser.set(row.userId, [...(byUser.get(row.userId) ?? []), row]);
@@ -725,7 +722,7 @@ export class TimeService {
 
   /** Row 97: chase one person about one week. */
   async nudge(orgId: string, actor: Actor, userId: string, weekOf: string) {
-    const weekStart = startOfWeek(new Date(weekOf));
+    const { weekStart } = await this.week(orgId, weekOf);
     const board = await this.teamBoard(orgId, weekOf);
     const p = board.people.find((x) => x.userId === userId);
     if (!p) throw new NotFoundException("That person isn't on the board");
@@ -794,13 +791,21 @@ export class TimeService {
     return rows.map((e) => ({ id: e.id, kind: e.kind, note: e.note, createdAt: e.createdAt, actor: e.actor }));
   }
 
+  /** The week `weekOf` (an instant or a date) falls in, in the workspace's zone: its Monday and the instants it spans. */
+  private async week(orgId: string, weekOf: string | Date) {
+    const tz = await orgTimeZone(this.db, orgId);
+    const weekStart = weekContaining(weekOf, tz);
+    const { from, to } = zonedRange(weekStart, 7, tz);
+    return { tz, weekStart, from, to };
+  }
+
   /**
    * Row 92: once a week is approved its hours are locked - no new entries, edits
    * or deletions for that person in that week until a project manager unlocks it
    * (row 93). Rejected / submitted weeks stay editable.
    */
-  private async assertWeekUnlocked(orgId: string, userId: string, at: Date) {
-    const weekStart = startOfWeek(at);
+  private async assertWeekUnlocked(orgId: string, userId: string, at: Date | string) {
+    const weekStart = weekContaining(at, await orgTimeZone(this.db, orgId));
     const sub = await this.db.query.timesheetSubmissions.findFirst({
       where: and(eq(timesheetSubmissions.organizationId, orgId), eq(timesheetSubmissions.userId, userId), eq(timesheetSubmissions.weekStart, weekStart)),
       columns: { status: true },

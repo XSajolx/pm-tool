@@ -4,7 +4,8 @@ import { DRIZZLE } from "../../db/drizzle.module.js";
 import type { DB } from "../../db/index.js";
 import { expenses, projects, tasks, timeEntries, timesheetSubmissions, users } from "../../db/schema.js";
 import { ActivityService } from "../activity/activity.service.js";
-import { startOfWeek } from "../time/time.service.js";
+import { weekOf } from "../../common/workspace-time.js";
+import { orgTimeZone } from "../../common/workspace-time-db.js";
 import { ExpensesService } from "./expenses.service.js";
 import { InvoicesService } from "./invoices.service.js";
 import { RatesService } from "./rates.service.js";
@@ -78,7 +79,9 @@ export class UnbilledService {
         weeks.set(s.userId, set);
       }
     }
-    const approved = (r: (typeof rows)[number]) => weeks.get(r.userId)?.has(startOfWeek(r.startedAt).getTime()) ?? false;
+    // Timesheet weeks follow the workspace's zone, so an entry is matched to the week it was approved in there.
+    const tz = await orgTimeZone(this.db, orgId);
+    const approved = (r: (typeof rows)[number]) => weeks.get(r.userId)?.has(weekOf(r.startedAt, tz).getTime()) ?? false;
 
     const eligible = rows.filter((r) => !onlyApproved || approved(r));
     const waiting = rows.filter((r) => onlyApproved && !approved(r));

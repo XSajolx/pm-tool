@@ -18,7 +18,8 @@ import {
   users,
 } from "../../db/schema.js";
 import { ActivityService } from "../activity/activity.service.js";
-import { startOfWeek } from "../time/time.service.js";
+import { weekOf, zonedStart } from "../../common/workspace-time.js";
+import { orgTimeZone } from "../../common/workspace-time-db.js";
 import { StagesService } from "./stages.service.js";
 import { ChatService } from "../chat/chat.service.js";
 import { DocTemplatesService } from "../documents/doc-templates.service.js";
@@ -456,7 +457,8 @@ export class ProjectsService {
       }
     }
 
-    const weekStart = startOfWeek(new Date()).toISOString();
+    const tz = await orgTimeZone(this.db, orgId);
+    const weekStart = zonedStart(weekOf(new Date(), tz), tz).toISOString(); // this week began at Monday 00:00 in the workspace's zone
     const timeRows = await this.db
       .select({
         projectId: timeEntries.projectId,

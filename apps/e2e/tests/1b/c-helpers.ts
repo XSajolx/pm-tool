@@ -43,10 +43,14 @@ export async function addMembership(orgId: string, userId: string, role: "owner"
 
 export const DAY = 86_400_000;
 export const isoDay = (d: Date) => d.toISOString().slice(0, 10);
-/** Monday 00:00 UTC of the week containing `d` (the product's one definition of a week). */
+/** Test workspaces keep the default timezone, which decides their days and weeks (organizations.timezone). */
+export const WORKSPACE_TZ = "Asia/Dhaka";
+/** The week's Monday (as UTC midnight, how the API keys weeks) containing the calendar day `d` falls on in the workspace's zone. */
 export function mondayOf(d: Date): Date {
-  const day = (d.getUTCDay() + 6) % 7;
-  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day));
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: WORKSPACE_TZ, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(d).map((x) => [x.type, x.value]));
+  const local = new Date(Date.UTC(+p.year!, +p.month! - 1, +p.day!));
+  const day = (local.getUTCDay() + 6) % 7;
+  return new Date(local.getTime() - day * 86_400_000);
 }
 export const addDays = (d: Date, n: number) => new Date(d.getTime() + n * DAY);
 /** The run's "today" as the pinned browser sees it, as a UTC calendar day. */

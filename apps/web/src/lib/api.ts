@@ -1337,6 +1337,8 @@ export type EmploymentType = "full_time" | "part_time" | "contractor";
 export interface WorkCalendar {
   standardWeeklyHours: number;
   workingDays: number[];
+  /** IANA zone that decides days and weeks in time tracking. */
+  timezone: string;
   holidays: { id: string; date: string; name: string; kind: "holiday" | "closure" }[];
   members: { userId: string; name: string; avatarUrl: string | null; role: string; weeklyCapacityHours: number; workingDays: number[] | null; employmentType: EmploymentType }[];
 }
@@ -2529,7 +2531,8 @@ export const api = {
   createOrganization: (name: string) =>
     request<{ id: string; name: string; slug: string; role: Membership["role"] }>(
       `/auth/organizations`,
-      { method: "POST", body: JSON.stringify({ name }) },
+      // The new workspace's days and weeks follow the creator's timezone (changeable under Working hours).
+      { method: "POST", body: JSON.stringify({ name, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }) },
     ),
 
   getSpaces: () => request<SpaceTree[]>(`/spaces`),
@@ -3106,7 +3109,7 @@ export const api = {
   checkEmailService: () => request<IntegrationHealth>(`/integrations/email/check`, { method: "POST" }),
   /** Row 110 */
   getWorkCalendar: () => request<WorkCalendar>(`/time/calendar`),
-  updateWorkCalendar: (body: { standardWeeklyHours?: number; workingDays?: number[] }) => request<WorkCalendar>(`/time/calendar`, { method: "PATCH", body: JSON.stringify(body) }),
+  updateWorkCalendar: (body: { standardWeeklyHours?: number; workingDays?: number[]; timezone?: string }) => request<WorkCalendar>(`/time/calendar`, { method: "PATCH", body: JSON.stringify(body) }),
   addHoliday: (body: { date: string; name: string; kind?: "holiday" | "closure" }) => request<WorkCalendar>(`/time/calendar/holidays`, { method: "POST", body: JSON.stringify(body) }),
   removeHoliday: (id: string) => request<WorkCalendar>(`/time/calendar/holidays/${id}`, { method: "DELETE" }),
   updateMemberCalendar: (userId: string, body: { weeklyCapacityHours?: number; workingDays?: number[] | null; employmentType?: EmploymentType }) =>

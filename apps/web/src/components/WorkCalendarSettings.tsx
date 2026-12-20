@@ -80,6 +80,14 @@ export function WorkCalendarSettings({ canEdit }: { canEdit: boolean }) {
           <div className="flex items-center gap-2 text-slate-700">
             Working days <DayPicker value={data.workingDays} disabled={!canEdit} onChange={(days) => save.mutate({ workingDays: days })} />
           </div>
+          <label className="flex items-center gap-2 text-slate-700" title="Decides when a day and a week begin for timesheets, the timer, workload, leave and reminders">
+            Timezone
+            <select value={data.timezone} disabled={!canEdit} onChange={(e) => save.mutate({ timezone: e.target.value })} className={`${field} py-1`} aria-label="Workspace timezone">
+              {timeZones(data.timezone).map((z) => (
+                <option key={z} value={z}>{z.replace(/_/g, " ")}</option>
+              ))}
+            </select>
+          </label>
         </div>
       </section>
 
@@ -157,4 +165,10 @@ export function WorkCalendarSettings({ canEdit }: { canEdit: boolean }) {
       {err && <p className="mt-2 text-xs text-red-600">{err.message}</p>}
     </div>
   );
+}
+
+/** Every IANA zone the browser knows, with the current one always listed. */
+function timeZones(current: string): string[] {
+  const all = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
+  return all.includes(current) ? all : [current, ...all];
 }

@@ -54,7 +54,7 @@ const codePatchSchema = z.object({ name: z.string().min(1).max(64).optional(), c
 const submitSchema = z.object({ week: z.string().min(8), approverId: z.string().uuid().optional() });
 const decisionSchema = z.object({ approve: z.boolean(), note: z.string().max(2000).optional() });
 /** Row 110 */
-const calendarSchema = z.object({ standardWeeklyHours: z.number().int().min(0).max(168).optional(), workingDays: z.array(z.number().int().min(0).max(6)).optional() });
+const calendarSchema = z.object({ standardWeeklyHours: z.number().int().min(0).max(168).optional(), workingDays: z.array(z.number().int().min(0).max(6)).optional(), timezone: z.string().min(1).max(64).optional() });
 const holidaySchema = z.object({ date: z.string().min(8), name: z.string().trim().min(1).max(120), kind: z.enum(["holiday", "closure"]).optional() });
 const memberCalendarSchema = z.object({
   weeklyCapacityHours: z.number().int().min(0).max(168).optional(),

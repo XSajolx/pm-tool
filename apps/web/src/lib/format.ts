@@ -55,3 +55,8 @@ export function fmtDayLabel(iso: string) {
 export function isoDay(d: Date) {
   return d.toISOString().slice(0, 10);
 }
+
+/** "2026-12-21" for the calendar day `d` falls on where the browser is (not in UTC). */
+export function localIsoDay(d: Date) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}

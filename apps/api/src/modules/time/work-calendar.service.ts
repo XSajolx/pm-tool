@@ -3,6 +3,7 @@ import { and, asc, eq, gte, inArray, lt } from "drizzle-orm";
 import { DRIZZLE } from "../../db/drizzle.module.js";
 import type { DB } from "../../db/index.js";
 import { holidays, memberships, organizations } from "../../db/schema.js";
+import { DEFAULT_TIME_ZONE, isValidTimeZone } from "../../common/workspace-time.js";
 import { accessEnded } from "../auth/auth.service.js";
 
 const DAY_MS = 86_400_000;
@@ -19,13 +20,15 @@ export class WorkCalendarService {
 
   async settings(orgId: string) {
     const [org, days, members] = await Promise.all([
-      this.db.query.organizations.findFirst({ where: eq(organizations.id, orgId), columns: { standardWeeklyHours: true, workingDays: true } }),
+      this.db.query.organizations.findFirst({ where: eq(organizations.id, orgId), columns: { standardWeeklyHours: true, workingDays: true, timezone: true } }),
       this.db.query.holidays.findMany({ where: eq(holidays.organizationId, orgId), orderBy: [asc(holidays.date)] }),
       this.db.query.memberships.findMany({ where: eq(memberships.organizationId, orgId), with: { user: { columns: { id: true, name: true, avatarUrl: true } } } }),
     ]);
     return {
       standardWeeklyHours: org?.standardWeeklyHours ?? 40,
       workingDays: org?.workingDays ?? [1, 2, 3, 4, 5],
+      /** Days and weeks in time tracking follow this zone (Monday morning east of UTC is already the new week). */
+      timezone: org?.timezone ?? DEFAULT_TIME_ZONE,
       holidays: days.map((h) => ({ id: h.id, date: h.date.toISOString(), name: h.name, kind: h.kind as "holiday" | "closure" })),
       members: members
         .filter((m) => !accessEnded(m) && m.role !== "guest")
@@ -42,8 +45,12 @@ export class WorkCalendarService {
     };
   }
 
-  async updateSettings(orgId: string, dto: { standardWeeklyHours?: number; workingDays?: number[] }) {
+  async updateSettings(orgId: string, dto: { standardWeeklyHours?: number; workingDays?: number[]; timezone?: string }) {
     const patch: Record<string, unknown> = { updatedAt: new Date() };
+    if (dto.timezone !== undefined) {
+      if (!isValidTimeZone(dto.timezone)) throw new BadRequestException("Pick a timezone from the list");
+      patch.timezone = dto.timezone;
+    }
     if (dto.standardWeeklyHours !== undefined) patch.standardWeeklyHours = dto.standardWeeklyHours;
     if (dto.workingDays !== undefined) {
       const days = [...new Set(dto.workingDays)].filter((d) => d >= 0 && d <= 6).sort();

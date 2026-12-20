@@ -72,10 +72,10 @@ test("TC-75-02 Reject with a note via Enter key; requester receives the note", a
   const ws = await workspace(baseline.orgA.id, "Reject Co", "Sajol");
   const rafi = await ws.add("member", "Rafi");
   const p = await project(ws, "Riverside", [{ acct: rafi.acct }]);
-  // One instant for both: the API's weeks start Monday 00:00 UTC, and so does the page's default week. A local
-  // calendar day put the hours in the next week on Mondays 00:00-06:00 UTC+6 (failed 2026-12-21 02:00).
+  // Today's calendar day where the test runs (the workspace's zone is the host's, Asia/Dhaka), and the week of now:
+  // weeks follow the workspace's timezone, so both are the same week at any hour, Monday mornings included.
   const now = new Date();
-  const day = now.toISOString().slice(0, 10);
+  const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   await json(await rafi.api.put("time/timesheet", { data: { projectId: p.id, date: day, hours: 4 } }), "log 4 h today"); // precondition: the week has hours to send
   const week = now.toISOString();
   const sub = await json<{ id: string }>(await rafi.api.post("time/timesheet/submit", { data: { week, approverId: ws.owner.id } }), "submit week");

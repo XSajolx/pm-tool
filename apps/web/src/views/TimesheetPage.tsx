@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api.js";
 import { useAuth } from "../lib/auth.js";
-import { fmtDayLabel, fmtHours, fmtShortDate, isoDay } from "../lib/format.js";
+import { fmtDayLabel, fmtHours, fmtShortUtcDate, localIsoDay } from "../lib/format.js";
 import { cn } from "../lib/utils.js";
 import { TimesheetBoard } from "../components/TimesheetBoard.js";
 import { TimeOffPanel } from "../components/TimeOffPanel.js";
@@ -124,7 +124,7 @@ export function TimesheetPage() {
           <NavBtn onClick={() => setWeekOf(new Date(weekOf.getTime() + WEEK_MS))}>›</NavBtn>
           {weekStart && weekEnd && (
             <span className="ml-2 text-sm text-slate-600">
-              {fmtShortDate(weekStart.toISOString())} – {fmtShortDate(weekEnd.toISOString())}
+              {fmtShortUtcDate(weekStart.toISOString())} – {fmtShortUtcDate(weekEnd.toISOString())}
             </span>
           )}
           {sheet && (
@@ -222,7 +222,7 @@ export function TimesheetPage() {
                 <tr className="bg-[#fbfbfa] text-xs text-muted-foreground">
                   <th className="w-56 border-b border-r border-border px-3 py-2 text-left font-medium">Project</th>
                   {sheet.days.map((d, i) => {
-                    const isToday = isoDay(new Date(d)) === isoDay(new Date());
+                    const isToday = d.slice(0, 10) === localIsoDay(new Date()); // days are calendar dates; today is the local one
                     // Row 110: holidays and non-working days are shaded so a short week reads as intended.
                     const holiday = sheet.holidays?.find((h) => h.date.slice(0, 10) === d.slice(0, 10));
                     const offDay = sheet.workingDays ? !sheet.workingDays.includes(new Date(d).getUTCDay()) : i >= 5;
