@@ -125,14 +125,15 @@ export class ChatService {
 
   /** Row 42: "I've seen everything up to now" — the same mark every device reads. */
   async markRead(orgId: string, channelId: string, userId: string) {
-    const lastReadAt = new Date();
+    // The database's clock, not the API's: messages.created_at comes from now() in the database, and the two clocks
+    // drift by milliseconds, so a message posted right after this could otherwise sort before the mark and count as read.
     const [row] = await this.db
       .update(channelMembers)
-      .set({ lastReadAt })
+      .set({ lastReadAt: sql`now()` })
       .where(and(eq(channelMembers.channelId, channelId), eq(channelMembers.userId, userId), eq(channelMembers.organizationId, orgId)))
-      .returning({ channelId: channelMembers.channelId });
+      .returning({ channelId: channelMembers.channelId, lastReadAt: channelMembers.lastReadAt });
     if (!row) throw new ForbiddenException("Not a member of this channel");
-    return { channelId, lastReadAt };
+    return { channelId, lastReadAt: row.lastReadAt };
   }
 
   /** Row 47: tasks created from these messages, keyed by message id. */
