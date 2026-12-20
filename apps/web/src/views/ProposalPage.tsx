@@ -36,7 +36,10 @@ export function ProposalPage() {
     qc.invalidateQueries({ queryKey: ["proposals"] });
   };
   const save = useMutation({ mutationFn: (body: Parameters<typeof api.updateProposal>[1]) => api.updateProposal(proposalId, body), onSuccess: refresh });
-  const dirty = Boolean(p && sections && JSON.stringify(sections) !== JSON.stringify(p.sections));
+  // Compare field by field: the jsonb column hands objects back with its own key
+  // order, so a whole-object JSON.stringify never matches a section added here.
+  const norm = (list: ProposalSection[]) => JSON.stringify(list.map((s) => [s.key, s.title, s.body]));
+  const dirty = Boolean(p && sections && norm(sections) !== norm(p.sections));
 
   if (isError) return <NotFound what="proposal" />;
   if (!p || !sections) return <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">Loading…</div>;

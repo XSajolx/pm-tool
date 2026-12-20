@@ -10,7 +10,7 @@ import { BoardView } from "./BoardView.js";
 import { ListView } from "./ListView.js";
 import { TableView } from "./TableView.js";
 import { CalendarView } from "./CalendarView.js";
-import { GROUP_OPTIONS, SORT_OPTIONS, type GroupBy, type SortDir, type SortKey } from "../components/taskViewUtils.js";
+import { GROUP_OPTIONS, SORT_OPTIONS, groupTasks, sortTasks, type GroupBy, type SortDir, type SortKey } from "../components/taskViewUtils.js";
 import { cn } from "../lib/utils.js";
 import { recordRecent } from "../lib/recent.js";
 
@@ -163,6 +163,17 @@ export function WorkspacePage() {
       }),
     [tasks, priorityFilter, assigneeFilter, tagFilter],
   );
+  // Row 127: the export follows the on-screen order - sorted like List/Table,
+  // and in List view group by group (a task in two groups is exported once).
+  const exportRows = useMemo(() => {
+    if (view !== "list" && view !== "table") return filtered;
+    const sorted = sortTasks(filtered, sort, sortDir, statuses);
+    if (view === "table") return sorted;
+    const seen = new Set<string>();
+    return groupTasks(sorted, groupBy, statuses, members)
+      .flatMap((g) => g.tasks)
+      .filter((t) => !seen.has(t.id) && !!seen.add(t.id));
+  }, [filtered, view, sort, sortDir, groupBy, statuses, members]);
 
   return (
     <div className="flex h-screen flex-1 flex-col overflow-hidden">
@@ -215,7 +226,7 @@ export function WorkspacePage() {
           )}
           {/* Row 127: exactly the filtered set on screen */}
           <ExportCsvButton
-            rows={filtered}
+            rows={exportRows}
             filename="tasks"
             columns={[
               { header: "Reference", value: (t) => t.reference },

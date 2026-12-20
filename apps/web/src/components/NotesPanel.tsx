@@ -47,6 +47,12 @@ export function NotesPanel({ entityType, entityId }: { entityType: NoteEntity; e
       setKind("note");
       setDate(todayIso());
       refresh();
+      // Logging on a deal touches its lastActivityAt: refetch the drawer
+      // ('Last touched') and the board (stale flag) so they show it now.
+      if (entityType === "deal") {
+        qc.invalidateQueries({ queryKey: ["deal", entityId] });
+        qc.invalidateQueries({ queryKey: ["deal-board"] });
+      }
     },
   });
   const pin = useMutation({ mutationFn: api.pinNote, onSuccess: refresh });

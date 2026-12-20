@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type LinkedEntity, type LinkedFile } from "../lib/api.js";
 import { cn } from "../lib/utils.js";
+import { useAuth } from "../lib/auth.js";
 
 /**
  * Row 124: files that live in Drive / Dropbox, linked here - name, provider,
@@ -14,7 +15,10 @@ const PROVIDER: Record<LinkedFile["provider"], { label: string; icon: string }> 
   link: { label: "Link", icon: "🔗" },
 };
 
-export function LinkedFiles({ entityType, entityId, canEdit = true, compact }: { entityType: LinkedEntity; entityId: string; canEdit?: boolean; compact?: boolean }) {
+export function LinkedFiles({ entityType, entityId, canEdit: canEditProp = true, compact }: { entityType: LinkedEntity; entityId: string; canEdit?: boolean; compact?: boolean }) {
+  // The add / refresh / unlink routes are owner/admin/member only: a guest reads.
+  const { role } = useAuth();
+  const canEdit = canEditProp && !!role && role !== "guest";
   const qc = useQueryClient();
   const key = ["linked-files", entityType, entityId];
   const { data: files = [] } = useQuery({ queryKey: key, queryFn: () => api.getLinkedFiles(entityType, entityId) });

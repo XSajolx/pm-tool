@@ -37,7 +37,14 @@ export function CompanyPage() {
     return <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">Loading…</div>;
   }
 
-  const contacts = company.contacts ?? [];
+  // company.contacts are raw rows (companyId, no company/fullName): give them the
+  // /crm/contacts shape ContactDialog reads, so Edit keeps the company and the
+  // Remove prompt has a name (row 52).
+  const contacts: Contact[] = (company.contacts ?? []).map((c) => ({
+    ...c,
+    fullName: c.fullName ?? [c.firstName, c.lastName].filter(Boolean).join(" "),
+    company: c.company ?? { id: company.id, name: company.name },
+  }));
   const deals = company.deals ?? [];
   const projects = company.projects ?? [];
 

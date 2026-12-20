@@ -52,11 +52,14 @@ export function ChatPage() {
   }, [channelId, channels, navigate]);
 
   const [searchOpen, setSearchOpen] = useState(false);
-  // Ctrl/Cmd+K opens search from anywhere on the chat page.
+  // Ctrl/Cmd+K opens search from anywhere on the chat page. It stops here (the
+  // document listener runs before window), so the app-wide palette does not
+  // also open and take the focus from the chat panel's input.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
+        e.stopPropagation();
         setSearchOpen(true);
       }
     };
