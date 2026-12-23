@@ -20,12 +20,16 @@ const startSchema = z.object({
   billable: z.boolean().optional(),
 });
 
-const manualSchema = startSchema.extend({
-  projectId: z.string().uuid(),
-  startedAt: z.string().datetime(),
-  endedAt: z.string().datetime().optional(),
-  durationSeconds: z.number().int().positive().optional(),
-});
+const manualSchema = startSchema
+  .extend({
+    projectId: z.string().uuid(),
+    startedAt: z.string().datetime().optional(),
+    /** Instead of `startedAt`: a calendar day (YYYY-MM-DD); stored at that day's anchor, like a timesheet cell. */
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    endedAt: z.string().datetime().optional(),
+    durationSeconds: z.number().int().positive().optional(),
+  })
+  .refine((d) => Boolean(d.startedAt) !== Boolean(d.date), { message: "Send either startedAt or date", path: ["startedAt"] });
 
 const updateSchema = z.object({
   description: z.string().max(2000).optional(),

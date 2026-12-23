@@ -2953,10 +2953,9 @@ export const api = {
     stageId?: string;
     description?: string;
     billable?: boolean;
-    startedAt: string;
     durationSeconds?: number;
     endedAt?: string;
-  }) => request<TimeEntry>(`/time/entries`, { method: "POST", body: JSON.stringify(body) }),
+  } & ({ startedAt: string; date?: never } | { /** YYYY-MM-DD: the server anchors it like a timesheet cell. */ date: string; startedAt?: never })) => request<TimeEntry>(`/time/entries`, { method: "POST", body: JSON.stringify(body) }),
   updateTimeEntry: (
     id: string,
     body: { description?: string; billable?: boolean; durationSeconds?: number; taskId?: string | null },

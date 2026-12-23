@@ -63,7 +63,7 @@ export function QuickLogPage() {
   };
   const log = useMutation({
     mutationFn: () => {
-      return api.createTimeEntry({ projectId, description: note.trim() || undefined, startedAt: `${localToday()}T09:00:00.000Z`, durationSeconds: Math.round((hours ?? 0) * 3600) });
+      return api.createTimeEntry({ projectId, description: note.trim() || undefined, date: localToday(), durationSeconds: Math.round((hours ?? 0) * 3600) });
     },
     onSuccess: () => {
       refresh();

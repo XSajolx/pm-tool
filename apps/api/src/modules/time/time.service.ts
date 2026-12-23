@@ -35,7 +35,10 @@ export interface StartDto {
 export interface ManualEntryDto extends StartDto {
   /** Manual entries always name the project. */
   projectId: string;
-  startedAt: string;
+  /** The instant the entry starts - or, instead, `date`. */
+  startedAt?: string;
+  /** A calendar day (YYYY-MM-DD) in the workspace zone; the entry lands on that day's anchor, as a timesheet cell does. */
+  date?: string;
   /** Either an end time or a duration; duration wins if both are sent. */
   endedAt?: string;
   durationSeconds?: number;
@@ -260,7 +263,10 @@ export class TimeService {
     const userId = actor.userId;
     const project = await this.assertProjectAndTask(orgId, dto.projectId, dto.taskId, dto.stageId);
     await this.assertCanLog(orgId, actor, project);
-    const startedAt = new Date(dto.startedAt);
+    let startedAt: Date;
+    if (dto.startedAt) startedAt = new Date(dto.startedAt);
+    else if (dto.date) startedAt = dayAnchor(calendarDate(dto.date), await orgTimeZone(this.db, orgId));
+    else throw new BadRequestException("Send either startedAt or date");
     await this.assertWeekUnlocked(orgId, userId, startedAt);
     const durationSeconds =
       dto.durationSeconds ??
