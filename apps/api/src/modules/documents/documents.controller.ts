@@ -78,7 +78,7 @@ export class DocumentsController {
 
   @Post(":id/star")
   toggleStar(@Auth() auth: AuthContext, @Param("id") id: string) {
-    return this.documents.toggleStar(auth.orgId, auth.userId, id);
+    return this.documents.toggleStar(auth.orgId, { userId: auth.userId, role: auth.role }, id);
   }
 
   /** Row 70: this doc is replaced by a newer one from a date; the old one stays readable. */

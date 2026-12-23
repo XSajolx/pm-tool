@@ -290,9 +290,11 @@ export class DocumentsService {
       .onConflictDoUpdate({ target: [documentVisits.documentId, documentVisits.userId], set: { lastOpenedAt: new Date() } });
   }
 
-  async toggleStar(orgId: string, userId: string, documentId: string) {
-    // Stars are scoped by organisation: a doc outside the caller's org is "not found" either way.
-    await this.get(orgId, documentId);
+  async toggleStar(orgId: string, viewer: Viewer, documentId: string) {
+    // Stars are scoped by organisation: a doc outside the caller's org is "not found" either way;
+    // one the caller can't open (row 62) is refused like any other read.
+    await this.get(orgId, documentId, viewer);
+    const userId = viewer.userId;
     const mine = and(eq(documentStars.organizationId, orgId), eq(documentStars.documentId, documentId), eq(documentStars.userId, userId));
     const existing = await this.db.query.documentStars.findFirst({ where: mine });
     if (existing) {
