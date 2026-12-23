@@ -20,7 +20,7 @@ A token dies when revoked or when its creator stops being an active owner/admin.
 | Rate limit | 120 calls / token / minute, per API instance (not shared yet). 429 with `Retry-After`. |
 | Project limits | A project-limited token sees and touches only its projects; anything else is **404**. |
 | Attribution | Writes are recorded as the token's creator; activity feeds return `integration: { id, name }` and `requestId`, and the app shows "via <token name>". |
-| Audit | Every call made with a known token — success or failure, REST or MCP — writes one `integration_audit_log` row. Calls with a missing or unknown token answer 401 and are not stored (no workspace could read the row). |
+| Audit | Every call made with a known token — success or failure, REST or MCP — writes one `integration_audit_log` row. Calls with a missing or unknown token answer 401 and are not stored (no workspace could read the row). A revoked or orphaned token's 401s are stored at most 5 times per token per minute (per instance); the rest are dropped so a misbehaving client can't flood the log. |
 
 ### Errors
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ForbiddenException, HttpException, UnauthorizedException } from "@nestjs/common";
 import { ADMIN_A, ORG_A, SPACE_A1, harness, makeTask, uuid } from "./integration-api.fakes.js";
 import { TOKEN_PREFIX, hashToken } from "./integration-tokens.service.js";
+import { DEAD_TOKEN_AUDIT_PER_MINUTE } from "./integration-token.guard.js";
 
 describe("IntegrationTokenGuard", () => {
   it("401 without a bearer token", async () => {
@@ -21,6 +22,18 @@ describe("IntegrationTokenGuard", () => {
     const id = h.store.tokens[0]!.id;
     await h.tokens.revoke(ORG_A, id);
     await expect(h.call("list", token, {})).rejects.toBeInstanceOf(UnauthorizedException);
+  });
+
+  it("a hammered revoked token is audited only a few times a minute (no audit flood)", async () => {
+    const h = harness();
+    const token = await h.mint(ORG_A, ADMIN_A, ["tasks:read"]);
+    await h.tokens.revoke(ORG_A, h.store.tokens[0]!.id);
+    for (let i = 0; i < DEAD_TOKEN_AUDIT_PER_MINUTE + 20; i++) {
+      const r = await h.request("list", token, { method: "GET", path: "/tasks", args: [{}] });
+      expect(r.status).toBe(401);
+    }
+    expect(h.store.audit).toHaveLength(DEAD_TOKEN_AUDIT_PER_MINUTE);
+    expect(h.store.audit.every((r) => r.outcome === "unauthorized" && r.organizationId === ORG_A)).toBe(true);
   });
 
   it("401 once the creator loses admin access to the workspace", async () => {
