@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException, type OnModuleInit } from "@nestjs/common";
-import { and, desc, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, lte } from "drizzle-orm";
 import { DRIZZLE } from "../../db/drizzle.module.js";
 import type { DB } from "../../db/index.js";
 import { leaveRequests, memberships, projects, timeEntries, users } from "../../db/schema.js";
@@ -161,11 +161,12 @@ export class LeaveService implements OnModuleInit {
     const projectId = await this.ptoProjectId(orgId);
     const tz = await orgTimeZone(this.db, orgId);
     // Entries written before the workspace timezone existed sit at 09:00 UTC; the window covers both.
+    // [from, to): at UTC-9 the next day's anchor is exactly `to`, and it isn't part of this leave.
     const from = new Date(Math.min(zonedStart(row.startDate, tz).getTime(), row.startDate.getTime()));
     const to = new Date(Math.max(zonedStart(new Date(row.endDate.getTime() + DAY_MS), tz).getTime(), row.endDate.getTime() + DAY_MS));
     await this.db
       .delete(timeEntries)
-      .where(and(eq(timeEntries.organizationId, orgId), eq(timeEntries.userId, row.userId), eq(timeEntries.projectId, projectId), eq(timeEntries.source, "leave"), gte(timeEntries.startedAt, from), lte(timeEntries.startedAt, to)));
+      .where(and(eq(timeEntries.organizationId, orgId), eq(timeEntries.userId, row.userId), eq(timeEntries.projectId, projectId), eq(timeEntries.source, "leave"), gte(timeEntries.startedAt, from), lt(timeEntries.startedAt, to)));
   }
 
   /** Approved (and pending) leave per person in a window - for the team calendar. */
