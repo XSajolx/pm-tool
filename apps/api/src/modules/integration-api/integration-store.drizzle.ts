@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import { DRIZZLE } from "../../db/drizzle.module.js";
 import type { DB } from "../../db/index.js";
 import { contacts, taskAssignees, users, integrationAuditLog, integrationIdempotency, integrationTokens, lists, memberships, projects, statuses, tags, taskTags, tasks } from "../../db/schema.js";
@@ -29,7 +29,7 @@ const taskColumns = {
   contactPhone: contacts.phone,
   createdAt: tasks.createdAt,
   updatedAt: tasks.updatedAt,
-  updatedAtText: sql<string>`(${tasks.updatedAt})::text`,
+  changeXid: sql<string>`(${tasks.changeXid})::text`,
 };
 
 /** A trashed project hides everything under it (ProjectsService.trash), so its tasks and lists are out of reach. */
@@ -47,21 +47,25 @@ function taskSelect(db: DB, where: SQL | undefined) {
     .where(and(where, projectLive));
 }
 
-/** Exported so a test can assert the SQL keeps the tenant filter without a database. */
+/**
+ * The change feed. Pages on (change_xid, id), where change_xid is the id of the transaction
+ * that last wrote the row (trigger, migration 0093), and only returns rows written by
+ * transactions older than the oldest one still running. Every write not yet visible, or not
+ * yet made, therefore gets a larger change_xid than anything already returned, so a cursor
+ * never skips a task that committed late (paging on the app-clock updated_at did: TasksService
+ * stamps it before its other awaits). A long-running transaction delays the feed; it never
+ * loses rows. Exported so a test can assert the SQL without a database.
+ */
 export function buildListTasksQuery(db: DB, q: ListTasksQuery) {
-  const conds: (SQL | undefined)[] = [eq(tasks.organizationId, q.orgId)];
+  const conds: (SQL | undefined)[] = [
+    eq(tasks.organizationId, q.orgId),
+    sql`${tasks.changeXid} < pg_snapshot_xmin(pg_current_snapshot())::text::bigint`,
+  ];
   if (q.updatedSince) conds.push(gte(tasks.updatedAt, q.updatedSince));
   if (q.spaceIds) conds.push(inArray(lists.spaceId, q.spaceIds));
-  if (q.after) {
-    conds.push(
-      or(
-        gt(tasks.updatedAt, sql`${q.after.updatedAt}::timestamptz`),
-        and(eq(tasks.updatedAt, sql`${q.after.updatedAt}::timestamptz`), gt(tasks.id, q.after.id)),
-      ),
-    );
-  }
+  if (q.after) conds.push(sql`(${tasks.changeXid}, ${tasks.id}) > (${q.after.xid}::bigint, ${q.after.id}::uuid)`);
   return taskSelect(db, and(...conds))
-    .orderBy(asc(tasks.updatedAt), asc(tasks.id))
+    .orderBy(asc(tasks.changeXid), asc(tasks.id))
     .limit(q.limit);
 }
 

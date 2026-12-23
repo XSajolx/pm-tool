@@ -52,15 +52,16 @@ function webBase() {
   return (process.env.WEB_URL ?? process.env.CORS_ORIGIN ?? "http://localhost:5173").split(",")[0]!.trim().replace(/\/$/, "");
 }
 
-export function encodeCursor(row: Pick<TaskRow, "updatedAtText" | "id">) {
-  return Buffer.from(JSON.stringify({ u: row.updatedAtText, i: row.id })).toString("base64url");
+/** Opaque to clients: the (change_xid, id) keyset position of the last row returned. */
+export function encodeCursor(row: Pick<TaskRow, "changeXid" | "id">) {
+  return Buffer.from(JSON.stringify({ x: row.changeXid, i: row.id })).toString("base64url");
 }
 
-export function decodeCursor(cursor: string): { updatedAt: string; id: string } {
+export function decodeCursor(cursor: string): { xid: string; id: string } {
   try {
-    const v = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")) as { u?: unknown; i?: unknown };
-    if (typeof v.u === "string" && !Number.isNaN(Date.parse(v.u)) && z.string().uuid().safeParse(v.i).success) {
-      return { updatedAt: v.u, id: v.i as string };
+    const v = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")) as { x?: unknown; i?: unknown };
+    if (typeof v.x === "string" && /^\d{1,19}$/.test(v.x) && z.string().uuid().safeParse(v.i).success) {
+      return { xid: v.x, id: v.i as string };
     }
   } catch {
     /* fall through */

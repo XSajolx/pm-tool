@@ -37,7 +37,7 @@ erDiagram
 | token_id | uuid fk → integration_tokens, cascade | pk part 1 |
 | key | varchar(255) | `Idempotency-Key` header; pk part 2 |
 | request_hash | varchar(64) | sha256(method + concrete path + canonical JSON body) |
-| status | integer | 0 = first request still running (placeholder); then its 2xx status. Failed requests delete the row |
+| status | integer | 0 = first request still running (placeholder); then its 2xx status. Failed requests delete the row; a placeholder older than 60 s (crashed request) can be taken over by a retry |
 | response | jsonb | replayed verbatim |
 | created_at | timestamptz | a row older than 24 h is ignored; the daily job deletes it |
 
@@ -80,3 +80,11 @@ Indexes: `(organization_id, created_at desc)`, `(token_id, created_at desc)`, pa
 The FK is added `NOT VALID`: every existing row is null, so the migration skips a full-table scan of `activity_log`; new rows are still checked. No index on the column — it would only speed up deleting a workspace, which removes these rows by `organization_id` anyway.
 
 Set automatically: `ActivityService.record` reads the per-request context (AsyncLocalStorage in `apps/api/src/common/integration-context.ts`) that the gateway opens, so no write service changes its signature. Activity feeds return it as `integration: { id, name }` + `requestId`.
+
+## `tasks` (existing) — one new column, index and trigger
+
+| Column | Type | Notes |
+|---|---|---|
+| change_xid | bigint not null default 0 | id (`xid8`) of the transaction that last inserted/updated the row; stamped by the `tasks_stamp_change_xid` BEFORE INSERT OR UPDATE trigger, never by the app. Existing rows start at 0 |
+
+Index `tasks_org_change_xid_idx (organization_id, change_xid, id)`. `GET /integrations/v1/tasks` pages on `(change_xid, id)` and only returns rows with `change_xid < pg_snapshot_xmin(pg_current_snapshot())`, i.e. written by transactions older than the oldest one still running. Any write not yet visible (or not yet made) therefore sorts after everything already returned, so a cursor never skips a task that commits late. Paging on `updated_at` did: `TasksService` stamps it with the app clock before its other awaits, so a slow transaction could commit with an `updated_at` behind a cursor that had already moved on. Cost: a long-running transaction delays the feed until it ends (rows are late, never lost). Needs Postgres 13+ (`pg_current_xact_id`).

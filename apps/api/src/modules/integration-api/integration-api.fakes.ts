@@ -83,19 +83,22 @@ export class FakeStore implements IntegrationStore {
   async projectsIn(orgId: string, ids: string[]) {
     return this.projects.filter((p) => p.orgId === orgId && ids.includes(p.id) && !p.archivedAt).map((p) => ({ id: p.id, spaceId: p.spaceId }));
   }
+  /** Stand-in for pg_snapshot_xmin: rows with change_xid >= this are from transactions still running. */
+  xminHorizon: number | null = null;
   async listTasks(q: ListTasksQuery) {
-    const key = (t: TaskRow) => [t.updatedAt.getTime(), t.id] as const;
+    const cmp = (a: TaskRow, b: { changeXid: string; id: string }) => Number(a.changeXid) - Number(b.changeXid) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
     return this.tasks
       .filter((t) => t.organizationId === q.orgId && this.projectLive(t.organizationId, t.spaceId))
+      .filter((t) => this.xminHorizon === null || Number(t.changeXid) < this.xminHorizon)
       .filter((t) => !q.updatedSince || t.updatedAt >= q.updatedSince)
       .filter((t) => !q.spaceIds || q.spaceIds.includes(t.spaceId))
-      .filter((t) => {
-        if (!q.after) return true;
-        const at = Date.parse(q.after.updatedAt);
-        return t.updatedAt.getTime() > at || (t.updatedAt.getTime() === at && t.id > q.after.id);
-      })
-      .sort((a, b) => key(a)[0] - key(b)[0] || (key(a)[1] < key(b)[1] ? -1 : 1))
+      .filter((t) => !q.after || cmp(t, { changeXid: q.after.xid, id: q.after.id }) > 0)
+      .sort((a, b) => cmp(a, b))
       .slice(0, q.limit);
+  }
+  /** Like the tasks_stamp_change_xid trigger: the next transaction id for a write. */
+  nextXid() {
+    return String(++fakeXid);
   }
   async getTask(orgId: string, id: string) {
     return this.tasks.find((t) => t.organizationId === orgId && t.id === id && this.projectLive(orgId, t.spaceId)) ?? null;
@@ -186,6 +189,8 @@ export class FakeStore implements IntegrationStore {
   }
 }
 
+let fakeXid = 100;
+
 export function makeTask(over: Partial<TaskRow> & { id: string; organizationId: string; spaceId: string }): TaskRow {
   const updatedAt = over.updatedAt ?? new Date("2026-11-01T10:00:00.000Z");
   const projectByspace: Record<string, string> = { [SPACE_A1]: PROJ_A1, [SPACE_A2]: PROJ_A2, [SPACE_B1]: PROJ_B1 };
@@ -210,7 +215,7 @@ export function makeTask(over: Partial<TaskRow> & { id: string; organizationId: 
     createdAt: new Date("2026-10-01T00:00:00.000Z"),
     ...over,
     updatedAt,
-    updatedAtText: over.updatedAtText ?? updatedAt.toISOString(),
+    changeXid: over.changeXid ?? String(++fakeXid),
   };
 }
 
@@ -228,7 +233,7 @@ export function fakeServices(store: FakeStore) {
       }
       if (dto.dueDate !== undefined) t.dueDate = dto.dueDate ? new Date(dto.dueDate) : null;
       t.updatedAt = new Date("2026-11-18T12:00:00.000Z");
-      t.updatedAtText = t.updatedAt.toISOString();
+      t.changeXid = store.nextXid();
       return t;
     },
     async create(orgId: string, userId: string, dto: { listId: string; title: string; statusId?: string; parentTaskId?: string; assigneeIds?: string[]; timeEstimateMinutes?: number | null; priority?: TaskRow["priority"] }) {
@@ -250,7 +255,7 @@ export function fakeServices(store: FakeStore) {
       t.archivedAt = new Date("2026-11-18T13:00:00.000Z");
       // Mirrors TasksService.remove, which bumps updatedAt so change feeds see the trash.
       t.updatedAt = t.archivedAt;
-      t.updatedAtText = t.updatedAt.toISOString();
+      t.changeXid = store.nextXid();
       return { id, archived: true };
     },
   };

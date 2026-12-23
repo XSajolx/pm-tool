@@ -12,7 +12,7 @@
  * primary handles writes, read-replicas serve reads, and if a single org grows huge you
  * shard by `organization_id`.
  */
-import { AnyPgColumn, boolean, doublePrecision, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
+import { AnyPgColumn, bigint, boolean, doublePrecision, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
 
 /* ------------------------------------------------------------------ *
@@ -277,6 +277,13 @@ export const tasks = pgTable(
     importKey: varchar("import_key", { length: 80 }),
     createdById: uuid("created_by_id").references(() => users.id),
     ...timestamps,
+    /**
+     * Id (xid8 as bigint) of the transaction that last wrote the row, stamped by the
+     * tasks_stamp_change_xid trigger (migration 0093). The integration change feed pages on
+     * it and only returns rows below the oldest running transaction, so a task that commits
+     * late is never skipped. Never set it from the app.
+     */
+    changeXid: bigint("change_xid", { mode: "number" }).notNull().default(0),
   },
   (t) => [
     index("tasks_list_idx").on(t.listId),
@@ -290,6 +297,8 @@ export const tasks = pgTable(
     index("tasks_deal_idx").on(t.dealId),
     // Hot path: "give me this org's tasks" — org first, then list.
     index("tasks_org_list_idx").on(t.organizationId, t.listId),
+    // Integration change feed: GET /integrations/v1/tasks pages on (change_xid, id) per org.
+    index("tasks_org_change_xid_idx").on(t.organizationId, t.changeXid, t.id),
     uniqueIndex("tasks_org_reference_uq").on(t.organizationId, t.reference),
   ],
 );

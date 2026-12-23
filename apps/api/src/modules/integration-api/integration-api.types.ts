@@ -75,8 +75,8 @@ export interface TaskRow {
   contactPhone: string | null;
   createdAt: Date;
   updatedAt: Date;
-  /** updated_at as Postgres text (microsecond precision), used for the paging cursor. */
-  updatedAtText: string;
+  /** tasks.change_xid as text: id of the transaction that last wrote the row; the paging key. */
+  changeXid: string;
 }
 
 export interface ListTasksQuery {
@@ -84,7 +84,8 @@ export interface ListTasksQuery {
   updatedSince: Date | null;
   /** null = no space filter (token unrestricted and no project_ids asked for). */
   spaceIds: string[] | null;
-  after: { updatedAt: string; id: string } | null;
+  /** Keyset cursor: rows strictly after (change_xid, id). */
+  after: { xid: string; id: string } | null;
   limit: number;
 }
 

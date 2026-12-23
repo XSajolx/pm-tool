@@ -54,7 +54,7 @@ A token dies when revoked or when its creator stops being an active owner/admin.
 | `POST /projects` | `projects:write` | `{ name, client_name?, description?, color?, start_date?, end_date? }` | 201 project (as `GET /projects/:id`) |
 | `POST /projects/:id/lists` | `projects:write` | `{ name }` | 201 `{ id, name, project_id }` |
 | `POST /projects/:id/statuses` | `projects:write` | `{ name, category, color?, position? }` | 201 `{ id, name, category, position, project_id }`; `position: 0` = first (positions are 1-based after) |
-| `GET /tasks` | `tasks:read` | `updated_since?, project_ids?, cursor?, limit?` (1–200) | `{ data, has_more, next_cursor }` |
+| `GET /tasks` | `tasks:read` | `updated_since?, project_ids?, cursor?, limit?` (1–200) | `{ data, has_more, next_cursor }` — a change feed in commit order, trashed tasks included (`archived_at` set). Keep polling with the last `next_cursor`: a task changed again comes back again (dedupe by `id`, newest `updated_at` wins); a write still committing shows up on a later poll, never behind the cursor |
 | `GET /tasks/:id` | `tasks:read` | — | task |
 | `POST /tasks` | `tasks:write` | `{ list_id, title, description?, status_id? \| status_category?, parent_task_id?, assignee_ids?, estimate_minutes?, priority?, start_at?, due_at? }` | 201 task |
 | `PATCH /tasks/:id` | `tasks:write` | any of `title, description, status_id \| status_category, assignee_ids, estimate_minutes, priority, due_at` | task |

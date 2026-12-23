@@ -55,7 +55,7 @@ describe("integration API v1", () => {
   });
 
   describe("GET /tasks", () => {
-    it("lists only the token's organization, ordered by updated_at then id", async () => {
+    it("lists only the token's organization, in change order (change_xid) then id", async () => {
       const { body } = await h.call("list", tokenA, {});
       const page = body as Page;
       expect(page.data.map((t) => t.id)).toEqual([A1, A2, A3, A4]);
@@ -94,6 +94,23 @@ describe("integration API v1", () => {
       const again = (await h.call("list", tokenA, { cursor: first.next_cursor })).body as Page;
       expect(again.data).toEqual([]);
       expect(again.next_cursor).toBe(first.next_cursor);
+    });
+
+    it("a write that commits late (earlier updated_at) is not skipped by the cursor", async () => {
+      const first = (await h.call("list", tokenA, {})).body as Page;
+      // Transaction X stamps updated_at, then is still running; Y starts later and commits first.
+      const x = h.store.tasks.find((t) => t.id === A1)!;
+      const y = h.store.tasks.find((t) => t.id === A2)!;
+      x.updatedAt = T("18T10:00:00.000");
+      x.changeXid = h.store.nextXid();
+      y.updatedAt = T("18T10:00:01.000");
+      y.changeXid = h.store.nextXid();
+      h.store.xminHorizon = Number(x.changeXid); // X still running: nothing from it or later is visible yet
+      const during = (await h.call("list", tokenA, { cursor: first.next_cursor })).body as Page;
+      expect(during.data).toEqual([]);
+      h.store.xminHorizon = null; // X commits
+      const after = (await h.call("list", tokenA, { cursor: during.next_cursor })).body as Page;
+      expect(after.data.map((t) => t.id)).toEqual([A1, A2]);
     });
 
     it("filters by updated_since", async () => {
