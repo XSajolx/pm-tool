@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calendarDay, dayAnchor, dayIndex, isValidTimeZone, localDate, mondayOf, weekOf, zonedRange, zonedStart } from "./workspace-time.js";
+import { calendarDay, dayAnchor, dayIndex, isValidTimeZone, localDate, mondayOf, weekOf, weekOfKey, zonedRange, zonedStart } from "./workspace-time.js";
 
 const d = (s: string) => new Date(s);
 const iso = (x: Date) => x.toISOString();
@@ -62,5 +62,17 @@ describe("isValidTimeZone", () => {
     expect(isValidTimeZone("UTC")).toBe(true);
     expect(isValidTimeZone("Mars/Olympus")).toBe(false);
     expect(isValidTimeZone("")).toBe(false);
+  });
+});
+
+describe("weekOfKey", () => {
+  it("reads a week key the board handed out as a calendar date, not an instant (west of UTC)", () => {
+    // As an instant this is Sunday 19:00 in New York - weekOf would give the week before.
+    expect(iso(weekOf("2026-12-21T00:00:00.000Z", "America/New_York"))).toBe("2026-12-14T00:00:00.000Z");
+    expect(iso(weekOfKey("2026-12-21T00:00:00.000Z", "America/New_York"))).toBe("2026-12-21T00:00:00.000Z");
+    expect(iso(weekOfKey("2026-12-23", "Pacific/Honolulu"))).toBe("2026-12-21T00:00:00.000Z");
+  });
+  it("still places a real instant in the zone", () => {
+    expect(iso(weekOfKey("2026-12-21T03:00:00.000Z", "America/New_York"))).toBe("2026-12-14T00:00:00.000Z");
   });
 });

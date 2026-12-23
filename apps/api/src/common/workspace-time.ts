@@ -76,6 +76,16 @@ export function weekOf(input: string | Date, tz: string): Date {
   return mondayOf(calendarDay(input, tz));
 }
 
+/**
+ * The week a key the API handed out names. Week keys are calendar dates serialised as UTC midnight
+ * ("2026-12-21" or "2026-12-21T00:00:00.000Z"); read as an instant in a zone west of UTC they would
+ * fall on the Sunday before - a week early. Anything else is an instant placed in `tz`, as `weekOf`.
+ */
+export function weekOfKey(input: string, tz: string): Date {
+  if (/^\d{4}-\d{2}-\d{2}(T00:00(:00(\.0+)?)?Z)?$/.test(input)) return mondayOf(calendarDate(input));
+  return weekOf(input, tz);
+}
+
 /** [from, to) instants covering `days` calendar days from `start` (UTC midnight) in `tz`. */
 export function zonedRange(start: Date, days: number, tz: string): { from: Date; to: Date } {
   return { from: zonedStart(start, tz), to: zonedStart(new Date(start.getTime() + days * DAY_MS), tz) };

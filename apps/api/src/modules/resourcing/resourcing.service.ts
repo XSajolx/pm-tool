@@ -4,7 +4,7 @@ import { DRIZZLE } from "../../db/drizzle.module.js";
 import type { DB } from "../../db/index.js";
 import { allocations, holidays, leaveRequests, memberships, organizations, projectStages, projects, reminders, timeEntries, users } from "../../db/schema.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
-import { isValidTimeZone, mondayOf, weekOf, zonedStart } from "../../common/workspace-time.js";
+import { isValidTimeZone, mondayOf, weekOf, weekOfKey, zonedStart } from "../../common/workspace-time.js";
 import { orgTimeZone } from "../../common/workspace-time-db.js";
 import { backgroundJobsEnabled, registerJob } from "../../common/jobs.js";
 
@@ -208,7 +208,7 @@ export class ResourcingService implements OnModuleInit, OnModuleDestroy {
       const st = await this.db.query.projectStages.findFirst({ where: and(eq(projectStages.id, stageId), eq(projectStages.projectId, project.id)), columns: { id: true } });
       if (!st) throw new BadRequestException("That stage is not on this project");
     }
-    const weekStart = weekOf(dto.weekStart, await orgTimeZone(this.db, orgId));
+    const weekStart = weekOfKey(dto.weekStart, await orgTimeZone(this.db, orgId)); // a key the board handed out
     const stageWhere = stageId ? eq(allocations.stageId, stageId) : isNull(allocations.stageId);
     const where = and(eq(allocations.userId, dto.userId), eq(allocations.projectId, dto.projectId), eq(allocations.weekStart, weekStart), stageWhere);
 
@@ -236,7 +236,7 @@ export class ResourcingService implements OnModuleInit, OnModuleDestroy {
 
   /** Raw allocations for a set of people, for the grid's edit popover. */
   async allocationsFor(orgId: string, userIds: string[], fromWeek: string, weeks = 12) {
-    const start = weekOf(fromWeek, await orgTimeZone(this.db, orgId));
+    const start = weekOfKey(fromWeek, await orgTimeZone(this.db, orgId));
     const end = new Date(start.getTime() + Math.min(Math.max(weeks, 1), 26) * WEEK_MS);
     if (!userIds.length) return [];
     return this.db
