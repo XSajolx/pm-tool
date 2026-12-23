@@ -1,5 +1,6 @@
 import { Node, mergeAttributes } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
+import { API_URL } from "../../lib/api.js";
 
 /**
  * Row 13: images and files inside a doc. Both are atoms that point at an
@@ -30,6 +31,30 @@ export function fileGlyph(mime: string | null | undefined, name: string) {
   if (m.startsWith("video/")) return "🎬";
   if (m.startsWith("audio/")) return "🎵";
   return "📄";
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** http(s) or same-origin relative - never javascript:, data: or other schemes. */
+function isWebUrl(url: string | null | undefined): url is string {
+  return Boolean(url) && (/^https?:\/\//i.test(url!) || /^\/(?!\/)/.test(url!));
+}
+
+/** An uploaded attachment's URL as the API serves it: `<api>/api/files/<id>/raw`. */
+function isAppFileUrl(url: string) {
+  try {
+    const u = new URL(url, window.location.origin);
+    const api = new URL(API_URL || window.location.origin, window.location.origin);
+    return u.origin === api.origin && /^\/api\/files\/[0-9a-f-]{36}\/raw$/i.test(u.pathname);
+  } catch {
+    return false;
+  }
+}
+
+/** A pasted image is kept only when it points at an upload: an attachment id, or our own file URL. */
+export function isOwnImage(src: string | null | undefined, fileId: string | null | undefined) {
+  if (!isWebUrl(src)) return false;
+  return (fileId != null && UUID_RE.test(fileId)) || isAppFileUrl(src);
 }
 
 function ImageView({ node, updateAttributes, selected, editor }: NodeViewProps) {
@@ -72,8 +97,13 @@ export const ImageBlock = Node.create({
   },
   parseHTML() {
     // Only images this editor rendered itself (copy/paste between docs). A foreign
-    // <img> in pasted HTML is dropped: images enter a doc by upload only.
-    return [{ tag: "img.doc-image-el[src]" }, { tag: "figure[data-type=imageBlock]" }];
+    // <img> in pasted HTML is dropped: images enter a doc by upload only. The class
+    // alone is easy to forge, so the image must also name an upload or be served by us.
+    const ours = (el: HTMLElement) => (isOwnImage(el.getAttribute("src") ?? el.querySelector("img")?.getAttribute("src"), el.getAttribute("data-file-id")) ? null : false);
+    return [
+      { tag: "img.doc-image-el[src]", getAttrs: ours },
+      { tag: "figure[data-type=imageBlock]", getAttrs: ours },
+    ];
   },
   renderHTML({ HTMLAttributes }) {
     return ["img", mergeAttributes(HTMLAttributes, { class: "doc-image-el" })];
@@ -95,7 +125,8 @@ function FileView({ node, selected }: NodeViewProps) {
   const { url, name, size, mime } = node.attrs as { url: string; name: string; size: number | null; mime: string | null };
   return (
     <NodeViewWrapper className={`doc-file${selected ? " ProseMirror-selectednode" : ""}`} data-type="fileBlock" contentEditable={false}>
-      <a href={url} target="_blank" rel="noreferrer" draggable={false}>
+      {/* data-url comes from pasted HTML too: only web URLs become a link. */}
+      <a href={isWebUrl(url) ? url : undefined} target="_blank" rel="noreferrer" draggable={false}>
         <span className="doc-file-glyph">{fileGlyph(mime, name)}</span>
         <span className="doc-file-name">{name}</span>
         {size ? <span className="doc-file-size">{fmtBytes(size)}</span> : null}
