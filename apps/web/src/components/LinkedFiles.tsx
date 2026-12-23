@@ -48,7 +48,12 @@ export function LinkedFiles({ entityType, entityId, canEdit: canEditProp = true,
             return (
               <li key={f.id} className="flex items-center gap-2 py-1.5 text-sm">
                 {f.iconUrl ? <img src={f.iconUrl} alt="" className="h-4 w-4" /> : <span className="w-4 text-center text-xs" title={p.label}>{p.icon}</span>}
-                <a href={f.url} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate text-slate-800 hover:text-indigo-700 hover:underline" title={f.url}>{f.name}</a>
+                {/* Only web links are clickable: a stored javascript:/data: URL would run in our origin. */}
+                {/^https?:\/\//i.test(f.url) ? (
+                  <a href={f.url} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate text-slate-800 hover:text-indigo-700 hover:underline" title={f.url}>{f.name}</a>
+                ) : (
+                  <span className="min-w-0 flex-1 truncate text-slate-800" title={f.url}>{f.name}</span>
+                )}
                 <span className="hidden text-[11px] text-muted-foreground sm:inline">
                   {p.label}
                   {f.lastModifiedAt ? ` · modified ${new Date(f.lastModifiedAt).toLocaleDateString()}` : ""}
