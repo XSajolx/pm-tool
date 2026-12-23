@@ -16,7 +16,7 @@ A token dies when revoked or when its creator stops being an active owner/admin.
 |---|---|
 | Format | JSON, snake_case. Times ISO 8601 with offset. |
 | Request id | Every response carries `x-request-id`; quote it when reporting an issue — it is the audit row's `request_id`. |
-| Idempotency | Any REST `POST` may send `Idempotency-Key` (1–255 chars, else 400). Same key + same request (path and body) within 24 h → the first 2xx response is replayed (`Idempotent-Replayed: true`). While the first request is still running → 409 `idempotency_in_progress` (retry shortly). Same key + different path or body → 422 `idempotency_key_reused`. A failed request frees the key. Keys are per token. MCP tools do not take keys yet. |
+| Idempotency | Any REST `POST` may send `Idempotency-Key` (1–255 chars, else 400). Same key + same request (path and body) within 24 h → the first 2xx response is replayed (`Idempotent-Replayed: true`). While the first request is still running → 409 `idempotency_in_progress` (retry shortly). Same key + different path or body → 422 `idempotency_key_reused`. A failed request frees the key; a request that never finished (crash, timeout) holds it for at most 60 s, after which a retry runs it again. Keys are per token. MCP tools do not take keys yet. |
 | Rate limit | 120 calls / token / minute, per API instance (not shared yet). 429 with `Retry-After`. |
 | Project limits | A project-limited token sees and touches only its projects; anything else is **404**. |
 | Attribution | Writes are recorded as the token's creator; activity feeds return `integration: { id, name }` and `requestId`, and the app shows "via <token name>". |

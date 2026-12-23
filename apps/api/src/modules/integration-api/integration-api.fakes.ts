@@ -134,17 +134,32 @@ export class FakeStore implements IntegrationStore {
   }
   /** Set to make completeIdempotent throw (a failed save must not fail the call). */
   failIdempotentSave = false;
-  async claimIdempotent(row: { tokenId: string; key: string; requestHash: string }) {
-    if (await this.findIdempotent(row.tokenId, row.key)) return false;
-    this.idempotent.push({ ...row, status: 0, response: null, createdAt: new Date() });
-    return true;
+  /** Same rules as the Drizzle upsert; JS runs it without awaits in between, so it is atomic here too. */
+  async claimIdempotent(row: { tokenId: string; key: string; requestHash: string }, opts: { ttlMs: number; leaseMs: number }) {
+    const now = new Date(Math.max(Date.now(), this.lastClaim + 1));
+    this.lastClaim = now.getTime();
+    const hit = this.idempotent.find((r) => r.tokenId === row.tokenId && r.key === row.key);
+    if (hit) {
+      const age = now.getTime() - hit.createdAt!.getTime();
+      if (!(age > opts.ttlMs || (hit.status === 0 && age > opts.leaseMs))) return null;
+      Object.assign(hit, { requestHash: row.requestHash, status: 0, response: null, createdAt: now });
+    } else {
+      this.idempotent.push({ ...row, status: 0, response: null, createdAt: now });
+    }
+    return now.toISOString();
   }
-  async completeIdempotent(tokenId: string, key: string, status: number, response: unknown) {
+  private lastClaim = 0;
+  private held(tokenId: string, key: string, claim: string) {
+    return this.idempotent.find((r) => r.tokenId === tokenId && r.key === key && r.createdAt?.toISOString() === claim);
+  }
+  async completeIdempotent(tokenId: string, key: string, claim: string, status: number, response: unknown) {
     if (this.failIdempotentSave) throw new Error("idempotency save failed");
-    Object.assign((await this.findIdempotent(tokenId, key))!, { status, response });
+    const r = this.held(tokenId, key, claim);
+    if (r) Object.assign(r, { status, response });
   }
-  async deleteIdempotent(tokenId: string, key: string) {
-    this.idempotent = this.idempotent.filter((r) => !(r.tokenId === tokenId && r.key === key));
+  async deleteIdempotent(tokenId: string, key: string, claim: string) {
+    const r = this.held(tokenId, key, claim);
+    this.idempotent = this.idempotent.filter((x) => x !== r);
   }
   async insertAudit(row: AuditRow) {
     if (this.failAudit) throw new Error("audit insert failed");

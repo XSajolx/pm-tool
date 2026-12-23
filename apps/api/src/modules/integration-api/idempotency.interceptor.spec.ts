@@ -1,4 +1,6 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
+import { canonicalJson } from "./idempotency.interceptor.js";
 import { ADMIN_A, ORG_A, SPACE_A1, harness, makeTask, uuid } from "./integration-api.fakes.js";
 
 const T1 = uuid(1);
@@ -68,6 +70,59 @@ describe("Idempotency-Key", () => {
     h.store.idempotent[0]!.createdAt = new Date(Date.now() - 25 * 60 * 60 * 1000);
     await h.request("comment", token, post({ body: "hi" }, "old"));
     expect(h.svc.calls.comment).toHaveLength(2);
+  });
+
+  it("a pending claim past its lease (crashed request) is taken over instead of 409 for 24 h", async () => {
+    const h = seeded();
+    const token = await h.mint(ORG_A, ADMIN_A, ["comments:write"]);
+    const tokenId = h.store.tokens[0]!.id;
+    const requestHash = createHash("sha256").update(`POST /api/integrations/v1/tasks/${T1}/comments\n${canonicalJson({ body: "hi" })}`).digest("hex");
+    h.store.idempotent.push({ tokenId, key: "crashed", requestHash, status: 0, response: null, createdAt: new Date(Date.now() - 30_000) });
+    expect((await h.request("comment", token, post({ body: "hi" }, "crashed"))).status).toBe(409);
+    h.store.idempotent[0]!.createdAt = new Date(Date.now() - 2 * 60_000);
+    const r = await h.request("comment", token, post({ body: "hi" }, "crashed"));
+    expect(r.status).toBe(201);
+    expect(h.svc.calls.comment).toHaveLength(1);
+    const again = await h.request("comment", token, post({ body: "hi" }, "crashed"));
+    expect(again.headers["idempotent-replayed"]).toBe("true");
+  });
+
+  it("two concurrent retries of an expired key run the handler once", async () => {
+    const h = seeded();
+    const token = await h.mint(ORG_A, ADMIN_A, ["comments:write"]);
+    await h.request("comment", token, post({ body: "hi" }, "exp"));
+    h.store.idempotent[0]!.createdAt = new Date(Date.now() - 25 * 60 * 60 * 1000);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const create = h.svc.comments.create.bind(h.svc.comments);
+    h.svc.comments.create = async (...a: Parameters<typeof create>) => { await gate; return create(...a); };
+    // Both retries read the expired row before either claims it (the old delete-then-claim race).
+    const stale = { ...h.store.idempotent[0]! };
+    const find = h.store.findIdempotent.bind(h.store);
+    let reads = 0;
+    h.store.findIdempotent = async (...x: Parameters<typeof find>) => (reads++ < 2 ? { ...stale } : find(...x));
+    const a = h.request("comment", token, post({ body: "hi" }, "exp"));
+    await new Promise((r) => setTimeout(r, 10)); // a has claimed and is inside the handler
+    const b = h.request("comment", token, post({ body: "hi" }, "exp"));
+    await new Promise((r) => setTimeout(r, 10));
+    release();
+    const statuses = [(await a).status, (await b).status].sort();
+    expect(statuses).toEqual([201, 409]);
+    expect(h.svc.calls.comment).toHaveLength(2); // the original call + exactly one re-run
+  });
+
+  it("a request whose claim was taken over cannot overwrite or free the new claim", async () => {
+    const h = seeded();
+    const token = await h.mint(ORG_A, ADMIN_A, ["comments:write"]);
+    const tokenId = h.store.tokens[0]!.id;
+    const old = await h.store.claimIdempotent({ tokenId, key: "k", requestHash: "h" }, { ttlMs: 1e9, leaseMs: 60_000 });
+    h.store.idempotent[0]!.createdAt = new Date(Date.now() - 2 * 60_000);
+    const fresh = await h.store.claimIdempotent({ tokenId, key: "k", requestHash: "h" }, { ttlMs: 1e9, leaseMs: 60_000 });
+    expect(fresh).not.toBeNull();
+    await h.store.completeIdempotent(tokenId, "k", old!, 201, { stale: true });
+    await h.store.deleteIdempotent(tokenId, "k", old!);
+    expect(h.store.idempotent).toMatchObject([{ status: 0, response: null }]);
+    expect(token).toBeTruthy();
   });
 
   it("a key longer than 255 characters is 400", async () => {

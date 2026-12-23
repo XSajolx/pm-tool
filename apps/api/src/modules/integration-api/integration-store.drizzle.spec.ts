@@ -3,7 +3,7 @@ import { Reflector } from "@nestjs/core";
 import { db } from "../../db/index.js";
 import { ROLES } from "../auth/auth.decorators.js";
 import { IntegrationTokensController } from "./integration-tokens.controller.js";
-import { buildGetTaskQuery, buildListTasksQuery } from "./integration-store.drizzle.js";
+import { buildClaimIdempotentQuery, buildGetTaskQuery, buildListTasksQuery } from "./integration-store.drizzle.js";
 import { ORG_A, uuid } from "./integration-api.fakes.js";
 
 // The client is lazy (vitest.config points it at a closed port): toSQL() never connects.
@@ -31,6 +31,17 @@ describe("Drizzle store SQL keeps the tenant boundary", () => {
     const { sql, params } = buildGetTaskQuery(db, ORG_A, uuid(9)).toSQL();
     expect(sql).toMatch(/where \(\("tasks"\."organization_id" = \$1 and "tasks"\."id" = \$2\) and \("projects"\."id" is null or "projects"\."archived_at" is null\)\)/);
     expect(params.slice(0, 2)).toEqual([ORG_A, uuid(9)]);
+  });
+});
+
+describe("idempotency claim", () => {
+  it("is one upsert that only takes over expired or lease-expired pending rows", () => {
+    const { sql, params } = buildClaimIdempotentQuery(db, { tokenId: uuid(1), key: "k", requestHash: "h" }, { ttlMs: 86_400_000, leaseMs: 60_000 }).toSQL();
+    expect(sql).toMatch(/^insert into "integration_idempotency"/);
+    expect(sql).toContain('on conflict ("token_id","key") do update set');
+    expect(sql).toMatch(/where "integration_idempotency"\."created_at" < now\(\) - make_interval\(secs => \$\d+\) or \("integration_idempotency"\."status" = 0 and "integration_idempotency"\."created_at" < now\(\) - make_interval\(secs => \$\d+\)\)/);
+    expect(params).toEqual(expect.arrayContaining([86_400, 60]));
+    expect(sql).toMatch(/returning \(("integration_idempotency"\.)?"created_at"\)::text$/);
   });
 });
 

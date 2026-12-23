@@ -69,6 +69,29 @@ export function buildGetTaskQuery(db: DB, orgId: string, id: string) {
   return taskSelect(db, and(eq(tasks.organizationId, orgId), eq(tasks.id, id))).limit(1);
 }
 
+/**
+ * One statement, so two retries of an expired or abandoned key can't both win: the upsert
+ * row-locks the existing key, and the loser re-checks setWhere against the winner's fresh row.
+ */
+export function buildClaimIdempotentQuery(db: DB, row: { tokenId: string; key: string; requestHash: string }, opts: { ttlMs: number; leaseMs: number }) {
+  const t = integrationIdempotency;
+  return db
+    .insert(t)
+    .values({ tokenId: row.tokenId, key: row.key, requestHash: row.requestHash, status: 0, response: null })
+    .onConflictDoUpdate({
+      target: [t.tokenId, t.key],
+      set: { requestHash: row.requestHash, status: 0, response: null, createdAt: sql`now()` },
+      setWhere: sql`${t.createdAt} < now() - make_interval(secs => ${opts.ttlMs / 1000}) or (${t.status} = 0 and ${t.createdAt} < now() - make_interval(secs => ${opts.leaseMs / 1000}))`,
+    })
+    .returning({ claim: sql<string>`(${t.createdAt})::text` });
+}
+
+/** The row still holds this request's claim (a takeover re-stamps created_at). */
+function heldClaim(tokenId: string, key: string, claim: string) {
+  const t = integrationIdempotency;
+  return and(eq(t.tokenId, tokenId), eq(t.key, key), sql`${t.createdAt} = ${claim}::timestamptz`);
+}
+
 @Injectable()
 export class DrizzleIntegrationStore implements IntegrationStore {
   constructor(@Inject(DRIZZLE) private readonly db: DB) {}
@@ -185,24 +208,17 @@ export class DrizzleIntegrationStore implements IntegrationStore {
     return row ?? null;
   }
 
-  async claimIdempotent(row: { tokenId: string; key: string; requestHash: string }) {
-    const won = await this.db
-      .insert(integrationIdempotency)
-      .values({ tokenId: row.tokenId, key: row.key, requestHash: row.requestHash, status: 0, response: null })
-      .onConflictDoNothing()
-      .returning({ key: integrationIdempotency.key });
-    return won.length > 0;
+  async claimIdempotent(row: { tokenId: string; key: string; requestHash: string }, opts: { ttlMs: number; leaseMs: number }) {
+    const won = await buildClaimIdempotentQuery(this.db, row, opts);
+    return won[0]?.claim ?? null;
   }
 
-  async completeIdempotent(tokenId: string, key: string, status: number, response: unknown) {
-    await this.db
-      .update(integrationIdempotency)
-      .set({ status, response })
-      .where(and(eq(integrationIdempotency.tokenId, tokenId), eq(integrationIdempotency.key, key)));
+  async completeIdempotent(tokenId: string, key: string, claim: string, status: number, response: unknown) {
+    await this.db.update(integrationIdempotency).set({ status, response }).where(heldClaim(tokenId, key, claim));
   }
 
-  async deleteIdempotent(tokenId: string, key: string) {
-    await this.db.delete(integrationIdempotency).where(and(eq(integrationIdempotency.tokenId, tokenId), eq(integrationIdempotency.key, key)));
+  async deleteIdempotent(tokenId: string, key: string, claim: string) {
+    await this.db.delete(integrationIdempotency).where(heldClaim(tokenId, key, claim));
   }
 
   async insertAudit(row: AuditRow) {
