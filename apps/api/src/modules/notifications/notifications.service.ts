@@ -481,6 +481,22 @@ export class NotificationsService {
    * Row 75: approvals
    * ---------------------------------------------------------------- */
 
+  /**
+   * Row 77: may this viewer open the doc (project team *and* a restricted doc's access list)?
+   * Registered by DocumentsService - it can't be injected here, it depends on notifications.
+   */
+  private docAccess: ((orgId: string, viewer: { userId: string; role: string }, docId: string) => Promise<boolean>) | null = null;
+
+  registerDocAccess(check: (orgId: string, viewer: { userId: string; role: string }, docId: string) => Promise<boolean>) {
+    this.docAccess = check;
+  }
+
+  /** Fails closed when no check is registered. */
+  async canOpenDoc(orgId: string, viewer: { userId: string; role: string }, docId: string) {
+    if (!this.docAccess) return false;
+    return this.docAccess(orgId, viewer, docId).catch(() => false);
+  }
+
   private readonly approvalHandlers = new Map<ApprovalKind, ApprovalHandler>();
 
   /** Domain services register how a kind gets decided (called from their onModuleInit). */

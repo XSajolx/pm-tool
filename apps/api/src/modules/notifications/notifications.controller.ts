@@ -113,7 +113,10 @@ export class NotificationsController {
     const notFound = `${dto.entityType === "task" ? "Task" : dto.entityType === "document" ? "Document" : "Project"} not found`;
     try {
       if (dto.entityType === "task") await this.access.assertTask(auth.orgId, auth, dto.entityId);
-      else if (projectId) await this.access.assertProject(auth.orgId, auth, projectId);
+      else if (dto.entityType === "document") {
+        // The doc's own rule: project team, or a restricted doc's access list - not just the project.
+        if (!(await this.notifications.canOpenDoc(auth.orgId, auth, dto.entityId))) throw new NotFoundException(notFound);
+      } else if (projectId) await this.access.assertProject(auth.orgId, auth, projectId);
     } catch {
       throw new NotFoundException(notFound);
     }

@@ -428,6 +428,11 @@ export class DocumentsService {
   onModuleInit() {
     // Row 23: a doc's live room is open only to people who can open the doc.
     this.gateway.registerDocAccess((userId, docId) => this.canOpen(userId, docId));
+    // Row 77: following a doc fans its activity out to you - only for docs you can open.
+    this.notifications.registerDocAccess(async (orgId, viewer, docId) => {
+      await this.get(orgId, docId, { userId: viewer.userId, role: viewer.role as Viewer["role"] });
+      return true;
+    });
     this.notifications.registerApproval("doc_review", (d) =>
       this.decideReview(d.orgId, { userId: d.userId, role: d.role as Viewer["role"] }, d.entityId, d.approve, d.note),
     );
