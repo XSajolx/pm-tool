@@ -143,7 +143,7 @@ export class IntegrationApiService {
   }
 
   async patchTask(ctx: IntegrationContext, id: string, dto: PatchTaskDto) {
-    const row = await this.visibleTask(ctx, id);
+    const row = await this.visibleTask(ctx, id, { live: true });
     const patch: UpdateTaskDto = {};
     if (dto.status_id || dto.status_category) patch.statusId = await this.resolveStatus(ctx.orgId, row.spaceId, dto);
     if (dto.assignee_ids) patch.assigneeIds = await this.assertMembers(ctx.orgId, dto.assignee_ids);
@@ -159,14 +159,14 @@ export class IntegrationApiService {
   }
 
   async addComment(ctx: IntegrationContext, id: string, body: string) {
-    await this.visibleTask(ctx, id);
+    await this.visibleTask(ctx, id, { live: true });
     const c = await this.comments.create(ctx.orgId, ctx.actorId, id, { body });
     setAuditEntity("comment", c.id);
     return { id: c.id, task_id: id, body: c.body, created_at: c.createdAt.toISOString() };
   }
 
   async addLink(ctx: IntegrationContext, id: string, link: { url: string; title?: string }) {
-    await this.visibleTask(ctx, id);
+    await this.visibleTask(ctx, id, { live: true });
     // The inserted row itself: re-listing and taking the last could return a concurrent request's link.
     const added = await this.linkedFiles.addOne(ctx.orgId, ctx.actorId, { entityType: "task", entityId: id, url: link.url, name: link.title ?? null });
     setAuditEntity("link", added.id);
@@ -197,11 +197,17 @@ export class IntegrationApiService {
     return unique;
   }
 
-  /** 404 for a task in another org or outside the token's projects: never reveal it exists. */
-  async visibleTask(ctx: IntegrationContext, id: string) {
+  /**
+   * 404 for a task in another org or outside the token's projects: never reveal it exists.
+   * Reads still see trashed tasks (GET /tasks reports archived_at); writes pass
+   * `{ live: true }` so a trashed task can't be edited, commented on, re-trashed
+   * (which would re-stamp archived_at) or used as a parent.
+   */
+  async visibleTask(ctx: IntegrationContext, id: string, opts: { live?: boolean } = {}) {
     const row = await this.store.getTask(ctx.orgId, id);
     if (!row || row.organizationId !== ctx.orgId) throw new NotFoundException("Task not found");
     if (ctx.projectIds && (!row.projectId || !ctx.projectIds.includes(row.projectId))) throw new NotFoundException("Task not found");
+    if (opts.live && row.archivedAt) throw new NotFoundException("Task not found");
     return row;
   }
 }

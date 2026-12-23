@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ADMIN_A, MEMBER_A, ORG_A, ORG_B, ADMIN_B, PROJ_A1, PROJ_A2, SPACE_A1, harness, makeTask, uuid } from "./integration-api.fakes.js";
+import { ADMIN_A, MEMBER_A, ORG_A, ORG_B, ADMIN_B, PROJ_A1, PROJ_A2, SPACE_A1, SPACE_A2, harness, makeTask, uuid } from "./integration-api.fakes.js";
 
 const LIST_A1 = uuid(400);
 const LIST_A2 = uuid(401);
@@ -47,6 +47,43 @@ describe("integration write routes", () => {
     const r = await h.request("createTask", token, create({ list_id: LIST_A1, title: "x", parent_task_id: uuid(11) }));
     expect(r.status).toBe(400);
     expect(r.body).toMatchObject({ code: "subtask_depth" });
+  });
+
+  it("parent_task_id in another list is 400 parent_list_mismatch and creates nothing", async () => {
+    const h = seeded();
+    h.store.tasks.push(makeTask({ id: uuid(12), organizationId: ORG_A, spaceId: SPACE_A2, listId: LIST_A2, projectId: PROJ_A2 }));
+    const token = await h.mint(ORG_A, ADMIN_A, ["tasks:write"]);
+    const r = await h.request("createTask", token, create({ list_id: LIST_A1, title: "x", parent_task_id: uuid(12) }));
+    expect(r.status).toBe(400);
+    expect(r.body).toMatchObject({ code: "parent_list_mismatch" });
+    expect(h.svc.calls.createTask).toHaveLength(0);
+    const ok = await h.request("createTask", token, create({ list_id: LIST_A2, title: "y", parent_task_id: uuid(12) }));
+    expect(ok.status).toBe(201);
+  });
+
+  it("a trashed parent is 404", async () => {
+    const h = seeded();
+    h.store.tasks.push(makeTask({ id: uuid(13), organizationId: ORG_A, spaceId: SPACE_A1, listId: LIST_A1, projectId: PROJ_A1, archivedAt: new Date("2026-11-02T00:00:00Z") }));
+    const token = await h.mint(ORG_A, ADMIN_A, ["tasks:write"]);
+    const r = await h.request("createTask", token, create({ list_id: LIST_A1, title: "x", parent_task_id: uuid(13) }));
+    expect(r.status).toBe(404);
+    expect(h.svc.calls.createTask).toHaveLength(0);
+  });
+
+  it("writes on a trashed task are 404; reading it still works", async () => {
+    const h = seeded();
+    h.store.tasks.push(makeTask({ id: uuid(24), organizationId: ORG_A, spaceId: SPACE_A1, listId: LIST_A1, projectId: PROJ_A1 }));
+    const token = await h.mint(ORG_A, ADMIN_A, ["tasks:write", "tasks:read", "comments:write"]);
+    expect((await h.request("trashTask", token, { method: "DELETE", path: "/tasks/:id", args: [uuid(24)] })).status).toBe(200);
+    const archivedAt = h.store.tasks.find((t) => t.id === uuid(24))!.archivedAt;
+    expect((await h.request("trashTask", token, { method: "DELETE", path: "/tasks/:id", args: [uuid(24)] })).status).toBe(404);
+    expect((await h.request("patch", token, { method: "PATCH", path: "/tasks/:id", args: [uuid(24), { title: "t" }] })).status).toBe(404);
+    expect((await h.request("comment", token, { method: "POST", path: "/tasks/:id/comments", args: [uuid(24), { body: "c" }] })).status).toBe(404);
+    expect((await h.request("link", token, { method: "POST", path: "/tasks/:id/links", args: [uuid(24), { url: "https://x.test" }] })).status).toBe(404);
+    expect(h.svc.calls.remove).toHaveLength(1);
+    expect(h.svc.calls.update.length + h.svc.calls.comment.length + h.svc.calls.link.length).toBe(0);
+    expect(h.store.tasks.find((t) => t.id === uuid(24))!.archivedAt).toBe(archivedAt);
+    expect((await h.request("get", token, { method: "GET", path: "/tasks/:id", args: [uuid(24)] })).status).toBe(200);
   });
 
   it("assignee outside the org is 400 unknown_assignees and creates nothing", async () => {

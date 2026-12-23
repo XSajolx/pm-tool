@@ -105,8 +105,12 @@ export class IntegrationWriteService {
     const list = await this.store.listScope(ctx.orgId, dto.list_id);
     if (!list || (ctx.projectIds && (!list.projectId || !ctx.projectIds.includes(list.projectId)))) throw new NotFoundException("List not found");
     if (dto.parent_task_id) {
-      const parent = await this.api.visibleTask(ctx, dto.parent_task_id);
+      // A trashed parent is 404 like any other write target.
+      const parent = await this.api.visibleTask(ctx, dto.parent_task_id, { live: true });
       if (parent.parentTaskId) throw new BadRequestException({ code: "subtask_depth", message: "Subtasks can only go one level deep" });
+      // Subtasks live in their parent's list (moves carry them along), so a cross-list or
+      // cross-project parent would orphan the subtask from its parent's views and scope.
+      if (parent.listId !== list.id) throw new BadRequestException({ code: "parent_list_mismatch", message: "parent_task_id must be a task in list_id" });
     }
     const assigneeIds = dto.assignee_ids ? await this.api.assertMembers(ctx.orgId, dto.assignee_ids) : undefined;
     const statusId = dto.status_id || dto.status_category ? await this.api.resolveStatus(ctx.orgId, list.spaceId, dto) : undefined;
@@ -128,7 +132,7 @@ export class IntegrationWriteService {
   }
 
   async trashTask(ctx: IntegrationContext, id: string) {
-    await this.api.visibleTask(ctx, id);
+    await this.api.visibleTask(ctx, id, { live: true });
     await this.tasks.remove(ctx.orgId, ctx.actorId, id);
     setAuditEntity("task", id);
     return { id, trashed: true };
