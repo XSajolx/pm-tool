@@ -242,9 +242,9 @@ export function fakeServices(store: FakeStore) {
     },
   };
   const linkedFiles = {
-    async add(orgId: string, userId: string, dto: { entityType: string; entityId: string; url: string; name?: string | null }) {
+    async addOne(orgId: string, userId: string, dto: { entityType: string; entityId: string; url: string; name?: string | null }) {
       calls.link.push([orgId, userId, dto]);
-      return [{ id: uuid(8001), url: dto.url, name: dto.name ?? "link" }];
+      return { id: uuid(8001), url: dto.url, name: dto.name ?? "link" };
     },
   };
   const members = [

@@ -167,8 +167,8 @@ export class IntegrationApiService {
 
   async addLink(ctx: IntegrationContext, id: string, link: { url: string; title?: string }) {
     await this.visibleTask(ctx, id);
-    const all = await this.linkedFiles.add(ctx.orgId, ctx.actorId, { entityType: "task", entityId: id, url: link.url, name: link.title ?? null });
-    const added = all[all.length - 1]!;
+    // The inserted row itself: re-listing and taking the last could return a concurrent request's link.
+    const added = await this.linkedFiles.addOne(ctx.orgId, ctx.actorId, { entityType: "task", entityId: id, url: link.url, name: link.title ?? null });
     setAuditEntity("link", added.id);
     return { id: added.id, task_id: id, url: added.url, title: added.name };
   }
