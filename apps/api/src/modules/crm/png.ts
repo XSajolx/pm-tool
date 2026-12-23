@@ -9,8 +9,12 @@ export interface RgbImage {
 
 const SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const CHANNELS: Record<number, number> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
-/** Large enough for any drawn signature; stops a crafted file from asking for gigabytes. */
-const MAX_PIXELS = 4_000_000;
+/**
+ * Large enough for any drawn signature (a wide pad at 2x DPR is under 1M); stops a crafted file
+ * from asking for gigabytes. Inflate is capped at exactly what these dimensions need, so a tiny
+ * IDAT can't expand into a decompression bomb either (the signer is outside the workspace).
+ */
+const MAX_PIXELS = 2_000_000;
 
 function paeth(a: number, b: number, c: number) {
   const p = a + b - c;
@@ -55,9 +59,11 @@ export function decodePng(bytes: Buffer): RgbImage | null {
     if (!channels || depth !== 8 || interlace !== 0 || !width || !height || width * height > MAX_PIXELS) return null;
     if (type === 3 && !palette) return null;
 
-    const raw = inflateSync(Buffer.concat(idat));
     const stride = width * channels;
-    if (raw.length < height * (stride + 1)) return null;
+    const expected = height * (stride + 1);
+    // Throws (→ null) once the output would pass what the header declared.
+    const raw = inflateSync(Buffer.concat(idat), { maxOutputLength: expected });
+    if (raw.length < expected) return null;
     const px = Buffer.alloc(height * stride);
     for (let y = 0; y < height; y++) {
       const filter = raw[y * (stride + 1)]!;

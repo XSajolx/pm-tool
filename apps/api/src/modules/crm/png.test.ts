@@ -33,6 +33,24 @@ describe("decodePng", () => {
     expect(decodePng(Buffer.from("not a png"))).toBeNull();
     expect(pngFromDataUrl("data:image/jpeg;base64,AAAA")).toBeNull();
   });
+  it("refuses image data that inflates past what the header declares (decompression bomb)", () => {
+    // A 1x1 RGB header (4 bytes of scanline) over 50 MB of zeros that deflate to ~50 KB.
+    const ihdr = Buffer.alloc(13);
+    ihdr.writeUInt32BE(1, 0);
+    ihdr.writeUInt32BE(1, 4);
+    ihdr[8] = 8;
+    ihdr[9] = 2;
+    const bomb = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      chunk("IHDR", ihdr),
+      chunk("IDAT", deflateSync(Buffer.alloc(50 * 1024 * 1024))),
+      chunk("IEND", Buffer.alloc(0)),
+    ]);
+    expect(decodePng(bomb)).toBeNull();
+  });
+  it("refuses dimensions past the signature-size cap", () => {
+    expect(decodePng(png(2000, 1001, 0, []))).toBeNull();
+  });
 });
 
 describe("renderPdf with a section image", () => {
