@@ -97,6 +97,19 @@ describe("integration write routes", () => {
     expect(h.svc.calls.remove).toEqual([[ORG_A, ADMIN_A, uuid(20)]]);
   });
 
+  it("a trashed task shows up for pollers (updated_at moves with archived_at)", async () => {
+    const h = seeded();
+    h.store.tasks.push(makeTask({ id: uuid(23), organizationId: ORG_A, spaceId: SPACE_A1, listId: LIST_A1, projectId: PROJ_A1 }));
+    const token = await h.mint(ORG_A, ADMIN_A, ["tasks:write", "tasks:read"]);
+    await h.request("trashTask", token, { method: "DELETE", path: "/tasks/:id", args: [uuid(23)] });
+    const since = "2026-11-18T00:00:00.000Z";
+    const r = await h.request("list", token, { method: "GET", path: "/tasks", args: [{ updated_since: since }] });
+    expect(r.status).toBe(200);
+    const data = (r.body as { data: { id: string; archived_at: string | null }[] }).data;
+    expect(data.map((t) => t.id)).toEqual([uuid(23)]);
+    expect(data[0]!.archived_at).not.toBeNull();
+  });
+
   it("PATCH accepts title, assignees, estimate and priority", async () => {
     const h = seeded();
     h.store.tasks.push(makeTask({ id: uuid(21), organizationId: ORG_A, spaceId: SPACE_A1, listId: LIST_A1, projectId: PROJ_A1 }));

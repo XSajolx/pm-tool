@@ -228,7 +228,10 @@ export function fakeServices(store: FakeStore) {
     async remove(orgId: string, actorId: string, id: string) {
       calls.remove.push([orgId, actorId, id]);
       const t = store.tasks.find((x) => x.id === id && x.organizationId === orgId)!;
-      t.archivedAt = new Date();
+      t.archivedAt = new Date("2026-11-18T13:00:00.000Z");
+      // Mirrors TasksService.remove, which bumps updatedAt so change feeds see the trash.
+      t.updatedAt = t.archivedAt;
+      t.updatedAtText = t.updatedAt.toISOString();
       return { id, archived: true };
     },
   };
