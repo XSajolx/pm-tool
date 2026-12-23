@@ -102,7 +102,16 @@ export class TasksController {
   @Patch("bulk")
   @Roles("owner", "admin", "member")
   @UsePipes(new ZodValidationPipe(bulkUpdateSchema))
-  bulk(@Auth() auth: AuthContext, @Body() dto: BulkUpdateDto) {
+  async bulk(@Auth() auth: AuthContext, @Body() dto: BulkUpdateDto) {
+    // Moving tasks into a list needs the same contributor rights as creating one there.
+    if (dto.patch.listId) {
+      try {
+        await this.access.assertCanContributeList(auth.orgId, auth, dto.patch.listId);
+      } catch (e) {
+        if (e instanceof NotFoundException) throw new NotFoundException("Target list not found");
+        throw e;
+      }
+    }
     // Row 85: the same per-task check as PATCH :id; a task you can't see stays "not found".
     return this.tasks.bulkUpdate(auth.orgId, auth.userId, dto, async (id) => {
       try {
