@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Put, UsePipes } from "@nestjs/common";
+import { Body, Controller, Delete, Get, NotFoundException, Param, Patch, Post, Put, UsePipes } from "@nestjs/common";
+import { ProjectAccessService } from "../access/project-access.service.js";
 import { z } from "zod";
 import { ZodValidationPipe } from "../../common/zod-validation.pipe.js";
 import { DocTemplatesService } from "./doc-templates.service.js";
@@ -16,7 +17,10 @@ const schema = z.object({
 /** Row 68 */
 @Controller("doc-templates")
 export class DocTemplatesController {
-  constructor(private readonly templates: DocTemplatesService) {}
+  constructor(
+    private readonly templates: DocTemplatesService,
+    private readonly access: ProjectAccessService,
+  ) {}
 
   @Get()
   list(@Auth() auth: AuthContext) {
@@ -52,7 +56,10 @@ export class DocTemplatesController {
   /** Create the kit's docs under a project (skips titles that already exist). */
   @Post("apply/:projectId")
   @Roles("owner", "admin", "member")
-  apply(@Auth() auth: AuthContext, @Param("projectId") projectId: string, @Body() body: { templateIds?: string[] }) {
+  async apply(@Auth() auth: AuthContext, @Param("projectId") projectId: string, @Body() body: { templateIds?: string[] }) {
+    // Filing docs under a project takes contributor rights on it (project viewers are read-only).
+    if (!/^[0-9a-f-]{36}$/i.test(projectId)) throw new NotFoundException("Project not found");
+    await this.access.assertCanContribute(auth.orgId, auth, projectId);
     return this.templates.applyKit(auth.orgId, auth.userId, projectId, { templateIds: body?.templateIds, onlyInKit: !body?.templateIds });
   }
 }
