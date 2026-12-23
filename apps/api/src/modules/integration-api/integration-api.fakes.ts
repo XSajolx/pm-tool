@@ -44,11 +44,15 @@ export class FakeStore implements IntegrationStore {
   tokens: IntegrationTokenRow[] = [];
   tasks: TaskRow[] = [];
   statuses: FakeStatus[] = [];
-  projects = [
-    { id: PROJ_A1, orgId: ORG_A, spaceId: SPACE_A1 as string | null },
-    { id: PROJ_A2, orgId: ORG_A, spaceId: SPACE_A2 as string | null },
-    { id: PROJ_B1, orgId: ORG_B, spaceId: SPACE_B1 as string | null },
+  projects: { id: string; orgId: string; spaceId: string | null; archivedAt?: Date | null }[] = [
+    { id: PROJ_A1, orgId: ORG_A, spaceId: SPACE_A1 },
+    { id: PROJ_A2, orgId: ORG_A, spaceId: SPACE_A2 },
+    { id: PROJ_B1, orgId: ORG_B, spaceId: SPACE_B1 },
   ];
+  /** Mirrors the Drizzle store's projectLive filter: a trashed project hides its lists and tasks. */
+  private projectLive(orgId: string, spaceId: string) {
+    return !this.projects.some((p) => p.orgId === orgId && p.spaceId === spaceId && p.archivedAt);
+  }
   tags = new Map<string, string[]>();
   activeCreators = new Set([`${ORG_A}:${ADMIN_A}`, `${ORG_B}:${ADMIN_B}`]);
   touches: { id: string; at: Date }[] = [];
@@ -77,12 +81,12 @@ export class FakeStore implements IntegrationStore {
     if (t) t.lastUsedAt = at;
   }
   async projectsIn(orgId: string, ids: string[]) {
-    return this.projects.filter((p) => p.orgId === orgId && ids.includes(p.id)).map((p) => ({ id: p.id, spaceId: p.spaceId }));
+    return this.projects.filter((p) => p.orgId === orgId && ids.includes(p.id) && !p.archivedAt).map((p) => ({ id: p.id, spaceId: p.spaceId }));
   }
   async listTasks(q: ListTasksQuery) {
     const key = (t: TaskRow) => [t.updatedAt.getTime(), t.id] as const;
     return this.tasks
-      .filter((t) => t.organizationId === q.orgId)
+      .filter((t) => t.organizationId === q.orgId && this.projectLive(t.organizationId, t.spaceId))
       .filter((t) => !q.updatedSince || t.updatedAt >= q.updatedSince)
       .filter((t) => !q.spaceIds || q.spaceIds.includes(t.spaceId))
       .filter((t) => {
@@ -94,7 +98,7 @@ export class FakeStore implements IntegrationStore {
       .slice(0, q.limit);
   }
   async getTask(orgId: string, id: string) {
-    return this.tasks.find((t) => t.organizationId === orgId && t.id === id) ?? null;
+    return this.tasks.find((t) => t.organizationId === orgId && t.id === id && this.projectLive(orgId, t.spaceId)) ?? null;
   }
   lists = [
     { id: uuid(400), orgId: ORG_A, spaceId: SPACE_A1, name: "Tasks", position: 0 },
@@ -104,7 +108,7 @@ export class FakeStore implements IntegrationStore {
   assignees = new Map<string, { id: string; name: string }[]>();
   async listScope(orgId: string, listId: string) {
     const l = this.lists.find((x) => x.id === listId && x.orgId === orgId);
-    if (!l) return null;
+    if (!l || !this.projectLive(orgId, l.spaceId)) return null;
     return { id: l.id, spaceId: l.spaceId, projectId: this.projects.find((p) => p.spaceId === l.spaceId && p.orgId === orgId)?.id ?? null };
   }
   async assigneesFor(_orgId: string, taskIds: string[]) {
@@ -294,7 +298,7 @@ export function fakeServices(store: FakeStore) {
     },
     async list(orgId: string) {
       return store.projects
-        .filter((p) => p.orgId === orgId)
+        .filter((p) => p.orgId === orgId && !p.archivedAt)
         .map((p) => ({ id: p.id, name: names.get(p.id) ?? `Project ${p.id.slice(-1)}`, status: "active", clientName: null, spaceId: p.spaceId, kind: "client" }));
     },
     async get(orgId: string, id: string) {
@@ -302,7 +306,7 @@ export function fakeServices(store: FakeStore) {
       if (!p) throw new Error("Project not found");
       return {
         id: p.id, name: names.get(p.id) ?? `Project ${p.id.slice(-1)}`, status: "active", clientName: null, description: null, color: null,
-        startDate: null, endDate: null, spaceId: p.spaceId, kind: "client",
+        startDate: null, endDate: null, spaceId: p.spaceId, kind: "client", archivedAt: p.archivedAt ?? null,
         space: { lists: lists.filter((l) => l.spaceId === p.spaceId) },
       };
     },

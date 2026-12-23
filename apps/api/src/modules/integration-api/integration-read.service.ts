@@ -78,7 +78,8 @@ export class IntegrationReadService {
   async assertProject(ctx: IntegrationContext, projectId: string): Promise<{ id: string; spaceId: string }> {
     if (ctx.projectIds && !ctx.projectIds.includes(projectId)) throw new NotFoundException("Project not found");
     const p = await this.projects.get(ctx.orgId, projectId).catch(() => null);
-    if (!p || p.kind === "internal" || !p.spaceId) throw new NotFoundException("Project not found");
+    // ProjectsService.get does not filter trashed projects; the gateway treats them as gone.
+    if (!p || p.kind === "internal" || !p.spaceId || p.archivedAt) throw new NotFoundException("Project not found");
     return { id: p.id, spaceId: p.spaceId };
   }
 

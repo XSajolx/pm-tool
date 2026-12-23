@@ -1,7 +1,7 @@
 import { BadRequestException } from "@nestjs/common";
 import { describe, expect, it } from "vitest";
 import { ROLES } from "../auth/auth.decorators.js";
-import { ADMIN_A, ADMIN_B, ORG_A, ORG_B, PROJ_A1, PROJ_A2, PROJ_B1, SPACE_A1, harness, uuid } from "./integration-api.fakes.js";
+import { ADMIN_A, ADMIN_B, ORG_A, ORG_B, PROJ_A1, PROJ_A2, PROJ_B1, SPACE_A1, harness, makeTask, uuid } from "./integration-api.fakes.js";
 import { IntegrationTokensController } from "./integration-tokens.controller.js";
 
 describe("integration read routes", () => {
@@ -87,6 +87,22 @@ describe("integration read routes", () => {
     const ctl = new IntegrationTokensController(h.tokens, h.read);
     const page = await ctl.workspaceAudit({ orgId: ORG_A, userId: ADMIN_A } as never, { outcome: "issues" });
     expect(page.data.map((r) => r.organization_id)).toEqual([ORG_A]);
+  });
+
+  it("a trashed project and everything under it is gone (404 / empty / token create 400)", async () => {
+    const h = harness();
+    h.store.tasks.push(makeTask({ id: uuid(30), organizationId: ORG_A, spaceId: SPACE_A1, listId: uuid(400) }));
+    const token = await h.mint(ORG_A, ADMIN_A, ["projects:read", "projects:write", "tasks:read", "tasks:write"]);
+    h.store.projects.find((p) => p.id === PROJ_A1)!.archivedAt = new Date("2026-11-20T00:00:00Z");
+    expect((await h.request("project", token, { method: "GET", path: "/projects/:id", args: [PROJ_A1] })).status).toBe(404);
+    expect((await h.request("createList", token, { method: "POST", path: "/projects/:id/lists", args: [PROJ_A1, { name: "L" }] })).status).toBe(404);
+    expect((await h.request("get", token, { method: "GET", path: "/tasks/:id", args: [uuid(30)] })).status).toBe(404);
+    const list = await h.request("list", token, { method: "GET", path: "/tasks", args: [{}] });
+    expect((list.body as { data: unknown[] }).data).toEqual([]);
+    const create = { list_id: uuid(400), title: "x" };
+    expect((await h.request("createTask", token, { method: "POST", path: "/tasks", args: [create], body: create })).status).toBe(404);
+    expect(h.svc.calls.createList.length + h.svc.calls.createTask.length).toBe(0);
+    await expect(h.mint(ORG_A, ADMIN_A, ["tasks:read"], [PROJ_A1])).rejects.toThrow(BadRequestException);
   });
 
   it("a bad admin audit query is 400, not a ZodError 500", async () => {

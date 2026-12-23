@@ -32,6 +32,9 @@ const taskColumns = {
   updatedAtText: sql<string>`(${tasks.updatedAt})::text`,
 };
 
+/** A trashed project hides everything under it (ProjectsService.trash), so its tasks and lists are out of reach. */
+const projectLive = or(isNull(projects.id), isNull(projects.archivedAt));
+
 /** Every join repeats the org filter, so a foreign id can never pull in another tenant's row. */
 function taskSelect(db: DB, where: SQL | undefined) {
   return db
@@ -41,7 +44,7 @@ function taskSelect(db: DB, where: SQL | undefined) {
     .leftJoin(projects, and(eq(projects.spaceId, lists.spaceId), eq(projects.organizationId, tasks.organizationId)))
     .leftJoin(statuses, and(eq(statuses.id, tasks.statusId), eq(statuses.organizationId, tasks.organizationId)))
     .leftJoin(contacts, and(eq(contacts.id, tasks.contactId), eq(contacts.organizationId, tasks.organizationId)))
-    .where(where);
+    .where(and(where, projectLive));
 }
 
 /** Exported so a test can assert the SQL keeps the tenant filter without a database. */
@@ -106,7 +109,7 @@ export class DrizzleIntegrationStore implements IntegrationStore {
     return this.db
       .select({ id: projects.id, spaceId: projects.spaceId })
       .from(projects)
-      .where(and(eq(projects.organizationId, orgId), inArray(projects.id, ids)));
+      .where(and(eq(projects.organizationId, orgId), inArray(projects.id, ids), isNull(projects.archivedAt)));
   }
 
   async listTasks(q: ListTasksQuery): Promise<TaskRow[]> {
@@ -136,7 +139,7 @@ export class DrizzleIntegrationStore implements IntegrationStore {
       .select({ id: lists.id, spaceId: lists.spaceId, projectId: projects.id })
       .from(lists)
       .leftJoin(projects, and(eq(projects.spaceId, lists.spaceId), eq(projects.organizationId, orgId)))
-      .where(and(eq(lists.id, listId), eq(lists.organizationId, orgId)))
+      .where(and(eq(lists.id, listId), eq(lists.organizationId, orgId), projectLive))
       .limit(1);
     return row ?? null;
   }

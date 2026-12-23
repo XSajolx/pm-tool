@@ -16,8 +16,9 @@ describe("Drizzle store SQL keeps the tenant boundary", () => {
       after: { updatedAt: "2026-11-12 10:00:00.123456+00", id: uuid(2) },
       limit: 101,
     }).toSQL();
-    expect(sql).toMatch(/where \("tasks"\."organization_id" = \$1/);
+    expect(sql).toMatch(/where \(\("tasks"\."organization_id" = \$1/);
     expect(params[0]).toBe(ORG_A);
+    expect(sql).toContain('("projects"."id" is null or "projects"."archived_at" is null)');
     for (const t of ["lists", "projects", "statuses", "contacts"]) {
       expect(sql).toContain(`"${t}"."organization_id" = "tasks"."organization_id"`);
     }
@@ -28,7 +29,7 @@ describe("Drizzle store SQL keeps the tenant boundary", () => {
 
   it("single-task query filters by organization and id", () => {
     const { sql, params } = buildGetTaskQuery(db, ORG_A, uuid(9)).toSQL();
-    expect(sql).toMatch(/where \("tasks"\."organization_id" = \$1 and "tasks"\."id" = \$2\)/);
+    expect(sql).toMatch(/where \(\("tasks"\."organization_id" = \$1 and "tasks"\."id" = \$2\) and \("projects"\."id" is null or "projects"\."archived_at" is null\)\)/);
     expect(params.slice(0, 2)).toEqual([ORG_A, uuid(9)]);
   });
 });

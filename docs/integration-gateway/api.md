@@ -31,11 +31,12 @@ A token dies when revoked or when its creator stops being an active owner/admin.
 | 400 | `validation_failed` | body/query fails the schema (`errors` lists field names) |
 | 400 | `unknown_status` | `status_id` not in the list's space, or no status of that `status_category` |
 | 400 | `subtask_depth` | `parent_task_id` is itself a subtask (Orbit allows one level) |
+| 400 | `parent_list_mismatch` | `parent_task_id` is not a task in `list_id` (subtasks live in their parent's list) |
 | 400 | `unknown_assignees` | an `assignee_ids` entry is not an active member |
 | 401 | `unauthorized` | missing, unknown, revoked or orphaned token |
 | 403 | `missing_scope` | token lacks a required scope |
 | 403 | `project_not_allowed` | `GET /tasks?project_ids=` names a project outside the token's limits |
-| 404 | `not_found` | id absent, in another workspace, or outside the token's projects |
+| 404 | `not_found` | id absent, in another workspace, or outside the token's projects; any write (PATCH, DELETE, comment, link, or use as `parent_task_id`) on a trashed task; a trashed project |
 | 409 | `idempotency_in_progress` | the first request with this key has not finished |
 | 422 | `idempotency_key_reused` | key reused with a different path or body |
 | 429 | `rate_limited` | see `Retry-After` |

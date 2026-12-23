@@ -100,12 +100,12 @@ export interface IntegrationStore {
   listTokens(orgId: string): Promise<IntegrationTokenRow[]>;
   revokeToken(orgId: string, id: string, at: Date): Promise<boolean>;
   touchToken(id: string, at: Date): Promise<void>;
-  /** Project ids (of `ids`) that exist in the org, with their space. */
+  /** Project ids (of `ids`) that exist in the org and are not trashed, with their space. */
   projectsIn(orgId: string, ids: string[]): Promise<{ id: string; spaceId: string | null }[]>;
   listTasks(q: ListTasksQuery): Promise<TaskRow[]>;
   getTask(orgId: string, id: string): Promise<TaskRow | null>;
   tagsFor(orgId: string, taskIds: string[]): Promise<Map<string, string[]>>;
-  /** The list's space and owning project, or null outside the org. */
+  /** The list's space and owning project, or null outside the org or when its project is trashed. */
   listScope(orgId: string, listId: string): Promise<{ id: string; spaceId: string; projectId: string | null } | null>;
   assigneesFor(orgId: string, taskIds: string[]): Promise<Map<string, { id: string; name: string }[]>>;
   statusesOfSpace(orgId: string, spaceId: string): Promise<{ id: string; category: StatusCategory; position: number }[]>;
