@@ -1,3 +1,4 @@
+import { BadRequestException } from "@nestjs/common";
 import { describe, expect, it } from "vitest";
 import { ROLES } from "../auth/auth.decorators.js";
 import { ADMIN_A, ADMIN_B, ORG_A, ORG_B, PROJ_A1, PROJ_A2, PROJ_B1, SPACE_A1, harness, uuid } from "./integration-api.fakes.js";
@@ -86,5 +87,13 @@ describe("integration read routes", () => {
     const ctl = new IntegrationTokensController(h.tokens, h.read);
     const page = await ctl.workspaceAudit({ orgId: ORG_A, userId: ADMIN_A } as never, { outcome: "issues" });
     expect(page.data.map((r) => r.organization_id)).toEqual([ORG_A]);
+  });
+
+  it("a bad admin audit query is 400, not a ZodError 500", async () => {
+    const h = harness();
+    const ctl = new IntegrationTokensController(h.tokens, h.read);
+    const auth = { orgId: ORG_A, userId: ADMIN_A } as never;
+    expect(() => ctl.workspaceAudit(auth, { limit: "9999" })).toThrow(BadRequestException);
+    expect(() => ctl.tokenAudit(auth, uuid(1), { outcome: "nope" })).toThrow(BadRequestException);
   });
 });

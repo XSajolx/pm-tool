@@ -4,6 +4,7 @@ import { Auth, Roles } from "../auth/auth.decorators.js";
 import type { AuthContext } from "../auth/auth.types.js";
 import { IntegrationTokensService, createTokenSchema, type CreateTokenDto } from "./integration-tokens.service.js";
 import { IntegrationReadService, auditQuerySchema } from "./integration-read.service.js";
+import { parseOr400 } from "./integration-validation.js";
 
 /** Workspace admins mint, list and revoke integration tokens (normal session auth). */
 @Controller("integration-tokens")
@@ -28,18 +29,15 @@ export class IntegrationTokensController {
 
   /** Every gateway call in the workspace; `outcome=issues` for failures only, `token_id` to narrow. */
   @Get("audit")
-  workspaceAudit(@Auth() auth: AuthContext, @Query(new ZodValidationPipe(auditQuerySchema)) query: Record<string, unknown>) {
-    const q = auditQuerySchema.parse(query);
+  workspaceAudit(@Auth() auth: AuthContext, @Query() query: Record<string, unknown>) {
+    // ZodValidationPipe only checks bodies, so the query is parsed here (400, not a ZodError 500).
+    const q = parseOr400(auditQuerySchema, query);
     return this.read.audit(auth.orgId, q, q.token_id);
   }
 
   @Get(":id/audit")
-  tokenAudit(
-    @Auth() auth: AuthContext,
-    @Param("id", ParseUUIDPipe) id: string,
-    @Query(new ZodValidationPipe(auditQuerySchema)) query: Record<string, unknown>,
-  ) {
-    return this.read.audit(auth.orgId, auditQuerySchema.parse(query), id);
+  tokenAudit(@Auth() auth: AuthContext, @Param("id", ParseUUIDPipe) id: string, @Query() query: Record<string, unknown>) {
+    return this.read.audit(auth.orgId, parseOr400(auditQuerySchema, query), id);
   }
 
   @Delete(":id")

@@ -3,22 +3,13 @@ import { IntegrationAuditFilter } from "./integration-audit.filter.js";
 import { IntegrationAuditInterceptor } from "./integration-audit.interceptor.js";
 import { IdempotencyInterceptor } from "./idempotency.interceptor.js";
 import type { Request } from "express";
-import type { z, ZodTypeAny } from "zod";
 import { Public } from "../auth/auth.decorators.js";
+import { parseOr400 as parse } from "./integration-validation.js";
 import { IntegrationTokenGuard } from "./integration-token.guard.js";
 import { RequireScopes, type IntegrationContext } from "./integration-api.types.js";
 import { IntegrationApiService, commentSchema, linkSchema, listTasksQuerySchema, patchTaskSchema } from "./integration-api.service.js";
 import { IntegrationReadService, auditQuerySchema } from "./integration-read.service.js";
 import { IntegrationWriteService, createListSchema, createProjectSchema, createStatusSchema, createTaskSchema } from "./integration-write.service.js";
-
-function parse<S extends ZodTypeAny>(schema: S, value: unknown): z.output<S> {
-  const r = schema.safeParse(value);
-  if (!r.success) {
-    const f = r.error.flatten();
-    throw new BadRequestException({ message: "Validation failed", errors: { ...f.fieldErrors, ...(f.formErrors.length ? { _: f.formErrors } : {}) } });
-  }
-  return r.data;
-}
 
 const ctxOf = (req: Request): IntegrationContext => req.integration!;
 
