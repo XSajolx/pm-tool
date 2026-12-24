@@ -4,6 +4,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, errorMessage } from "../lib/api.js";
 import { parseQuickAdd } from "../lib/quickParse.js";
 import { PRIORITY } from "./ui.js";
+import { dialogProps } from "../lib/dialog.js";
+import { createPortal } from "react-dom";
 
 const LAST_LIST_KEY = "pm:quickAddList";
 
@@ -143,9 +145,10 @@ export function QuickAdd({
   if (!open) return null;
   const canSubmit = Boolean(listId) && Boolean(parsed.title || text.trim()) && !create.isPending;
 
-  return (
+  // Rendered in <body>: the sidebar that opens this is hidden on narrow windows and would hide it too.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/30 pt-[18vh]" onClick={onClose}>
-      <div className="w-[600px] max-w-[92vw] rounded-xl border border-border bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+      <div {...dialogProps} aria-label="New task" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } }} className="w-[600px] max-w-[92vw] rounded-xl border border-border bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -176,7 +179,6 @@ export function QuickAdd({
               ref={inputRef}
               value={text}
               onChange={(e) => setText(e.target.value)}
-              onKeyDown={(e) => e.key === "Escape" && onClose()}
               placeholder="Send client update tomorrow !high @siam #client-review"
               className="flex-1 bg-transparent text-base text-slate-900 outline-none placeholder:text-slate-300"
             />
@@ -238,7 +240,8 @@ export function QuickAdd({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -257,7 +260,7 @@ function Chip({ tone, children }: { tone: "amber" | "red" | "indigo" | "green" |
 export function useQuickAddShortcut(open: () => void) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "n" || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.defaultPrevented || e.key !== "n" || e.metaKey || e.ctrlKey || e.altKey) return;
       const el = document.activeElement as HTMLElement | null;
       if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable)) return;
       e.preventDefault();

@@ -135,7 +135,7 @@ export function DocsPage() {
   const searching = Boolean(debounced);
 
   return (
-    <div className="flex h-screen flex-1 overflow-hidden">
+    <div className="flex h-dvh flex-1 overflow-hidden">
       {/* Page tree */}
       <aside className="hidden w-60 shrink-0 flex-col border-r border-border bg-white md:flex">
         <div className="flex items-center justify-between px-3 py-3">
@@ -160,7 +160,7 @@ export function DocsPage() {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex items-center gap-3 border-b border-border px-6 py-3">
+        <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
           <h1 className="text-sm font-semibold text-slate-800">Docs</h1>
           <input
             value={search}
@@ -168,10 +168,10 @@ export function DocsPage() {
             placeholder="Search docs…"
             className="ml-2 w-56 rounded-md border border-border bg-white px-2.5 py-1 text-xs text-slate-700 outline-none focus:border-indigo-400"
           />
-          <select
+          <select aria-label="Filter by project"
             value={projectFilter}
             onChange={(e) => setProjectFilter(e.target.value)}
-            className="rounded-md border border-border bg-white px-2 py-1 text-xs text-slate-700"
+            className="max-w-full rounded-md border border-border bg-white px-2 py-1 text-xs text-slate-700"
           >
             <option value="">All projects</option>
             {projects.map((p) => (
@@ -406,10 +406,10 @@ export function DocPage() {
   };
 
   return (
-    <div className="flex h-screen flex-1 overflow-hidden">
+    <div className="flex h-dvh flex-1 overflow-hidden">
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Header */}
-        <div className="flex items-center gap-2 border-b border-border px-6 py-3">
+        <div className="flex flex-wrap items-center gap-2 border-b border-border px-6 py-3">
           <Link to="/docs" className="text-sm text-muted-foreground hover:text-slate-700">
             Docs
           </Link>
@@ -426,7 +426,7 @@ export function DocPage() {
             </>
           )}
           <span className="text-muted-foreground">/</span>
-          <span className="truncate text-sm font-semibold text-slate-800">{doc.title}</span>
+          <span className="min-w-0 truncate text-sm font-semibold text-slate-800" title={doc.title}>{doc.title}</span>
           {others.length > 0 && (
             <span className="inline-flex items-center gap-1 rounded-full border border-green-200 bg-green-50 px-2 py-0.5 text-[11px] text-green-800" title={`${others.map((o) => o.name).join(", ")} ${others.length === 1 ? "has" : "have"} this doc open`} data-testid="doc-presence">
               <span className="flex -space-x-1">{others.slice(0, 3).map((o) => <Avatar key={o.userId} user={{ id: o.userId, name: o.name, avatarUrl: null, email: "", role: "member" }} size={16} />)}</span>
@@ -437,10 +437,10 @@ export function DocPage() {
           <FollowButton entityType="document" entityId={doc.id} compact />
           <MuteButton entityType="document" entityId={doc.id} compact />
           <ReviewBadge status={doc.reviewStatus} />
-          <select
+          <select aria-label="Doc project"
             value={doc.projectId ?? ""}
             onChange={(e) => save.mutate({ projectId: e.target.value || null })}
-            className="ml-2 rounded-md border border-border bg-white px-2 py-1 text-xs text-slate-700"
+            className="max-w-full ml-2 rounded-md border border-border bg-white px-2 py-1 text-xs text-slate-700"
           >
             <option value="">No project</option>
             {projects.map((p) => (
@@ -951,12 +951,12 @@ function RelatedLinks({ doc }: { doc: Doc }) {
         <p className="mb-2 text-xs text-muted-foreground">{doc.project ? `Filed under ${doc.project.name}.` : "Not attached to any record."}</p>
       )}
       <div className="flex gap-1">
-        <select value={kind} onChange={(e) => { setKind(e.target.value as typeof kind); setPick(""); }} className="rounded-md border border-border bg-white px-1.5 py-1 text-xs">
+        <select aria-label="Kind of link" value={kind} onChange={(e) => { setKind(e.target.value as typeof kind); setPick(""); }} className="rounded-md border border-border bg-white px-1.5 py-1 text-xs">
           <option value="project">Project</option>
           <option value="company">Client</option>
           <option value="deal">Deal</option>
         </select>
-        <select value={pick} onChange={(e) => setPick(e.target.value)} className="min-w-0 flex-1 rounded-md border border-border bg-white px-1.5 py-1 text-xs">
+        <select aria-label="Item to link" value={pick} onChange={(e) => setPick(e.target.value)} className="min-w-0 flex-1 rounded-md border border-border bg-white px-1.5 py-1 text-xs">
           <option value="">Choose…</option>
           {options.map((o) => (
             <option key={o.id} value={o.id}>{o.label}</option>
@@ -1126,7 +1126,7 @@ function ReviewSection({ doc }: { doc: Doc }) {
         </div>
       ) : (
         <div className="space-y-1.5">
-          <select value={approverId} onChange={(e) => setApproverId(e.target.value)} className="w-full rounded-md border border-border bg-white px-2 py-1">
+          <select aria-label="Approver" value={approverId} onChange={(e) => setApproverId(e.target.value)} className="w-full rounded-md border border-border bg-white px-2 py-1">
             <option value="">Choose an approver…</option>
             {members
               .filter((m) => m.id !== user?.id)
@@ -1312,7 +1312,7 @@ function SupersedeSection({ doc, allDocs }: { doc: Doc; allDocs: DocSummary[] })
   return (
     <div className="space-y-1.5 text-xs">
       <p className="text-muted-foreground">Replaced by a newer version? Point readers to it; this doc stays readable.</p>
-      <select value={byId} onChange={(e) => setById(e.target.value)} className="w-full rounded-md border border-border bg-white px-2 py-1">
+      <select aria-label="Reviewer" value={byId} onChange={(e) => setById(e.target.value)} className="w-full rounded-md border border-border bg-white px-2 py-1">
         <option value="">Newer doc…</option>
         {candidates.map((d) => (
           <option key={d.id} value={d.id}>

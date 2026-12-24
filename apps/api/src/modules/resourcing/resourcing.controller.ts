@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ZodValidationPipe } from "../../common/zod-validation.pipe.js";
 import { ResourcingService } from "./resourcing.service.js";
 import { Auth, Roles } from "../auth/auth.decorators.js";
+import { ProjectAccessService } from "../access/project-access.service.js";
 import type { AuthContext } from "../auth/auth.types.js";
 
 const allocationSchema = z.object({
@@ -19,8 +20,9 @@ const capacitySchema = z.object({ hours: z.number().int().min(0).max(168) });
 
 /** Planning is a management activity: everyone can read, admins write. */
 @Controller("resourcing")
+@Roles("owner", "admin", "member")
 export class ResourcingController {
-  constructor(private readonly resourcing: ResourcingService) {}
+  constructor(private readonly resourcing: ResourcingService, private readonly access: ProjectAccessService) {}
 
   @Get()
   board(
@@ -37,7 +39,8 @@ export class ResourcingController {
 
   /** Row 149: one project's planned vs logged hours per person and stage. */
   @Get("plan-vs-logged/:projectId")
-  planVsLogged(@Auth() auth: AuthContext, @Param("projectId") projectId: string, @Query("from") from?: string, @Query("weeks") weeks?: string) {
+  async planVsLogged(@Auth() auth: AuthContext, @Param("projectId") projectId: string, @Query("from") from?: string, @Query("weeks") weeks?: string) {
+    await this.access.assertRecord(auth.orgId, auth, "project", projectId);
     return this.resourcing.projectPlanVsLogged(auth.orgId, projectId, from ?? new Date().toISOString(), weeks ? Number(weeks) : 12);
   }
 

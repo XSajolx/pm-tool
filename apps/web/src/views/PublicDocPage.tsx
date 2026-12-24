@@ -8,7 +8,7 @@ export function PublicDocPage() {
   const { token } = useParams({ from: "/d/$token" });
   const { data, isLoading, isError } = useQuery({ queryKey: ["public-doc", token], queryFn: () => api.getPublicDoc(token), retry: false });
   return (
-    <div className="min-h-screen bg-slate-100 px-4 py-8 text-slate-800">
+    <div className="min-h-dvh bg-slate-100 px-4 py-8 text-slate-800">
       <div className="mx-auto max-w-3xl rounded-2xl border border-slate-200 bg-white px-6 py-8 shadow-sm sm:px-10">
         {isLoading ? (
           <p className="text-sm text-slate-500">Loading…</p>

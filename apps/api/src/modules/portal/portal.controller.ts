@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, Query, UsePipes } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, Post, Query, UsePipes, ForbiddenException } from "@nestjs/common";
 import { z } from "zod";
 import { ZodValidationPipe } from "../../common/zod-validation.pipe.js";
 import { Auth, Roles } from "../auth/auth.decorators.js";
@@ -33,8 +33,13 @@ export class PortalController {
   /* ---- Row 120: guest access links (project managers) ---- */
   @Get("access")
   async listAccess(@Auth() auth: AuthContext, @Query("projectId") projectId?: string) {
+    const admin = auth.role === "owner" || auth.role === "admin";
     if (projectId) await this.access.assertProject(auth.orgId, auth, projectId);
-    return this.portal.listAccess(auth.orgId, projectId || undefined);
+    else if (!admin) throw new ForbiddenException("Ask for one project's client links");
+    const rows = await this.portal.listAccess(auth.orgId, projectId || undefined);
+    // The link opens the portal as that client: only people who manage the project get it.
+    const manages = admin || (await this.access.assertCanManage(auth.orgId, auth, projectId!).then(() => true, () => false));
+    return manages ? rows : rows.map((r) => ({ ...r, link: null }));
   }
 
   @Post("access")

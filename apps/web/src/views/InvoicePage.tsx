@@ -11,6 +11,7 @@ import { INVOICE_STATUS, InvoiceChip } from "./InvoicesPage.js";
 import { NewScheduleDialog } from "./SchedulesPage.js";
 import { AccountingChip } from "./AccountingPage.js";
 import { cn } from "../lib/utils.js";
+import { dialogProps } from "../lib/dialog.js";
 
 /** The client-facing link for an issued invoice (row 156). */
 export function invoiceLink(token: string) {
@@ -78,7 +79,7 @@ export function InvoicePage() {
     setTaxRate(String(inv.taxRate));
     setDiscount(String(inv.discountPercent));
     setNotes(inv.notes ?? "");
-    setItems(inv.items.map((i) => ({ description: i.description, quantity: i.quantity, unitPrice: i.unitPrice })));
+    setItems(inv.items.map((i) => ({ description: i.description, quantity: i.quantity, unitPrice: i.unitPrice, stageId: i.stageId, billedPct: i.billedPct })));
     setDirty(false);
   }, [inv]);
 
@@ -154,7 +155,7 @@ export function InvoicePage() {
   const ghost = `${btn} border border-border text-slate-700 hover:bg-muted`;
 
   return (
-    <div className="flex h-screen flex-1 flex-col overflow-hidden">
+    <div className="flex h-dvh flex-1 flex-col overflow-hidden">
       <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <Link to="/finance/invoices" className="text-sm text-muted-foreground hover:text-slate-700">Invoices</Link>
         <span className="text-muted-foreground">/</span>
@@ -256,7 +257,7 @@ export function InvoicePage() {
               <CrmField label="Tax rate (%)"><input type="number" min="0" max="100" step="0.01" value={taxRate} onChange={(e) => touch(setTaxRate)(e.target.value)} disabled={!editable} className={input} /></CrmField>
             </div>
 
-            <div className="overflow-hidden rounded-lg border border-border bg-white">
+            <div className="overflow-x-auto rounded-lg border border-border bg-white">
               <table className="w-full text-sm">
                 <thead className="bg-[#fbfbfa] text-xs text-muted-foreground">
                   <tr>
@@ -274,10 +275,10 @@ export function InvoicePage() {
                         <input value={it.description} onChange={(e) => setItem(idx, { description: e.target.value })} disabled={!editable} placeholder="What is being billed" className="w-full bg-transparent px-2 py-1.5 text-sm outline-none focus:bg-indigo-50 disabled:text-slate-800" />
                       </td>
                       <td className="px-2 py-1">
-                        <input type="number" min="0" step="0.5" value={it.quantity} onChange={(e) => setItem(idx, { quantity: Number(e.target.value) })} disabled={!editable} className="w-full bg-transparent px-2 py-1.5 text-right text-sm tabular-nums outline-none focus:bg-indigo-50 disabled:text-slate-800" />
+                        <input type="number" aria-label={`Quantity, line ${idx + 1}`} min="0" step="0.5" value={it.quantity} onChange={(e) => setItem(idx, { quantity: Number(e.target.value) })} disabled={!editable} className="w-full bg-transparent px-2 py-1.5 text-right text-sm tabular-nums outline-none focus:bg-indigo-50 disabled:text-slate-800" />
                       </td>
                       <td className="px-2 py-1">
-                        <input type="number" step="0.01" value={it.unitPrice} onChange={(e) => setItem(idx, { unitPrice: Number(e.target.value) })} disabled={!editable} className="w-full bg-transparent px-2 py-1.5 text-right text-sm tabular-nums outline-none focus:bg-indigo-50 disabled:text-slate-800" />
+                        <input type="number" aria-label={`Unit price, line ${idx + 1}`} step="0.01" value={it.unitPrice} onChange={(e) => setItem(idx, { unitPrice: Number(e.target.value) })} disabled={!editable} className="w-full bg-transparent px-2 py-1.5 text-right text-sm tabular-nums outline-none focus:bg-indigo-50 disabled:text-slate-800" />
                       </td>
                       <td className="px-4 py-1 text-right tabular-nums text-slate-800">{fmtMoney(it.quantity * it.unitPrice, currency)}</td>
                       {editable && (
@@ -419,7 +420,7 @@ function PaymentDialog({ inv, onClose, onDone }: { inv: Invoice; onClose: () => 
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
-      <form onSubmit={submit} className="fixed left-1/2 top-1/2 z-50 w-[400px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl">
+      <form onSubmit={submit} className="dialog-panel fixed left-1/2 top-1/2 z-50 w-[400px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)] max-md:max-h-[90dvh] max-md:overflow-y-auto" {...dialogProps}>
         <h2 className="text-base font-semibold text-slate-900">Record payment</h2>
         <p className="mt-0.5 text-xs text-muted-foreground">Balance due {fmtMoney(inv.balanceDue, inv.currency)} on {inv.number}.</p>
         <div className="mt-4 grid grid-cols-2 gap-3">
@@ -453,7 +454,7 @@ function VoidDialog({ onClose, onConfirm, pending }: { onClose: () => void; onCo
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
-      <div className="fixed left-1/2 top-1/2 z-50 w-[380px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl">
+      <div className="dialog-panel fixed left-1/2 top-1/2 z-50 w-[380px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)] max-md:max-h-[90dvh] max-md:overflow-y-auto" {...dialogProps}>
         <h2 className="text-base font-semibold text-slate-900">Void this invoice?</h2>
         <p className="mt-0.5 text-xs text-muted-foreground">It keeps its number and stays in the list as void. The client link stops showing a balance.</p>
         <div className="mt-4"><CrmField label="Reason (optional)"><input autoFocus value={reason} onChange={(e) => setReason(e.target.value)} className={input} placeholder="Re-issued as INV-0012" /></CrmField></div>
@@ -474,7 +475,7 @@ function ShareDialog({ inv, onClose }: { inv: Invoice; onClose: () => void }) {
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
-      <div className="fixed left-1/2 top-1/2 z-50 w-[460px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl">
+      <div className="dialog-panel fixed left-1/2 top-1/2 z-50 w-[460px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)] max-md:max-h-[90dvh] max-md:overflow-y-auto" {...dialogProps}>
         <h2 className="text-base font-semibold text-slate-900">{inv.status === "sent" && !inv.viewedAt ? "Invoice sent" : "Client link"}</h2>
         <p className="mt-0.5 text-xs text-muted-foreground">
           Anyone with this link can view {inv.number} and download the PDF. Send it to {inv.contact?.email ?? inv.contact?.name ?? inv.company?.name ?? "the client"}.
@@ -512,7 +513,7 @@ function ReasonDialog({ title, blurb, label, cta, pending, onClose, onConfirm }:
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
-      <form onSubmit={(e) => { e.preventDefault(); if (reason.trim()) onConfirm(reason.trim()); }} className="fixed left-1/2 top-1/2 z-50 w-[440px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl" data-testid="reason-dialog">
+      <form onSubmit={(e) => { e.preventDefault(); if (reason.trim()) onConfirm(reason.trim()); }} className="dialog-panel fixed left-1/2 top-1/2 z-50 w-[440px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)] max-md:max-h-[90dvh] max-md:overflow-y-auto" {...dialogProps} data-testid="reason-dialog">
         <h2 className="text-base font-semibold text-slate-900">{title}</h2>
         <p className="mt-0.5 text-xs text-muted-foreground">{blurb}</p>
         <CrmField label={label}><input autoFocus value={reason} onChange={(e) => setReason(e.target.value)} className={cn(input, "mt-1")} /></CrmField>
@@ -638,12 +639,12 @@ function AddExpensesDialog({ inv, onClose, onDone }: { inv: Invoice; onClose: ()
   const add = useMutation({ mutationFn: () => api.addExpensesToInvoice(inv.id, [...picked], override), onSuccess: onDone, onError: (e) => setError((e as Error).message.replace(/^API \d+: /, "")) });
   const toggle = (id: string) => setPicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   // Row 134: each expense brings its own markup (override or category default) unless one is forced for all.
-  const billOf = (e: (typeof candidates)[number]) => (override == null ? e.billAmount : e.amount * (1 + override / 100));
+  const billOf = (e: (typeof candidates)[number]) => (override == null ? e.billAmount : (e.kind === "refund" ? -1 : 1) * e.amount * (1 + override / 100));
   const total = candidates.filter((e) => picked.has(e.id)).reduce((a, e) => a + billOf(e), 0);
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
-      <div className="fixed left-1/2 top-1/2 z-50 w-[560px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl">
+      <div className="dialog-panel fixed left-1/2 top-1/2 z-50 w-[560px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)] max-md:max-h-[90dvh] max-md:overflow-y-auto" {...dialogProps}>
         <h2 className="text-base font-semibold text-slate-900">Add billable expenses</h2>
         <p className="mt-0.5 text-xs text-muted-foreground">{inv.project ? `Unbilled expenses on ${inv.project.name}` : inv.company ? `Unbilled expenses for ${inv.company.name}` : "Set a project or company on the invoice to see matching expenses"}. Each becomes a line; the expense is marked as invoiced.</p>
         <div className="mt-3 max-h-72 overflow-y-auto rounded-md border border-border">

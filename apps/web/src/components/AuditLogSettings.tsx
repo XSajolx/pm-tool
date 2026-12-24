@@ -75,7 +75,7 @@ export function AuditLogSettings() {
           <button type="button" onClick={() => { setQ(""); setEntityType(""); setActorId(""); setFrom(""); setTo(""); }} className="text-xs text-muted-foreground hover:text-slate-700">Clear</button>
         )}
       </div>
-      <div className="mt-4 overflow-hidden rounded-lg border border-border bg-white">
+      <div className="mt-4 overflow-x-auto rounded-lg border border-border bg-white">
         <table className="w-full text-sm">
           <thead className="bg-[#fbfbfa] text-[11px] uppercase tracking-wide text-muted-foreground">
             <tr>

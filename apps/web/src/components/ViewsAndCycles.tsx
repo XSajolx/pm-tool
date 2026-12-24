@@ -263,7 +263,7 @@ function CycleChip({ spaceId }: { spaceId: string }) {
             <span className="flex items-center gap-1.5">
               <span className="h-1.5 w-12 overflow-hidden rounded-full bg-slate-200">
                 <span
-                  className="block h-full rounded-full bg-indigo-500 transition-all"
+                  className="block h-full rounded-full bg-indigo-500 transition-[width]"
                   style={{ width: `${pct}%` }}
                 />
               </span>

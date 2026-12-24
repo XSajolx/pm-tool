@@ -55,7 +55,7 @@ export function TableView({ tasks, statuses, members, sort, sortDir, onSort, onO
           </thead>
           <tbody>
             {rows.map((t) => (
-              <tr key={t.id} onClick={() => onOpenTask(t.id)} className={`cursor-pointer border-b border-border last:border-0 hover:bg-muted/40 ${selected.has(t.id) ? "bg-indigo-50/60" : ""}`}>
+              <tr key={t.id} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && onOpenTask(t.id)} onClick={() => onOpenTask(t.id)} className={`cursor-pointer border-b border-border last:border-0 hover:bg-muted/40 ${selected.has(t.id) ? "bg-indigo-50/60" : ""}`}>
                 <Td>
                   <input
                     type="checkbox"

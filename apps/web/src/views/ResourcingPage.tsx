@@ -5,6 +5,8 @@ import { api, type ResourcingBoard, type ResourcingCell } from "../lib/api.js";
 import { useAuth } from "../lib/auth.js";
 import { fmtHours, fmtShortDate } from "../lib/format.js";
 import { cn } from "../lib/utils.js";
+import { dialogProps } from "../lib/dialog.js";
+import { useEscape } from "../lib/useEscape.js";
 
 const WEEK_MS = 7 * 86_400_000;
 const NONE = "";
@@ -39,13 +41,13 @@ export function ResourcingPage() {
   const overCount = board?.members.reduce((a, m) => a + m.cells.filter((c) => c.over).length, 0) ?? 0;
 
   return (
-    <div className="flex h-screen flex-1 flex-col overflow-hidden" data-testid="resourcing">
+    <div className="flex h-dvh flex-1 flex-col overflow-hidden" data-testid="resourcing">
       <div className="flex flex-wrap items-center gap-2 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">Resourcing</h1>
         <span className="text-xs text-muted-foreground">Planned hours per stage vs hours available, {weeks} weeks</span>
         {overCount > 0 && <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-medium text-red-700" data-testid="over-count">{overCount} over-allocated week{overCount === 1 ? "" : "s"}</span>}
         <div className="ml-auto flex flex-wrap items-center gap-1">
-          <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className="rounded-md border border-border bg-white px-2 py-1 text-xs" title="Planned vs logged for one project (row 149)">
+          <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className="w-44 max-w-full rounded-md border border-border bg-white px-2 py-1 text-xs" title="Planned vs logged for one project (row 149)">
             <option value="">All projects</option>
             {board?.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
@@ -69,7 +71,7 @@ export function ResourcingPage() {
           <PlanVsLogged projectId={projectId} from={fromIso} weeks={weeks} />
         ) : (
           <>
-            <div className="inline-block min-w-full overflow-hidden rounded-lg border border-border bg-white">
+            <div className="inline-block min-w-full overflow-x-auto rounded-lg border border-border bg-white">
               <table className="w-full border-collapse text-sm">
                 <thead>
                   <tr className="bg-[#fbfbfa] text-xs text-muted-foreground">
@@ -182,6 +184,7 @@ function CapacityInput({ value, onCommit }: { value: number; onCommit: (h: numbe
 
 /** Row 147: split the week across projects and their stages. */
 function AllocationDialog({ board, userId, week, onClose, onSaved }: { board: ResourcingBoard; userId: string; week: string; onClose: () => void; onSaved: () => void }) {
+  useEscape(onClose);
   const member = board.members.find((m) => m.userId === userId)!;
   const cell = member.cells.find((c) => c.weekStart === week)!;
   const keyOf = (pid: string, sid: string) => `${pid}|${sid}`;
@@ -219,7 +222,7 @@ function AllocationDialog({ board, userId, week, onClose, onSaved }: { board: Re
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
-      <div className="fixed left-1/2 top-1/2 z-50 flex max-h-[85vh] w-[520px] -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg border border-border bg-white shadow-xl" data-testid="allocation-dialog">
+      <div className="dialog-panel fixed left-1/2 top-1/2 z-50 flex max-h-[85vh] w-[520px] -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg border border-border bg-white shadow-xl max-w-[calc(100vw-1.5rem)]" {...dialogProps} data-testid="allocation-dialog">
         <div className="border-b border-border px-5 py-4">
           <h2 className="text-base font-semibold text-slate-900">{member.name}</h2>
           <p className="text-xs text-muted-foreground">Week of {fmtShortDate(week)} · {cell.available}h available{cell.available !== member.capacity ? ` (capacity ${member.capacity}h, less holidays / leave)` : ""}{cell.logged ? ` · ${fmtHours(cell.logged)} logged so far` : ""}</p>
@@ -297,7 +300,7 @@ function PlanVsLogged({ projectId, from, weeks }: { projectId: string; from: str
           ))}
         </span>
       </div>
-      <div className="inline-block min-w-full overflow-hidden rounded-lg border border-border bg-white">
+      <div className="inline-block min-w-full overflow-x-auto rounded-lg border border-border bg-white">
         <table className="w-full border-collapse text-xs">
           <thead>
             <tr className="bg-[#fbfbfa] text-muted-foreground">

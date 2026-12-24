@@ -76,6 +76,7 @@ export function TimerBar() {
   return (
     <div className="mx-2 mb-2 flex gap-1">
       <select
+        aria-label="Timer project"
         value={projectId}
         onChange={(e) => setProjectId(e.target.value)}
         className="min-w-0 flex-1 rounded-md border border-border bg-white px-2 py-1 text-xs text-slate-700"

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api.js";
 import { useAuth } from "../lib/auth.js";
 import { cn } from "../lib/utils.js";
+import { initialsOf } from "../lib/initials.js";
 
 type Mode = null | "channel" | "dm" | "browse";
 
@@ -37,7 +38,7 @@ function Action({ label, active, onClick }: { label: string; active: boolean; on
 function Initials({ name }: { name: string }) {
   return (
     <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-[9px] font-semibold text-indigo-700">
-      {name.split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase()}
+      {initialsOf(name)}
     </span>
   );
 }

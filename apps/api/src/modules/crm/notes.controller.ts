@@ -13,6 +13,8 @@ const bodySchema = z.object({
 });
 
 @Controller("crm/notes")
+// Client records are for the team; guests only see the projects they are invited to.
+@Roles("owner", "admin", "member")
 export class NotesController {
   constructor(private readonly notes: NotesService) {}
 

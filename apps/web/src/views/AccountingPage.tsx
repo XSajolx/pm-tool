@@ -72,7 +72,7 @@ export function AccountingPage() {
   const lastRun = data?.runs[0];
 
   return (
-    <div className="flex h-screen flex-1 flex-col overflow-hidden" data-testid="accounting-page">
+    <div className="flex h-dvh flex-1 flex-col overflow-hidden" data-testid="accounting-page">
       <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">Accounting sync</h1>
         {providerLabel && (

@@ -5,65 +5,19 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  lazyRouteComponent,
   RouterProvider,
   Outlet,
   useLocation,
   useNavigate,
   Link,
 } from "@tanstack/react-router";
+import { useStillOn } from "./lib/useStillOn.js";
 import { Sidebar } from "./components/Sidebar.js";
-import { WorkspacePage } from "./views/WorkspacePage.js";
-import { ChatPage } from "./views/ChatPage.js";
-import { ResetPasswordPage } from "./views/ResetPasswordPage.js";
 import { MfaEnrollPage, MfaVerifyPage } from "./views/MfaPages.js";
-import { HomePage } from "./views/HomePage.js";
-import { IntakePage } from "./views/IntakePage.js";
-import { ProjectsPage } from "./views/ProjectsPage.js";
-import { ProjectPage } from "./views/ProjectPage.js";
-import { TimeTrackingPage } from "./views/TimeTrackingPage.js";
-import { QuickLogPage } from "./views/QuickLogPage.js";
-import { QuickExpensePage } from "./views/QuickExpensePage.js";
 import { useState } from "react";
-import { TimesheetPage } from "./views/TimesheetPage.js";
-import { ResourcingPage } from "./views/ResourcingPage.js";
-import { CompaniesPage } from "./views/CompaniesPage.js";
-import { CompanyPage } from "./views/CompanyPage.js";
-import { ContactsPage } from "./views/ContactsPage.js";
-import { DealsPage } from "./views/DealsPage.js";
-import { EstimatesPage } from "./views/EstimatesPage.js";
-import { EstimatePage } from "./views/EstimatePage.js";
-import { MeetingsPage } from "./views/MeetingsPage.js";
-import { ProposalsPage } from "./views/ProposalsPage.js";
-import { ProposalPage } from "./views/ProposalPage.js";
-import { PublicProposalPage } from "./views/PublicProposalPage.js";
-import { PublicDocPage } from "./views/PublicDocPage.js";
-import { InvoicesPage } from "./views/InvoicesPage.js";
-import { InvoicePage } from "./views/InvoicePage.js";
-import { PublicInvoicePage } from "./views/PublicInvoicePage.js";
-import { SchedulesPage } from "./views/SchedulesPage.js";
-import { ContractsPage } from "./views/ContractsPage.js";
-import { ExpensesPage } from "./views/ExpensesPage.js";
-import { PnlPage } from "./views/PnlPage.js";
-import { ProfitFirstPage } from "./views/ProfitFirstPage.js";
-import { TaxPage } from "./views/TaxPage.js";
-import { AccountingPage } from "./views/AccountingPage.js";
-import { ContractorsPage } from "./views/ContractorsPage.js";
-import { ReportsPage } from "./views/ReportsPage.js";
-import { ContractPage } from "./views/ContractPage.js";
-import { PublicContractPage } from "./views/PublicContractPage.js";
-import { SchedulePage } from "./views/SchedulePage.js";
-import { SettingsPage } from "./views/SettingsPage.js";
-import { MyWorkPage } from "./views/MyWorkPage.js";
-import { DocsPage, DocPage } from "./views/DocsPage.js";
-import { DashboardsPage } from "./views/DashboardsPage.js";
-import { OverviewPage } from "./views/OverviewPage.js";
-import { PortalPreviewPage } from "./views/PortalPreviewPage.js";
-import { PortalPage } from "./views/PortalPage.js";
-import { TrashPage } from "./views/TrashPage.js";
 import { QuickAdd } from "./components/QuickAdd.js";
 import { GlobalSearch } from "./components/GlobalSearch.js";
-import { TaskOpenPage } from "./views/TaskOpenPage.js";
-import { SpaceOverviewPage } from "./views/SpaceOverviewPage.js";
 import { AuthPage } from "./views/AuthPage.js";
 import { CreateOrgPage } from "./views/CreateOrgPage.js";
 import { AuthProvider, useAuth } from "./lib/auth.js";
@@ -71,6 +25,57 @@ import { api, ApiError, API_CONFIGURED } from "./lib/api.js";
 import { NotFound } from "./components/NotFound.js";
 import "./index.css";
 import "./doc-editor.css";
+
+// Each page is its own chunk, so opening one screen doesn't download the doc editor, finance and CRM too.
+const WorkspacePage = lazyRouteComponent(() => import("./views/WorkspacePage.js"), "WorkspacePage");
+const ChatPage = lazyRouteComponent(() => import("./views/ChatPage.js"), "ChatPage");
+const ResetPasswordPage = lazyRouteComponent(() => import("./views/ResetPasswordPage.js"), "ResetPasswordPage");
+const HomePage = lazyRouteComponent(() => import("./views/HomePage.js"), "HomePage");
+const IntakePage = lazyRouteComponent(() => import("./views/IntakePage.js"), "IntakePage");
+const ProjectsPage = lazyRouteComponent(() => import("./views/ProjectsPage.js"), "ProjectsPage");
+const ProjectPage = lazyRouteComponent(() => import("./views/ProjectPage.js"), "ProjectPage");
+const TimeTrackingPage = lazyRouteComponent(() => import("./views/TimeTrackingPage.js"), "TimeTrackingPage");
+const QuickLogPage = lazyRouteComponent(() => import("./views/QuickLogPage.js"), "QuickLogPage");
+const QuickExpensePage = lazyRouteComponent(() => import("./views/QuickExpensePage.js"), "QuickExpensePage");
+const TimesheetPage = lazyRouteComponent(() => import("./views/TimesheetPage.js"), "TimesheetPage");
+const ResourcingPage = lazyRouteComponent(() => import("./views/ResourcingPage.js"), "ResourcingPage");
+const CompaniesPage = lazyRouteComponent(() => import("./views/CompaniesPage.js"), "CompaniesPage");
+const CompanyPage = lazyRouteComponent(() => import("./views/CompanyPage.js"), "CompanyPage");
+const ContactsPage = lazyRouteComponent(() => import("./views/ContactsPage.js"), "ContactsPage");
+const DealsPage = lazyRouteComponent(() => import("./views/DealsPage.js"), "DealsPage");
+const EstimatesPage = lazyRouteComponent(() => import("./views/EstimatesPage.js"), "EstimatesPage");
+const EstimatePage = lazyRouteComponent(() => import("./views/EstimatePage.js"), "EstimatePage");
+const MeetingsPage = lazyRouteComponent(() => import("./views/MeetingsPage.js"), "MeetingsPage");
+const ProposalsPage = lazyRouteComponent(() => import("./views/ProposalsPage.js"), "ProposalsPage");
+const ProposalPage = lazyRouteComponent(() => import("./views/ProposalPage.js"), "ProposalPage");
+const PublicProposalPage = lazyRouteComponent(() => import("./views/PublicProposalPage.js"), "PublicProposalPage");
+const PublicDocPage = lazyRouteComponent(() => import("./views/PublicDocPage.js"), "PublicDocPage");
+const InvoicesPage = lazyRouteComponent(() => import("./views/InvoicesPage.js"), "InvoicesPage");
+const InvoicePage = lazyRouteComponent(() => import("./views/InvoicePage.js"), "InvoicePage");
+const PublicInvoicePage = lazyRouteComponent(() => import("./views/PublicInvoicePage.js"), "PublicInvoicePage");
+const SchedulesPage = lazyRouteComponent(() => import("./views/SchedulesPage.js"), "SchedulesPage");
+const ContractsPage = lazyRouteComponent(() => import("./views/ContractsPage.js"), "ContractsPage");
+const ExpensesPage = lazyRouteComponent(() => import("./views/ExpensesPage.js"), "ExpensesPage");
+const PnlPage = lazyRouteComponent(() => import("./views/PnlPage.js"), "PnlPage");
+const ProfitFirstPage = lazyRouteComponent(() => import("./views/ProfitFirstPage.js"), "ProfitFirstPage");
+const TaxPage = lazyRouteComponent(() => import("./views/TaxPage.js"), "TaxPage");
+const AccountingPage = lazyRouteComponent(() => import("./views/AccountingPage.js"), "AccountingPage");
+const ContractorsPage = lazyRouteComponent(() => import("./views/ContractorsPage.js"), "ContractorsPage");
+const ReportsPage = lazyRouteComponent(() => import("./views/ReportsPage.js"), "ReportsPage");
+const ContractPage = lazyRouteComponent(() => import("./views/ContractPage.js"), "ContractPage");
+const PublicContractPage = lazyRouteComponent(() => import("./views/PublicContractPage.js"), "PublicContractPage");
+const SchedulePage = lazyRouteComponent(() => import("./views/SchedulePage.js"), "SchedulePage");
+const SettingsPage = lazyRouteComponent(() => import("./views/SettingsPage.js"), "SettingsPage");
+const MyWorkPage = lazyRouteComponent(() => import("./views/MyWorkPage.js"), "MyWorkPage");
+const DocsPage = lazyRouteComponent(() => import("./views/DocsPage.js"), "DocsPage");
+const DocPage = lazyRouteComponent(() => import("./views/DocsPage.js"), "DocPage");
+const DashboardsPage = lazyRouteComponent(() => import("./views/DashboardsPage.js"), "DashboardsPage");
+const OverviewPage = lazyRouteComponent(() => import("./views/OverviewPage.js"), "OverviewPage");
+const PortalPreviewPage = lazyRouteComponent(() => import("./views/PortalPreviewPage.js"), "PortalPreviewPage");
+const PortalPage = lazyRouteComponent(() => import("./views/PortalPage.js"), "PortalPage");
+const TrashPage = lazyRouteComponent(() => import("./views/TrashPage.js"), "TrashPage");
+const TaskOpenPage = lazyRouteComponent(() => import("./views/TaskOpenPage.js"), "TaskOpenPage");
+const SpaceOverviewPage = lazyRouteComponent(() => import("./views/SpaceOverviewPage.js"), "SpaceOverviewPage");
 
 /**
  * The gate every route passes through. Rather than redirecting to /login we swap
@@ -99,7 +104,7 @@ function Protected() {
   if (!memberships.length && API_CONFIGURED) return <CreateOrgPage />;
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden">
+    <div className="flex h-dvh flex-col overflow-hidden">
       {!API_CONFIGURED && (
         <div className="shrink-0 border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-center text-xs text-amber-800">
           Preview build — the API isn't connected yet, so lists, CRM and time screens can't load data.
@@ -114,7 +119,8 @@ function Protected() {
         {menuOpen && (
           <div className="fixed inset-0 z-40 md:hidden">
             <div className="absolute inset-0 bg-black/30" onClick={() => setMenuOpen(false)} />
-            <div className="absolute inset-y-0 left-0 shadow-xl" onClick={() => setMenuOpen(false)}>
+            {/* Following a link closes the drawer; its menus and dialogs need it to stay. */}
+            <div className="absolute inset-y-0 left-0 shadow-xl" onClick={(e) => (e.target as Element).closest("a") && setMenuOpen(false)}>
               <Sidebar />
             </div>
           </div>
@@ -138,7 +144,7 @@ function MobileBar({ onMenu }: { onMenu: () => void }) {
     <div className="flex shrink-0 items-center gap-2 border-b border-border bg-[#fbfbfa] px-3 py-2 md:hidden">
       <QuickAdd open={quickAdd} onClose={() => setQuickAdd(false)} />
       {search && <GlobalSearch onClose={() => setSearch(false)} />}
-      <button type="button" onClick={onMenu} aria-label="Menu" className="flex h-9 w-9 items-center justify-center rounded-md text-slate-700 hover:bg-muted">
+      <button type="button" onClick={onMenu} aria-label="Menu" className="flex h-10 w-10 items-center justify-center rounded-md text-slate-700 hover:bg-muted">
         ☰
       </button>
       <span className="text-sm font-semibold text-slate-800">4S</span>
@@ -160,7 +166,7 @@ function AccessEnded({ orgName }: { orgName: string }) {
   const { signOut, memberships, switchOrg } = useAuth();
   const others = memberships.filter((m) => !m.accessEnded);
   return (
-    <div className="flex h-screen w-full items-center justify-center px-6">
+    <div className="flex h-dvh w-full items-center justify-center px-6">
       <div className="max-w-md rounded-lg border border-border bg-white p-6 text-center shadow-sm">
         <p className="text-2xl">👋</p>
         <h1 className="mt-2 text-lg font-semibold text-slate-900">Your access to {orgName} has ended</h1>
@@ -182,8 +188,26 @@ function AccessEnded({ orgName }: { orgName: string }) {
 
 function Splash() {
   return (
-    <div className="flex h-screen w-full items-center justify-center text-sm text-muted-foreground">
+    <div className="flex h-dvh w-full items-center justify-center text-sm text-muted-foreground">
       Loading…
+    </div>
+  );
+}
+
+/** While a page's chunk loads. Hidden for the first moment (index.css) so fast loads don't flash text. */
+function PagePending() {
+  return <div className="page-pending flex min-h-0 flex-1 items-center justify-center text-sm text-muted-foreground">Loading…</div>;
+}
+
+/** A page that could not load (usually a dropped connection while its chunk downloads) or that crashed. */
+function PageError() {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+      <p className="text-sm font-semibold text-slate-800">This page didn't load</p>
+      <p className="max-w-sm text-sm text-muted-foreground">Check your connection, then reload. Anything you already saved is safe.</p>
+      <button type="button" onClick={() => window.location.reload()} className="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700">
+        Reload
+      </button>
     </div>
   );
 }
@@ -193,6 +217,7 @@ const rootRoute = createRootRoute({ component: Protected, notFoundComponent: () 
 /** Landing: jump to the first available list. */
 function Index() {
   const navigate = useNavigate();
+  const stillOn = useStillOn("/");
   const { data: spaces = [], isLoading } = useQuery({
     queryKey: ["spaces"],
     queryFn: api.getSpaces,
@@ -200,11 +225,11 @@ function Index() {
 
   useEffect(() => {
     const firstList = spaces.flatMap((s) => s.lists)[0];
-    if (firstList) navigate({ to: "/l/$listId", params: { listId: firstList.id } });
-  }, [spaces, navigate]);
+    if (firstList && stillOn()) navigate({ to: "/l/$listId", params: { listId: firstList.id } });
+  }, [spaces, navigate, stillOn]);
 
   return (
-    <div className="flex h-screen flex-1 items-center justify-center text-sm text-muted-foreground">
+    <div className="flex h-dvh flex-1 items-center justify-center text-sm text-muted-foreground">
       {isLoading ? "Loading workspace…" : "Select a list from the sidebar to get started."}
     </div>
   );
@@ -372,6 +397,10 @@ const routeTree = rootRoute.addChildren([
 const router = createRouter({
   routeTree,
   basepath: import.meta.env.BASE_URL.replace(/\/$/, "") || "/",
+  // Hovering or focusing a link fetches its page chunk, so the click itself feels instant.
+  defaultPreload: "intent",
+  defaultPendingComponent: PagePending,
+  defaultErrorComponent: PageError,
 });
 
 declare module "@tanstack/react-router" {

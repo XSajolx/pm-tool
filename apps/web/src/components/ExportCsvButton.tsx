@@ -8,7 +8,7 @@ export function ExportCsvButton<T>({ rows, columns, filename, label = "Export CS
       disabled={!rows.length}
       onClick={() => downloadCsv(`${filename}-${csvStamp()}`, rows, columns)}
       title={rows.length ? `Download ${rows.length} row${rows.length === 1 ? "" : "s"} as CSV (what's on screen)` : "Nothing to export"}
-      className={className ?? "rounded-md border border-border bg-white px-2.5 py-1 text-xs text-slate-600 hover:border-indigo-300 hover:text-indigo-700 disabled:opacity-40"}
+      className={className ?? "shrink-0 whitespace-nowrap rounded-md border border-border bg-white px-2.5 py-1 text-xs text-slate-600 hover:border-indigo-300 hover:text-indigo-700 disabled:opacity-40"}
       data-testid="export-csv"
     >
       ⇩ {label}{rows.length ? ` (${rows.length})` : ""}

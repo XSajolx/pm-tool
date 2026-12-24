@@ -74,11 +74,11 @@ export class SchedulesService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit() {
     registerJob("finance.schedules", () => this.sweep());
+    // Row 138: the reviewer's inbox card — Approve = send it, Reject = leave the draft with a note. Needed with or without the timer.
+    this.notifications.registerApproval("invoice_review", (d) => this.review(d.orgId, { userId: d.userId, role: d.role }, d.entityId, d.approve, d.note));
     if (!backgroundJobsEnabled()) return; // serverless: an external scheduler calls the job instead
     this.timer = setInterval(() => void this.sweep(), 5 * 60 * 1000);
     setTimeout(() => void this.sweep(), 8000);
-    // Row 138: the reviewer's inbox card — Approve = send it, Reject = leave the draft with a note.
-    this.notifications.registerApproval("invoice_review", (d) => this.review(d.orgId, { userId: d.userId, role: d.role }, d.entityId, d.approve, d.note));
   }
 
   onModuleDestroy() {
@@ -389,7 +389,7 @@ export class SchedulesService implements OnModuleInit, OnModuleDestroy {
     if (!admin && named !== actor.userId) throw new ForbiddenException("Only the named reviewer or an admin can issue this invoice");
     if (approve) {
       if (inv.status !== "draft") return inv; // already dealt with
-      const sent = await this.invoices.send(orgId, actor.userId, invoiceId);
+      const sent = await this.invoices.send(orgId, actor.userId, invoiceId, { reviewed: true });
       await this.notifications.resolveApproval("invoice", invoiceId, "approved", note, actor.userId);
       return sent;
     }

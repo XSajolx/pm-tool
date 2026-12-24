@@ -25,7 +25,7 @@ export function NotificationDefaultsSettings({ canEdit }: { canEdit: boolean }) 
         New members start with these switches; anyone can still change their own from the inbox. Quiet hours hold back email and push for the whole workspace.
         {!data.emailConfigured && <span className="ml-1 text-amber-700">Email isn't configured on the server yet, so email switches save but nothing goes out.</span>}
       </p>
-      <div className="mt-4 overflow-hidden rounded-lg border border-border bg-white">
+      <div className="mt-4 overflow-x-auto rounded-lg border border-border bg-white">
         <table className="w-full text-sm">
           <thead>
             <tr className="bg-[#fbfbfa] text-[11px] text-muted-foreground">

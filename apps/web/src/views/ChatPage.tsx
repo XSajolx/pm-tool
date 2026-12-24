@@ -2,12 +2,14 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Attachment, type ChannelBookmark, type ChannelNotify, type ChatChannel, type ChatMember, type ChatMessage, type ChatMessageDeleted, type ReactionGroup } from "../lib/api.js";
+import { useStillOn } from "../lib/useStillOn.js";
 import { useAuth } from "../lib/auth.js";
 import { getSocket } from "../lib/socket.js";
 import { ChatActions, PeoplePicker } from "../components/ChatActions.js";
 import { QuickAdd } from "../components/QuickAdd.js";
 import { LinkPreviews, parseAppLink } from "../components/LinkPreview.js";
 import { cn } from "../lib/utils.js";
+import { initialsOf } from "../lib/initials.js";
 
 /**
  * DMs have no name of their own — they're labelled with the *other* members:
@@ -42,14 +44,15 @@ export function ChatPage() {
     };
   }, [qc]);
 
+  const stillOn = useStillOn("/chat");
   // Auto-select the first channel when none is chosen.
   useEffect(() => {
     // Row 128: on a phone the channel list is its own screen, so don't jump into a channel uninvited.
     const desktop = typeof window === "undefined" || window.matchMedia("(min-width: 768px)").matches;
-    if (!channelId && channels[0] && desktop) {
+    if (!channelId && channels[0] && desktop && stillOn()) {
       navigate({ to: "/chat/$channelId", params: { channelId: channels[0].id } });
     }
-  }, [channelId, channels, navigate]);
+  }, [channelId, channels, navigate, stillOn]);
 
   const [searchOpen, setSearchOpen] = useState(false);
   // Ctrl/Cmd+K opens search from anywhere on the chat page. It stops here (the
@@ -72,7 +75,7 @@ export function ChatPage() {
   const dmChannels = channels.filter((c) => c.type === "dm");
 
   return (
-    <div className="flex h-screen flex-1 overflow-hidden">
+    <div className="flex h-dvh flex-1 overflow-hidden">
       {/* Channel list */}
       <div className={`${channelId ? "hidden md:flex" : "flex"} w-full shrink-0 flex-col border-r border-border bg-[#fbfbfa] md:w-60`} data-testid="chat-channel-list">
         <div className="flex items-center border-b border-border px-4 py-3 text-sm font-semibold">
@@ -436,11 +439,7 @@ function MessageRow({
       </div>
     );
   }
-  const initials = m.author.name
-    .split(" ")
-    .map((p) => p[0])
-    .slice(0, 2)
-    .join("");
+  const initials = initialsOf(m.author.name);
   return (
     <div className={cn("group relative -mx-2 flex gap-3 rounded-md px-2 py-0.5 hover:bg-muted/40", grouped && "-mt-2", threadOpen && "bg-indigo-50/60")}>
       <div className={cn("shrink-0", compact ? "w-7" : "w-9")}>
@@ -815,7 +814,7 @@ function MentionComposer({
                 className={cn("flex w-full items-center gap-2 px-2 py-1.5 text-left text-sm text-slate-700 hover:bg-muted", i === cursor && "bg-muted")}
               >
                 <span className={cn("flex h-5 w-5 items-center justify-center rounded-full text-[9px] font-semibold", s.special ? "bg-amber-100 text-amber-800" : "bg-indigo-100 text-indigo-700")}>
-                  {s.special ? "@" : s.name.split(" ").map((p) => p[0]).slice(0, 2).join("")}
+                  {s.special ? "@" : initialsOf(s.name)}
                 </span>
                 <span>@{s.name}</span>
                 {s.hint && <span className="ml-auto text-[10px] text-muted-foreground">{s.hint}</span>}
@@ -1073,12 +1072,12 @@ function ChannelHeader({ channel, title, panel, onTogglePanel }: { channel?: Cha
 
   return (
     <div className="border-b border-border">
-      <div className="flex items-center gap-2 px-5 py-3">
-        {channel.project && <span className="h-3 w-3 rounded-full" style={{ background: channel.project.color }} />}
-        <span className="text-sm font-semibold">{title}</span>
+      <div className="flex flex-wrap items-center gap-2 px-5 py-3">
+        {channel.project && <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: channel.project.color }} />}
+        <span className="min-w-0 text-sm font-semibold [overflow-wrap:anywhere]">{title}</span>
         {channel.topic && <span className="text-xs text-muted-foreground">— {channel.topic}</span>}
         {isProject && channel.project && (
-          <Link to="/projects/$projectId" params={{ projectId: channel.project.id }} className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-slate-600 hover:text-indigo-700">
+          <Link to="/projects/$projectId" params={{ projectId: channel.project.id }} title={channel.project.name} className="max-w-[16rem] truncate rounded-full bg-muted px-2 py-0.5 text-[11px] text-slate-600 hover:text-indigo-700">
             Project · {channel.project.name}
           </Link>
         )}

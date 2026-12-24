@@ -7,6 +7,7 @@ import { useAuth } from "../lib/auth.js";
 import { useEscape } from "../lib/useEscape.js";
 import { CrmField, input } from "./CompaniesPage.js";
 import { cn } from "../lib/utils.js";
+import { dialogProps } from "../lib/dialog.js";
 
 /**
  * Row 135: the freelancer directory — who you work with, what they have
@@ -27,7 +28,7 @@ export function ContractorsPage() {
   const totals = rows.reduce((a, r) => ({ invoiced: a.invoiced + r.invoiced, unpaid: a.unpaid + r.unpaid }), { invoiced: 0, unpaid: 0 });
 
   return (
-    <div className="flex h-screen flex-1 flex-col overflow-hidden" data-testid="contractors-page">
+    <div className="flex h-dvh flex-1 flex-col overflow-hidden" data-testid="contractors-page">
       <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">Freelancers</h1>
         <span className="text-xs text-muted-foreground">{rows.length} people · invoiced {fmtMoney(totals.invoiced)}{totals.unpaid > 0 ? ` · ${fmtMoney(totals.unpaid)} unpaid` : ""}</span>
@@ -38,7 +39,7 @@ export function ContractorsPage() {
         {isLoading ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
         ) : rows.length ? (
-          <div className="overflow-hidden rounded-lg border border-border bg-white">
+          <div className="overflow-x-auto rounded-lg border border-border bg-white">
             <table className="w-full text-sm">
               <thead className="bg-[#fbfbfa] text-xs text-muted-foreground">
                 <tr>
@@ -95,7 +96,7 @@ function ContractorDialog({ existing, onClose, onDone }: { existing: Contractor 
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
-      <form onSubmit={submit} className="fixed left-1/2 top-1/2 z-50 w-[480px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl">
+      <form onSubmit={submit} className="dialog-panel fixed left-1/2 top-1/2 z-50 w-[480px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)] max-md:max-h-[90dvh] max-md:overflow-y-auto" {...dialogProps}>
         <h2 className="text-base font-semibold text-slate-900">{existing ? "Edit freelancer" : "Add freelancer"}</h2>
         <div className="mt-4 grid grid-cols-2 gap-3">
           <CrmField label="Name"><input autoFocus value={f.name} onChange={set("name")} className={input} /></CrmField>
@@ -126,7 +127,7 @@ function ContractorDrawer({ id, onClose }: { id: string; onClose: () => void }) 
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
-      <aside className="fixed right-0 top-0 z-50 flex h-full w-[520px] flex-col border-l border-border bg-white shadow-xl" data-testid="contractor-drawer">
+      <aside className="drawer-panel fixed right-0 top-0 z-50 flex h-full w-[520px] flex-col border-l border-border bg-white shadow-xl max-w-full" data-testid="contractor-drawer">
         {data ? <DrawerBody d={data} onClose={onClose} /> : <p className="p-5 text-sm text-muted-foreground">Loading…</p>}
       </aside>
     </>

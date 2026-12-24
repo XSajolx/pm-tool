@@ -34,7 +34,7 @@ export function ReportsPage() {
   if (!admin) return <div className="flex flex-1 items-center justify-center p-8 text-sm text-muted-foreground">Reports are for owners and admins.</div>;
   const dated = tab === "utilization" || tab === "profitability";
   return (
-    <div className="flex h-screen flex-1 flex-col overflow-hidden" data-testid="reports-page">
+    <div className="flex h-dvh flex-1 flex-col overflow-hidden" data-testid="reports-page">
       <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">Reports</h1>
         <nav className="flex flex-wrap gap-1">
@@ -141,7 +141,7 @@ function UtilizationTab({ from, to }: { from: string; to: string }) {
         <Tile label="Available hours" value={`${u.team.available}h`} hint={`${u.team.capacity}h capacity after holidays & leave`} />
         <Tile label="Period" value={`${fmtShortDate(u.from)} – ${fmtShortDate(u.to)}`} hint="from each person's working calendar" />
       </div>
-      <div className="overflow-hidden rounded-lg border border-border bg-white">
+      <div className="overflow-x-auto rounded-lg border border-border bg-white">
         <table className="w-full text-sm">
           <thead className="bg-[#fbfbfa] text-xs text-muted-foreground">
             <tr>
@@ -206,7 +206,7 @@ function ProfitabilityTab({ from, to }: { from: string; to: string }) {
         <Tile label="Margin" value={fmtMoney(t.margin)} tone={t.margin < 0 ? "text-red-700" : "text-emerald-700"} />
         <Tile label="Margin %" value={t.marginPct == null ? "—" : `${t.marginPct}%`} />
       </div>
-      <div className="overflow-hidden rounded-lg border border-border bg-white">
+      <div className="overflow-x-auto rounded-lg border border-border bg-white">
         <table className="w-full text-sm">
           <thead className="bg-[#fbfbfa] text-xs text-muted-foreground">
             <tr>
@@ -255,7 +255,7 @@ function WipTab() {
         <Tile label="Awaiting approval" value={`${w.totals.awaitingHours}h`} hint="not counted until the timesheet is approved" tone={w.totals.awaitingHours ? "text-amber-700" : undefined} />
       </div>
       <label className="flex items-center gap-1.5 text-xs text-slate-700"><input type="checkbox" checked={onlyApproved} onChange={(e) => setOnlyApproved(e.target.checked)} /> Only approved hours</label>
-      <div className="overflow-hidden rounded-lg border border-border bg-white">
+      <div className="overflow-x-auto rounded-lg border border-border bg-white">
         <table className="w-full text-sm">
           <thead className="bg-[#fbfbfa] text-xs text-muted-foreground">
             <tr>
@@ -308,7 +308,7 @@ function ReceivablesTab() {
         {cols.map((c) => <Tile key={c.key} label={c.label} value={fmtMoney(ar.totals[c.key])} tone={ar.totals[c.key] > 0 ? c.tone : undefined} />)}
       </div>
       <p className="text-xs text-muted-foreground">Sorted by who is furthest behind — chase the top rows first. Click a client to see the invoices.</p>
-      <div className="overflow-hidden rounded-lg border border-border bg-white">
+      <div className="overflow-x-auto rounded-lg border border-border bg-white">
         <table className="w-full text-sm">
           <thead className="bg-[#fbfbfa] text-xs text-muted-foreground">
             <tr>

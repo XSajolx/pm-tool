@@ -5,6 +5,8 @@ import { api, type ProposalStatus } from "../lib/api.js";
 import { fmtMoney, fmtShortDate } from "../lib/format.js";
 import { CrmField, input } from "./CompaniesPage.js";
 import { cn } from "../lib/utils.js";
+import { dialogProps } from "../lib/dialog.js";
+import { useEscape } from "../lib/useEscape.js";
 
 export const PROPOSAL_STATUS: Record<ProposalStatus, { label: string; cls: string }> = {
   draft: { label: "Draft", cls: "bg-slate-100 text-slate-700" },
@@ -19,8 +21,8 @@ export function ProposalsPage() {
   const [creating, setCreating] = useState(false);
   const { data: proposals = [], isLoading } = useQuery({ queryKey: ["proposals"], queryFn: () => api.getProposals() });
   return (
-    <div className="flex h-screen flex-1 flex-col overflow-hidden">
-      <div className="flex items-center gap-3 border-b border-border px-6 py-3">
+    <div className="flex h-dvh flex-1 flex-col overflow-hidden">
+      <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">Proposals</h1>
         <Link to="/settings" className="ml-auto text-xs text-muted-foreground hover:text-indigo-700" title="Edit proposal templates in Settings">
           ⚙ Templates
@@ -33,7 +35,7 @@ export function ProposalsPage() {
         {isLoading ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
         ) : proposals.length ? (
-          <div className="overflow-hidden rounded-lg border border-border bg-white">
+          <div className="overflow-x-auto rounded-lg border border-border bg-white">
             <table className="w-full text-sm">
               <thead className="bg-[#fbfbfa] text-xs text-muted-foreground">
                 <tr>
@@ -97,6 +99,7 @@ export function ProposalsPage() {
 
 /** Pick a deal and a template; the proposal is pre-filled from both. */
 export function NewProposalDialog({ dealId: fixedDealId, onClose }: { dealId?: string; onClose: () => void }) {
+  useEscape(onClose);
   const qc = useQueryClient();
   const navigate = useNavigate();
   const { data: deals = [] } = useQuery({ queryKey: ["deals"], queryFn: api.getDeals });
@@ -123,7 +126,7 @@ export function NewProposalDialog({ dealId: fixedDealId, onClose }: { dealId?: s
           e.preventDefault();
           if (dealId && !create.isPending) create.mutate();
         }}
-        className="fixed left-1/2 top-1/2 z-50 w-[440px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl"
+        className="dialog-panel fixed left-1/2 top-1/2 z-50 w-[440px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)] max-md:max-h-[90dvh] max-md:overflow-y-auto" {...dialogProps}
       >
         <h2 className="text-base font-semibold text-slate-900">New proposal</h2>
         <p className="mt-1 text-xs text-muted-foreground">Sections come from the template; client, contact and total come from the deal.</p>

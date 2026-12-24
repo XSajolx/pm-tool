@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ZodValidationPipe } from "../../common/zod-validation.pipe.js";
 import { Auth, Roles } from "../auth/auth.decorators.js";
 import { ActivityService } from "../activity/activity.service.js";
+import { ProjectAccessService } from "../access/project-access.service.js";
 import type { AuthContext } from "../auth/auth.types.js";
 import { CustomFieldsService, FIELD_ENTITIES, FIELD_TYPES, type FieldEntity } from "./custom-fields.service.js";
 
@@ -15,7 +16,7 @@ const valuesSchema = z.object({ values: z.record(z.string().uuid(), z.unknown())
 /** Row 114: custom field definitions (admins) and values (anyone who can edit the record). */
 @Controller("custom-fields")
 export class CustomFieldsController {
-  constructor(private readonly fields: CustomFieldsService, private readonly activity: ActivityService) {}
+  constructor(private readonly fields: CustomFieldsService, private readonly activity: ActivityService, private readonly access: ProjectAccessService) {}
 
   @Get()
   list(@Auth() auth: AuthContext, @Query("entityType") entityType?: string) {
@@ -59,14 +60,16 @@ export class CustomFieldsController {
   }
 
   @Get("values/:entityType/:entityId")
-  values(@Auth() auth: AuthContext, @Param("entityType") entityType: string, @Param("entityId") entityId: string) {
+  async values(@Auth() auth: AuthContext, @Param("entityType") entityType: string, @Param("entityId") entityId: string) {
+    await this.access.assertRecord(auth.orgId, auth, entityType, entityId);
     return this.fields.valuesFor(auth.orgId, entity.parse(entityType), entityId);
   }
 
   @Put("values/:entityType/:entityId")
   @Roles("owner", "admin", "member")
   @UsePipes(new ZodValidationPipe(valuesSchema))
-  setValues(@Auth() auth: AuthContext, @Param("entityType") entityType: string, @Param("entityId") entityId: string, @Body() dto: z.infer<typeof valuesSchema>) {
+  async setValues(@Auth() auth: AuthContext, @Param("entityType") entityType: string, @Param("entityId") entityId: string, @Body() dto: z.infer<typeof valuesSchema>) {
+    await this.access.assertRecord(auth.orgId, auth, entityType, entityId, true);
     return this.fields.setValues(auth.orgId, auth.userId, entity.parse(entityType), entityId, dto.values);
   }
 }

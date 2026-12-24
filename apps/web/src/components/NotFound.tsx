@@ -6,7 +6,7 @@ import { Link } from "@tanstack/react-router";
  */
 export function NotFound({ what = "page" }: { what?: string }) {
   return (
-    <div className="flex h-screen flex-1 flex-col items-center justify-center gap-2 text-center">
+    <div className="flex h-dvh flex-1 flex-col items-center justify-center gap-2 text-center">
       <span className="text-3xl">🔍</span>
       <p className="text-sm font-medium text-slate-800">That {what} could not be found</p>
       <p className="max-w-xs text-xs text-muted-foreground">

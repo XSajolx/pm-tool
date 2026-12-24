@@ -34,7 +34,7 @@ export function ListView({ tasks, statuses, members, groupBy, sort, sortDir, onO
   return (
     <div className="p-4">
       <div className="overflow-hidden rounded-lg border border-border bg-white">
-        <div className="grid grid-cols-[24px_1fr_130px_130px_120px_110px] items-center gap-2 border-b border-border bg-muted/50 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+        <div className="hidden lg:grid lg:grid-cols-[24px_minmax(0,1fr)_130px_130px_120px_110px] items-center gap-2 border-b border-border bg-muted/50 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
           <span />
           <span>Name</span>
           <span>Status</span>
@@ -65,7 +65,7 @@ export function ListView({ tasks, statuses, members, groupBy, sort, sortDir, onO
                     tabIndex={0}
                     onClick={() => onOpenTask(t.id)}
                     onKeyDown={(e) => e.key === "Enter" && onOpenTask(t.id)}
-                    className={`group grid w-full cursor-pointer grid-cols-[24px_1fr_130px_130px_120px_110px] items-center gap-2 border-b border-border px-4 py-2 text-left last:border-0 hover:bg-muted/40 ${selected.has(t.id) ? "bg-indigo-50/60" : ""}`}
+                    className={`group flex w-full flex-wrap lg:grid cursor-pointer lg:grid-cols-[24px_minmax(0,1fr)_130px_130px_120px_110px] items-center gap-2 border-b border-border px-4 py-2 text-left last:border-0 hover:bg-muted/40 ${selected.has(t.id) ? "bg-indigo-50/60" : ""}`}
                   >
                     <input
                       type="checkbox"
@@ -75,8 +75,9 @@ export function ListView({ tasks, statuses, members, groupBy, sort, sortDir, onO
                       className="h-3.5 w-3.5 cursor-pointer accent-indigo-600"
                       aria-label="Select task"
                     />
-                    <span className="flex min-w-0 items-center gap-2 text-sm text-slate-800">
-                      {t.reference && <span className="text-[11px] text-muted-foreground">{t.reference}</span>}
+                    {/* Below lg the name takes the whole first line and the other fields sit under it. */}
+                    <span className="flex min-w-0 items-center gap-2 text-sm text-slate-800 max-lg:flex-1 max-lg:basis-[calc(100%-3rem)]">
+                      {t.reference && <span className="shrink-0 whitespace-nowrap text-[11px] text-muted-foreground">{t.reference}</span>}
                       <span className={`truncate ${t.status?.category === "done" ? "text-slate-400 line-through" : ""}`}>{t.title}</span>
                       <TaskTimerButton taskId={t.id} />
                       {(t.loggedSeconds ?? 0) > 0 && (
@@ -94,7 +95,7 @@ export function ListView({ tasks, statuses, members, groupBy, sort, sortDir, onO
                         </span>
                       )}
                       {t.company && (
-                        <span className="shrink-0 rounded-full border border-indigo-200 bg-indigo-50 px-1.5 text-[10px] text-indigo-700" title={t.deal ? `${t.company.name} · ${t.deal.title}` : t.company.name}>
+                        <span className="max-w-[10rem] shrink-0 truncate rounded-full border border-indigo-200 bg-indigo-50 px-1.5 text-[10px] text-indigo-700" title={t.deal ? `${t.company.name} · ${t.deal.title}` : t.company.name}>
                           🏢 {t.company.name}
                         </span>
                       )}
@@ -109,7 +110,7 @@ export function ListView({ tasks, statuses, members, groupBy, sort, sortDir, onO
                         </span>
                       ))}
                     </span>
-                    <span>
+                    <span className="max-lg:ml-[22px]">
                       <StatusCell task={t} statuses={statuses} onUpdate={onUpdate} />
                     </span>
                     <span>

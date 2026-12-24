@@ -23,6 +23,8 @@ import { DocsTab } from "../components/DocsTab.js";
 import { useEscape } from "../lib/useEscape.js";
 import { CrmField, input } from "./CompaniesPage.js";
 import { cn } from "../lib/utils.js";
+import { dialogProps } from "../lib/dialog.js";
+import { initialsOf } from "../lib/initials.js";
 
 /** Row 53: stages come from Settings → Deal stages; won/lost are marked by `kind`. */
 export const STAGE_TONE: Record<DealStageRow["kind"], string> = {
@@ -102,8 +104,8 @@ export function DealsPage() {
   const weighted = columns.filter((c) => c.stage.kind === "open").reduce((a, c) => a + c.weighted, 0);
 
   return (
-    <div className="flex h-screen flex-1 flex-col overflow-hidden">
-      <div className="flex items-center gap-3 border-b border-border px-6 py-3">
+    <div className="flex h-dvh flex-1 flex-col overflow-hidden">
+      <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">Deals</h1>
         <span className="text-xs text-muted-foreground">
           Open pipeline <span className="font-medium text-slate-700">{fmtMoney(openTotal)}</span> · weighted{" "}
@@ -192,7 +194,7 @@ function DealCard({ deal, onOpen }: { deal: Deal; onOpen: () => void }) {
 }
 
 function CardBody({ deal, dragging }: { deal: Deal; dragging?: boolean }) {
-  const initials = (deal.owner?.name ?? "?").split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase();
+  const initials = initialsOf(deal.owner?.name);
   return (
     <div className={cn("cursor-grab rounded-md border border-border bg-white p-2.5 shadow-sm transition hover:border-indigo-300", dragging && "rotate-1 shadow-lg")}>
       <p className="truncate text-sm font-medium text-slate-800">{deal.title}</p>
@@ -225,6 +227,7 @@ function CardBody({ deal, dragging }: { deal: Deal; dragging?: boolean }) {
 }
 
 function NewDealDialog({ onClose }: { onClose: () => void }) {
+  useEscape(onClose);
   const qc = useQueryClient();
   const { data: companies = [] } = useQuery({ queryKey: ["companies", ""], queryFn: () => api.getCompanies() });
   const [title, setTitle] = useState("");
@@ -261,7 +264,7 @@ function NewDealDialog({ onClose }: { onClose: () => void }) {
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
-      <form onSubmit={submit} className="fixed left-1/2 top-1/2 z-50 w-[440px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl">
+      <form onSubmit={submit} className="dialog-panel fixed left-1/2 top-1/2 z-50 w-[440px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)] max-md:max-h-[90dvh] max-md:overflow-y-auto" {...dialogProps}>
         <h2 className="text-base font-semibold text-slate-900">New deal</h2>
         <div className="mt-4 space-y-3">
           <CrmField label="Title"><input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} required className={input} placeholder="Website redesign for Acme" /></CrmField>
@@ -324,7 +327,7 @@ function DealDrawer({ dealId, onClose }: { dealId: string; onClose: () => void }
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
-      <aside className="fixed right-0 top-0 z-50 flex h-screen w-[420px] flex-col border-l border-border bg-white shadow-xl">
+      <aside className="drawer-panel fixed right-0 top-0 z-50 flex h-dvh w-[420px] flex-col border-l border-border bg-white shadow-xl max-w-full">
         <header className="flex items-center justify-between border-b border-border px-4 py-3">
           <span className="text-xs font-medium text-muted-foreground">Deal</span>
           <button onClick={onClose} className="rounded p-1 text-slate-400 hover:bg-muted">✕</button>

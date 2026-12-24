@@ -29,6 +29,8 @@ const statusSchema = z.object({
 });
 
 @Controller("crm/estimates")
+// Client records are for the team; guests only see the projects they are invited to.
+@Roles("owner", "admin", "member")
 export class EstimatesController {
   constructor(private readonly estimates: EstimatesService) {}
 

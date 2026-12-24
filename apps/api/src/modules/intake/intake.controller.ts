@@ -30,6 +30,7 @@ export class IntakeController {
   constructor(private readonly intake: IntakeService) {}
 
   @Get()
+  @Roles("owner", "admin", "member")
   list(@Auth() auth: AuthContext, @Query("spaceId") spaceId: string) {
     return this.intake.listForSpace(auth.orgId, spaceId);
   }
@@ -42,6 +43,7 @@ export class IntakeController {
   }
 
   @Get(":id/items")
+  @Roles("owner", "admin", "member")
   items(
     @Auth() auth: AuthContext,
     @Param("id") id: string,

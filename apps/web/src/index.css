@@ -24,3 +24,59 @@ body {
   background: hsl(210 40% 98%);
   color: hsl(222 47% 11%);
 }
+
+/* ---- Motion: one curve set, short, and only where something appears. Quick add and search open from the
+   keyboard many times a day, so they stay instant. Uses the individual `scale`/`translate` properties, which
+   don't disturb the panels' own centring transform. ---- */
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+.dialog-panel { outline: none; transition: opacity 200ms var(--ease-out), scale 200ms var(--ease-out); }
+.drawer-panel { transition: opacity 220ms var(--ease-drawer), translate 220ms var(--ease-drawer); }
+@starting-style {
+  .dialog-panel { opacity: 0; scale: 0.97; }
+  .drawer-panel { opacity: 0; translate: 24px 0; }
+}
+[role="dialog"]:focus { outline: none; }
+.page-pending { animation: page-pending 150ms 300ms both; }
+@keyframes page-pending { from { opacity: 0; } }
+
+/* Press feedback on real buttons (filled or bordered), not on text links or list rows. */
+button.rounded-md:is(.bg-indigo-600, .bg-slate-900, .bg-red-600, .border):active:not(:disabled) { scale: 0.98; }
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog-panel, .drawer-panel { transition: opacity 150ms ease; }
+  @starting-style {
+    .dialog-panel { scale: none; }
+    .drawer-panel { translate: none; }
+  }
+  button:active:not(:disabled) { scale: none !important; }
+  .animate-pulse { animation: none; }
+}
+
+/* ---- Keyboard: a visible ring in the workspace's own accent. ---- */
+:where(a, button, summary, select, [role="button"], tr[tabindex], li[tabindex]):focus-visible {
+  outline: 2px solid rgb(var(--brand-500));
+  outline-offset: 2px;
+}
+:where(tr[tabindex], li[tabindex]):focus-visible { outline-offset: -2px; }
+
+/* ---- Touch: remove the browser tells. ---- */
+html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; overscroll-behavior: none; }
+button, a, summary, [role="button"] { touch-action: manipulation; }
+button { -webkit-user-select: none; user-select: none; }
+/* iOS zooms the page into any field under 16px and doesn't zoom back. */
+@media (pointer: coarse) {
+  :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):not([class*="text-lg"]):not([class*="text-xl"]):not([class*="text-2xl"]):not([class*="text-3xl"]):not([class*="text-4xl"]) { font-size: 16px !important; }
+}
+/* Row actions that only appear on hover: also reachable by keyboard, and always shown where nothing can hover. */
+.group:has(:focus-visible) .group-hover\:opacity-100 { opacity: 1; }
+.group:has(:focus-visible) .group-hover\:visible { visibility: visible; }
+.group:has(:focus-visible) .group-hover\:invisible { visibility: hidden; }
+.group:has(:focus-visible) .group-hover\:block { display: block; }
+.group:has(:focus-visible) .group-hover\:flex { display: flex; }
+@media (hover: none) {
+  .group .group-hover\:opacity-100 { opacity: 1; }
+  .group .group-hover\:block { display: block; }
+}

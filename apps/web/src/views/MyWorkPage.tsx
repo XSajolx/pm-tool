@@ -55,8 +55,8 @@ export function MyWorkPage() {
   const openCount = tasks.filter((t) => t.status?.category !== "done").length;
 
   return (
-    <div className="flex h-screen flex-1 flex-col overflow-hidden">
-      <div className="flex items-center gap-3 border-b border-border px-6 py-3">
+    <div className="flex h-dvh flex-1 flex-col overflow-hidden">
+      <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <div>
           <h1 className="text-sm font-semibold text-slate-800">My Work</h1>
           <p className="text-xs text-muted-foreground">

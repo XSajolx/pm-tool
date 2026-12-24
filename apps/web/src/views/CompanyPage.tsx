@@ -49,8 +49,8 @@ export function CompanyPage() {
   const projects = company.projects ?? [];
 
   return (
-    <div className="flex h-screen flex-1 flex-col overflow-hidden">
-      <div className="flex items-center gap-3 border-b border-border px-6 py-3">
+    <div className="flex h-dvh flex-1 flex-col overflow-hidden">
+      <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <Link to="/crm/companies" className="text-sm text-muted-foreground hover:text-slate-700">Companies</Link>
         <span className="text-muted-foreground">/</span>
         <h1 className="text-sm font-semibold text-slate-800">{company.name}</h1>
@@ -91,7 +91,7 @@ export function CompanyPage() {
             contacts.length ? (
               <ul className="overflow-hidden rounded-lg border border-border bg-white">
                 {contacts.map((c) => (
-                  <li key={c.id} onClick={() => setContactDialog(c)} className="flex cursor-pointer items-center gap-3 border-b border-border px-4 py-2.5 hover:bg-[#fbfbfa] last:border-b-0" title="Edit contact">
+                  <li key={c.id} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && setContactDialog(c)} onClick={() => setContactDialog(c)} className="flex cursor-pointer items-center gap-3 border-b border-border px-4 py-2.5 hover:bg-[#fbfbfa] last:border-b-0" title="Edit contact">
                     <span className="flex h-7 w-7 items-center justify-center rounded-full bg-indigo-100 text-[11px] font-semibold text-indigo-700">
                       {(c.firstName[0] ?? "") + (c.lastName?.[0] ?? "")}
                     </span>
@@ -217,7 +217,7 @@ function CompanyDetails({ company }: { company: Company }) {
     <div className="grid grid-cols-2 gap-x-6 gap-y-3 rounded-lg border border-border bg-white p-4 text-sm lg:grid-cols-4">
       <div>
         <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Owner</p>
-        <select value={company.owner?.id ?? ""} disabled={!canEdit} onChange={(e) => save.mutate({ ownerId: e.target.value || null })} className={`${field} mt-0.5`}>
+        <select aria-label="Owner" value={company.owner?.id ?? ""} disabled={!canEdit} onChange={(e) => save.mutate({ ownerId: e.target.value || null })} className={`${field} mt-0.5`}>
           <option value="">Unassigned</option>
           {members.map((m) => (
             <option key={m.id} value={m.id}>

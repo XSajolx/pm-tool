@@ -22,6 +22,8 @@ import { CustomFieldsPanel } from "../components/CustomFieldsPanel.js";
 import { ClientAccessCard } from "../components/ClientAccessCard.js";
 import { LinkedFiles } from "../components/LinkedFiles.js";
 import { cn } from "../lib/utils.js";
+import { dialogProps } from "../lib/dialog.js";
+import { useEscape } from "../lib/useEscape.js";
 
 /** One project: headline numbers, its lists, who has logged time, recent entries. */
 export function ProjectPage() {
@@ -76,14 +78,14 @@ export function ProjectPage() {
   const status = PROJECT_STATUS[project.status];
 
   return (
-    <div className="flex h-screen flex-1 flex-col overflow-hidden">
-      <div className="flex items-center gap-3 border-b border-border px-6 py-3">
+    <div className="flex h-dvh flex-1 flex-col overflow-hidden">
+      <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <Link to="/projects" className="text-sm text-muted-foreground hover:text-slate-700">
           Projects
         </Link>
         <span className="text-muted-foreground">/</span>
-        <span className="h-3 w-3 rounded-full" style={{ background: project.color }} />
-        <h1 className="text-sm font-semibold text-slate-800">{project.name}</h1>
+        <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: project.color }} />
+        <h1 className="min-w-0 text-sm font-semibold text-slate-800">{project.name}</h1>
         <FollowButton entityType="project" entityId={project.id} compact />
         <MuteButton entityType="project" entityId={project.id} compact />
         {project.company ? (
@@ -104,9 +106,10 @@ export function ProjectPage() {
           </span>
         )}
 
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-2 max-md:ml-0">
           {canManage ? (
             <select
+              aria-label="Project status"
               value={project.status}
               onChange={(e) => setStatus.mutate(e.target.value as ProjectStatus)}
               className={cn("rounded-full border px-2.5 py-1 text-xs font-medium", status.cls)}
@@ -241,7 +244,7 @@ export function ProjectPage() {
         <CustomFieldsPanel entityType="project" entityId={project.id} canEdit={canManage} layout="grid" className="mt-3 rounded-lg border border-border bg-white p-4" />
         <ProjectTeam projectId={project.id} canManage={canManage} />
         {/* Row 135 */}
-        <ProjectContractors projectId={project.id} canManage={canManage} />
+        {role !== "guest" && <ProjectContractors projectId={project.id} canManage={canManage} />}
         {/* Row 141: rates are admin-only */}
         {isAdmin && <ProjectRates projectId={project.id} />}
         {billing && <UnbilledWorkDialog projectId={project.id} onClose={() => setBilling(false)} />}
@@ -472,6 +475,7 @@ function ProjectStages({ projectId, canManage }: { projectId: string; canManage:
   const { data: templates = [] } = useQuery({ queryKey: ["stage-templates"], queryFn: api.getStageTemplates });
   const [newName, setNewName] = useState("");
   const [reopening, setReopening] = useState<Stage | null>(null);
+  useEscape(() => setReopening(null));
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -617,7 +621,7 @@ function ProjectStages({ projectId, canManage }: { projectId: string; canManage:
 
       {reopening && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/30" onClick={() => setReopening(null)}>
-          <div className="w-96 rounded-lg bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+          <div className="dialog-panel w-96 rounded-lg bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)] max-md:max-h-[90dvh] max-md:overflow-y-auto" {...dialogProps} onClick={(e) => e.stopPropagation()}>
             <h2 className="text-sm font-semibold text-slate-900">Reopen “{reopening.name}”</h2>
             <p className="mt-1 text-xs text-muted-foreground">A short note goes on the stage timeline so the team knows why.</p>
             <textarea
@@ -685,7 +689,7 @@ function StageProgress({ stage, canEdit, bar }: { stage: Stage; canEdit: boolean
       </div>
       <div className="h-2 overflow-hidden rounded-full bg-slate-100">
         {/* A completed stage shows a full bar (as on the client portal); the typed % stays as entered. */}
-        <div className={cn("h-full rounded-full transition-all", bar)} style={{ width: `${stage.status === "completed" ? 100 : stage.progressPct}%` }} />
+        <div className={cn("h-full rounded-full transition-[width]", bar)} style={{ width: `${stage.status === "completed" ? 100 : stage.progressPct}%` }} />
       </div>
       {editing ? (
         <form

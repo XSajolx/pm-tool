@@ -6,7 +6,7 @@ import { expenses, projects, tasks, timeEntries, timesheetSubmissions, users } f
 import { ActivityService } from "../activity/activity.service.js";
 import { weekOf } from "../../common/workspace-time.js";
 import { orgTimeZone } from "../../common/workspace-time-db.js";
-import { ExpensesService } from "./expenses.service.js";
+import { assertSameCurrency, expenseLine, ExpensesService } from "./expenses.service.js";
 import { InvoicesService } from "./invoices.service.js";
 import { RatesService } from "./rates.service.js";
 
@@ -133,21 +133,22 @@ export class UnbilledService {
     const entries = dto.timeEntryIds ? u.hours.entries.filter((e) => dto.timeEntryIds!.includes(e.id)) : u.hours.entries;
     const exp = dto.includeExpenses === false ? [] : dto.expenseIds ? u.expenses.items.filter((e) => dto.expenseIds!.includes(e.id)) : u.expenses.items;
     if (!entries.length && !exp.length) throw new BadRequestException("Nothing unbilled to invoice");
-    if (entries.length && u.hours.rateMissing) throw new BadRequestException("Some hours have no rate — set a rate card for the person, or an hourly rate on the project");
+    if (entries.some((e) => e.rate <= 0)) throw new BadRequestException("Some hours have no rate — set a rate card for the person, or an hourly rate on the project");
 
+    assertSameCurrency(exp, u.project.currency);
     const groupBy: GroupBy = dto.groupBy ?? "person";
     const items: { description: string; quantity: number; unitPrice: number }[] = [];
     const period = entries.length ? `${entries[0]!.date.toISOString().slice(0, 10)} – ${entries[entries.length - 1]!.date.toISOString().slice(0, 10)}` : "";
     if (groupBy === "single" && entries.length) {
       const secs = entries.reduce((a, e) => a + e.seconds, 0);
       const amount = entries.reduce((a, e) => a + e.amount, 0);
-      items.push({ description: `Professional services — ${u.project.name} (${period})`, quantity: hours(secs), unitPrice: round2(amount / hours(secs)) });
+      items.push({ description: `Professional services — ${u.project.name} (${period})`, ...priced(hours(secs), amount) });
     } else if (entries.length) {
       const groups = groupBy === "person" ? groupSum(entries, (e) => e.userId, (e) => ({ name: e.userName, rate: e.rate })) : groupSum(entries, (e) => e.taskId ?? "", (e) => ({ name: e.taskTitle ?? "General work", rate: e.rate }));
       // A person's rate may have changed mid-period: bill at the blended rate so the amount is exact.
-      for (const g of groups) items.push({ description: `${g.name} — ${groupBy === "person" ? "hours" : "work"} on ${u.project.name} (${period})`, quantity: g.hours, unitPrice: g.hours ? round2(g.amount / g.hours) : 0 });
+      for (const g of groups) items.push({ description: `${g.name} — ${groupBy === "person" ? "hours" : "work"} on ${u.project.name} (${period})`, ...priced(g.hours, g.amount) });
     }
-    for (const e of exp) items.push({ description: `Expense — ${e.vendor}${e.description ? `: ${e.description}` : ""} (${new Date(e.date).toISOString().slice(0, 10)})`, quantity: 1, unitPrice: e.billAmount });
+    for (const e of exp) items.push({ description: expenseLine(e), quantity: 1, unitPrice: e.billAmount });
 
     const inv = await this.invoicesService.create(orgId, userId, { projectId: u.project.id, title: dto.title?.trim() || `${u.project.name} — work through ${new Date(dto.through ?? Date.now()).toISOString().slice(0, 10)}`, items });
     const now = new Date();
@@ -156,6 +157,11 @@ export class UnbilledService {
     await this.activity.record({ orgId, actorId: userId, entityType: "invoice", entityId: inv.id, action: "drafted_from_unbilled", changes: [{ field: "hours", from: null, to: String(hours(entries.reduce((a, e) => a + e.seconds, 0))) }, { field: "expenses", from: null, to: String(exp.length) }] });
     return this.invoicesService.get(orgId, inv.id);
   }
+}
+
+/** Hours × price must come back to the exact amount, so the blended price keeps more than two decimals. */
+function priced(quantity: number, amount: number) {
+  return quantity > 0 ? { quantity, unitPrice: Math.round((amount / quantity) * 1e6) / 1e6 } : { quantity: 1, unitPrice: round2(amount) };
 }
 
 function groupSum<T extends { seconds: number; amount: number }, M>(rows: T[], key: (r: T) => string, meta: (r: T) => M) {

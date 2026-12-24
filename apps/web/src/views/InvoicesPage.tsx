@@ -7,6 +7,7 @@ import { CrmField, input } from "./CompaniesPage.js";
 import { useEscape } from "../lib/useEscape.js";
 import { cn } from "../lib/utils.js";
 import { UnbilledWorkDialog } from "../components/UnbilledWorkDialog.js";
+import { dialogProps } from "../lib/dialog.js";
 
 export const INVOICE_STATUS: Record<InvoiceStatus, { label: string; cls: string }> = {
   draft: { label: "Draft", cls: "bg-slate-100 text-slate-600 border-slate-200" },
@@ -45,8 +46,8 @@ export function InvoicesPage() {
   const { data: scheduleTotals } = useQuery({ queryKey: ["schedule-totals"], queryFn: api.getScheduleTotals });
 
   return (
-    <div className="flex h-screen flex-1 flex-col overflow-hidden">
-      <div className="flex items-center gap-3 border-b border-border px-6 py-3">
+    <div className="flex h-dvh flex-1 flex-col overflow-hidden">
+      <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">Invoices</h1>
         <Link to="/finance/recurring" className="text-xs text-muted-foreground hover:text-indigo-700">
           ↻ {scheduleTotals?.active ?? 0} recurring active{scheduleTotals?.nextRunAt ? ` · next ${fmtShortDate(scheduleTotals.nextRunAt)}` : ""}
@@ -82,7 +83,7 @@ export function InvoicesPage() {
         {isLoading ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
         ) : invoices.length ? (
-          <div className="overflow-hidden rounded-lg border border-border bg-white">
+          <div className="overflow-x-auto rounded-lg border border-border bg-white">
             <table className="w-full text-sm">
               <thead className="bg-[#fbfbfa] text-xs text-muted-foreground">
                 <tr>
@@ -198,7 +199,7 @@ export function NewInvoiceDialog({ onClose, companyId: presetCompany, projectId:
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
-      <form onSubmit={submit} className="fixed left-1/2 top-1/2 z-50 w-[460px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl">
+      <form onSubmit={submit} className="dialog-panel fixed left-1/2 top-1/2 z-50 w-[460px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)] max-md:max-h-[90dvh] max-md:overflow-y-auto" {...dialogProps}>
         <h2 className="text-base font-semibold text-slate-900">New invoice</h2>
         <p className="mt-0.5 text-xs text-muted-foreground">Starts as a draft with the next number. Lines can be edited before sending.</p>
 

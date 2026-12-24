@@ -93,7 +93,7 @@ export function MfaEnroll({ onDone }: { onDone: () => void }) {
 export function MfaEnrollPage() {
   const { refreshMe, signOut } = useAuth();
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#fbfbfa] px-6">
+    <div className="flex min-h-dvh items-center justify-center bg-[#fbfbfa] px-6">
       <div className="w-full max-w-md rounded-lg border border-border bg-white p-6 shadow-sm">
         <h1 className="text-lg font-semibold text-slate-900">Set up two-factor authentication</h1>
         <p className="mt-1 text-sm text-muted-foreground">Your workspace requires it for your role. It takes a minute.</p>
@@ -140,7 +140,7 @@ export function MfaVerifyPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#fbfbfa] px-6">
+    <div className="flex min-h-dvh items-center justify-center bg-[#fbfbfa] px-6">
       <form onSubmit={submit} className="w-full max-w-sm rounded-lg border border-border bg-white p-6 shadow-sm">
         <h1 className="text-lg font-semibold text-slate-900">Two-factor check</h1>
         <p className="mt-1 text-sm text-muted-foreground">{useBackup ? "Enter one of your backup codes." : `Enter the 6-digit code from your authenticator app for ${user?.email ?? "your account"}.`}</p>

@@ -34,6 +34,7 @@ const createSchema = writeSchema.extend({ fromInvoiceId: z.string().uuid().nulla
 
 /** Row 157. Same split as invoices: members can set schedules up, owner/admin control what goes out. */
 @Controller("finance/schedules")
+@Roles("owner", "admin", "member")
 export class SchedulesController {
   constructor(private readonly schedules: SchedulesService) {}
 

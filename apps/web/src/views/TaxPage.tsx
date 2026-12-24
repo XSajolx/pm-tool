@@ -7,6 +7,7 @@ import { useAuth } from "../lib/auth.js";
 import { useEscape } from "../lib/useEscape.js";
 import { CrmField, input } from "./CompaniesPage.js";
 import { cn } from "../lib/utils.js";
+import { dialogProps } from "../lib/dialog.js";
 
 const STATUS: Record<TaxQuarter["status"], { label: string; cls: string }> = {
   future: { label: "Not started", cls: "bg-slate-100 text-slate-500 border-slate-200" },
@@ -36,7 +37,7 @@ export function TaxPage() {
   if (!admin) return <div className="flex flex-1 items-center justify-center p-8 text-sm text-muted-foreground">Tax estimates are for owners and admins.</div>;
 
   return (
-    <div className="flex h-screen flex-1 flex-col overflow-hidden">
+    <div className="flex h-dvh flex-1 flex-col overflow-hidden">
       <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">Quarterly taxes</h1>
         <div className="flex items-center gap-1 text-xs">
@@ -158,7 +159,7 @@ function SettingsDialog({ cfg, onClose, onSaved }: { cfg: TaxSettings; onClose: 
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
-      <div className="fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[600px] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border border-border bg-white p-5 shadow-xl">
+      <div className="dialog-panel fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[600px] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border border-border bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)]" {...dialogProps}>
         <h2 className="text-base font-semibold text-slate-900">Tax rates &amp; due dates</h2>
         <p className="mt-0.5 text-xs text-muted-foreground">Ask your accountant for the rates that fit you. Everything here is an estimate.</p>
         <table className="mt-4 w-full text-sm">
@@ -216,7 +217,7 @@ function PayDialog({ year, q, jurisdictions, onClose, onDone }: { year: number; 
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
-      <div className="fixed left-1/2 top-1/2 z-50 w-[420px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl">
+      <div className="dialog-panel fixed left-1/2 top-1/2 z-50 w-[420px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)] max-md:max-h-[90dvh] max-md:overflow-y-auto" {...dialogProps}>
         <h2 className="text-base font-semibold text-slate-900">Record {q.label} tax payment</h2>
         <p className="mt-0.5 text-xs text-muted-foreground">Estimate {fmtMoney(q.estimate)}{q.paid ? `, paid ${fmtMoney(q.paid)}` : ""} — remaining {fmtMoney(q.remaining)}.</p>
         <div className="mt-4 grid grid-cols-2 gap-3">

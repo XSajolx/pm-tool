@@ -9,6 +9,8 @@ import { CrmField, input } from "./CompaniesPage.js";
 import { InvoiceChip } from "./InvoicesPage.js";
 import { FREQUENCIES, PRESET, SCHEDULE_STATUS, cadenceLabel } from "./SchedulesPage.js";
 import { cn } from "../lib/utils.js";
+import { dialogProps } from "../lib/dialog.js";
+import { useEscape } from "../lib/useEscape.js";
 
 /**
  * Row 157: one billing schedule — the invoice it produces, how often, and the
@@ -49,6 +51,7 @@ export function SchedulePage() {
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmEnd, setConfirmEnd] = useState(false);
+  useEscape(() => setConfirmEnd(false));
 
   const { data: contacts = [] } = useQuery({ queryKey: ["contacts", "company", companyId], queryFn: () => api.getContacts({ companyId }), enabled: Boolean(companyId) });
 
@@ -142,7 +145,7 @@ export function SchedulePage() {
   const ghost = `${btn} border border-border text-slate-700 hover:bg-muted`;
 
   return (
-    <div className="flex h-screen flex-1 flex-col overflow-hidden">
+    <div className="flex h-dvh flex-1 flex-col overflow-hidden">
       <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <Link to="/finance/recurring" className="text-sm text-muted-foreground hover:text-slate-700">Recurring</Link>
         <span className="text-muted-foreground">/</span>
@@ -204,7 +207,7 @@ export function SchedulePage() {
               <CrmField label="Tax rate (%)"><input type="number" min="0" max="100" step="0.01" value={taxRate} onChange={(e) => touch(setTaxRate)(e.target.value)} className={input} /></CrmField>
             </div>
 
-            <div className="overflow-hidden rounded-lg border border-border bg-white">
+            <div className="overflow-x-auto rounded-lg border border-border bg-white">
               <table className="w-full text-sm">
                 <thead className="bg-[#fbfbfa] text-xs text-muted-foreground">
                   <tr>
@@ -328,7 +331,7 @@ export function SchedulePage() {
       {confirmEnd && (
         <>
           <div className="fixed inset-0 z-40 bg-black/20" onClick={() => setConfirmEnd(false)} />
-          <div className="fixed left-1/2 top-1/2 z-50 w-[380px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl">
+          <div className="dialog-panel fixed left-1/2 top-1/2 z-50 w-[380px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)] max-md:max-h-[90dvh] max-md:overflow-y-auto" {...dialogProps}>
             <h2 className="text-base font-semibold text-slate-900">End this schedule?</h2>
             <p className="mt-0.5 text-xs text-muted-foreground">No more invoices will be generated. Invoices already created are untouched. You can relax the end date or count later to bring it back.</p>
             <div className="mt-5 flex justify-end gap-2">

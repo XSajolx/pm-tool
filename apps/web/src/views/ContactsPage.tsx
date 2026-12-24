@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { Fragment, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api.js";
@@ -6,6 +6,8 @@ import { CrmField, input } from "./CompaniesPage.js";
 import { CustomFieldsPanel } from "../components/CustomFieldsPanel.js";
 import { LinkedFiles } from "../components/LinkedFiles.js";
 import { ExportCsvButton } from "../components/ExportCsvButton.js";
+import { dialogProps } from "../lib/dialog.js";
+import { useEscape } from "../lib/useEscape.js";
 
 /** People. Each optionally belongs to a company; one per company can be primary. */
 export function ContactsPage() {
@@ -21,8 +23,8 @@ export function ContactsPage() {
   });
 
   return (
-    <div className="flex h-screen flex-1 flex-col overflow-hidden">
-      <div className="flex items-center gap-3 border-b border-border px-6 py-3">
+    <div className="flex h-dvh flex-1 flex-col overflow-hidden">
+      <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">Contacts</h1>
         <input
           value={q}
@@ -54,7 +56,7 @@ export function ContactsPage() {
         {isLoading ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
         ) : contacts.length ? (
-          <div className="overflow-hidden rounded-lg border border-border bg-white">
+          <div className="overflow-x-auto rounded-lg border border-border bg-white">
             <table className="w-full text-sm">
               <thead className="bg-[#fbfbfa] text-xs text-muted-foreground">
                 <tr>
@@ -68,8 +70,8 @@ export function ContactsPage() {
               </thead>
               <tbody>
                 {contacts.map((c) => (
-                  <>
-                  <tr key={c.id} className="border-t border-border hover:bg-[#fbfbfa]">
+                  <Fragment key={c.id}>
+                  <tr className="border-t border-border hover:bg-[#fbfbfa]">
                     <td className="px-4 py-2.5">
                       <span className="font-medium text-slate-800">{c.fullName}</span>
                       {c.isPrimary && <span className="ml-2 rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700">Primary</span>}
@@ -98,7 +100,7 @@ export function ContactsPage() {
                       </td>
                     </tr>
                   )}
-                  </>
+                  </Fragment>
                 ))}
               </tbody>
             </table>
@@ -117,6 +119,7 @@ export function ContactsPage() {
 }
 
 function NewContactDialog({ onClose }: { onClose: () => void }) {
+  useEscape(onClose);
   const qc = useQueryClient();
   const { data: companies = [] } = useQuery({ queryKey: ["companies", ""], queryFn: () => api.getCompanies() });
   const [firstName, setFirstName] = useState("");
@@ -156,7 +159,7 @@ function NewContactDialog({ onClose }: { onClose: () => void }) {
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
-      <form onSubmit={submit} className="fixed left-1/2 top-1/2 z-50 w-[440px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl">
+      <form onSubmit={submit} className="dialog-panel fixed left-1/2 top-1/2 z-50 w-[440px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)] max-md:max-h-[90dvh] max-md:overflow-y-auto" {...dialogProps}>
         <h2 className="text-base font-semibold text-slate-900">New contact</h2>
         <div className="mt-4 space-y-3">
           <div className="grid grid-cols-2 gap-3">

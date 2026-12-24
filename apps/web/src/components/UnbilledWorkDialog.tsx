@@ -6,6 +6,7 @@ import { fmtMoney, fmtShortDate, isoDay } from "../lib/format.js";
 import { useEscape } from "../lib/useEscape.js";
 import { CrmField, input } from "../views/CompaniesPage.js";
 import { cn } from "../lib/utils.js";
+import { dialogProps } from "../lib/dialog.js";
 
 /**
  * Row 136: everything a project has earned but not invoiced — approved,
@@ -58,7 +59,7 @@ export function UnbilledWorkDialog({ projectId: preset, onClose }: { projectId?:
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
-      <div className="fixed left-1/2 top-1/2 z-50 flex max-h-[90vh] w-[680px] -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg border border-border bg-white shadow-xl" data-testid="unbilled-dialog">
+      <div className="dialog-panel fixed left-1/2 top-1/2 z-50 flex max-h-[90vh] w-[680px] -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg border border-border bg-white shadow-xl max-w-[calc(100vw-1.5rem)]" {...dialogProps} data-testid="unbilled-dialog">
         <div className="border-b border-border px-5 py-4">
           <h2 className="text-base font-semibold text-slate-900">Bill unbilled work</h2>
           <p className="mt-0.5 text-xs text-muted-foreground">Approved hours and expenses that have not been invoiced yet become the lines of a draft invoice. Nothing bills twice.</p>

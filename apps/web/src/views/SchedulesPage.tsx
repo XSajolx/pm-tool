@@ -6,6 +6,7 @@ import { fmtMoney, fmtShortDate, isoDay } from "../lib/format.js";
 import { CrmField, input } from "./CompaniesPage.js";
 import { useEscape } from "../lib/useEscape.js";
 import { cn } from "../lib/utils.js";
+import { dialogProps } from "../lib/dialog.js";
 
 export const SCHEDULE_STATUS: Record<ScheduleStatus, { label: string; cls: string }> = {
   active: { label: "Active", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" },
@@ -43,8 +44,8 @@ export function SchedulesPage() {
   const monthly = schedules.filter((s) => s.status === "active").reduce((a, s) => a + perMonth(s), 0);
 
   return (
-    <div className="flex h-screen flex-1 flex-col overflow-hidden">
-      <div className="flex items-center gap-3 border-b border-border px-6 py-3">
+    <div className="flex h-dvh flex-1 flex-col overflow-hidden">
+      <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">Recurring & subscriptions</h1>
         <span className="text-xs text-muted-foreground">
           {totals?.active ?? 0} active · ≈ <span className="font-medium text-slate-700">{fmtMoney(monthly)}</span>/month
@@ -67,7 +68,7 @@ export function SchedulesPage() {
         {isLoading ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
         ) : schedules.length ? (
-          <div className="overflow-hidden rounded-lg border border-border bg-white">
+          <div className="overflow-x-auto rounded-lg border border-border bg-white">
             <table className="w-full text-sm">
               <thead className="bg-[#fbfbfa] text-xs text-muted-foreground">
                 <tr>
@@ -196,7 +197,7 @@ export function NewScheduleDialog({ onClose, fromInvoiceId, companyId: presetCom
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
-      <form onSubmit={submit} className="fixed left-1/2 top-1/2 z-50 w-[460px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl">
+      <form onSubmit={submit} className="dialog-panel fixed left-1/2 top-1/2 z-50 w-[460px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)] max-md:max-h-[90dvh] max-md:overflow-y-auto" {...dialogProps}>
         <h2 className="text-base font-semibold text-slate-900">New billing schedule</h2>
         <p className="mt-0.5 text-xs text-muted-foreground">An invoice is generated on every run. Lines, terms and limits can be edited next.</p>
         <div className="mt-4 flex gap-1 rounded-md bg-muted p-1 text-xs font-medium">

@@ -52,7 +52,7 @@ export function PnlPage() {
   if (!admin) return <div className="flex flex-1 items-center justify-center p-8 text-sm text-muted-foreground">Profit &amp; Loss is visible to owners and admins.</div>;
 
   return (
-    <div className="flex h-screen flex-1 flex-col overflow-hidden">
+    <div className="flex h-dvh flex-1 flex-col overflow-hidden">
       <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">Profit &amp; Loss</h1>
         <div className="flex gap-1 rounded-md bg-muted p-1 text-xs font-medium">
@@ -67,7 +67,7 @@ export function PnlPage() {
             <input type="date" value={range.to} onChange={(e) => setRange((r) => ({ ...r, to: e.target.value }))} className="rounded border border-border px-1.5 py-1" />
           </div>
         )}
-        <select value={range.granularity} onChange={(e) => setRange((r) => ({ ...r, granularity: e.target.value as PnlGranularity }))} className="rounded-md border border-border px-2 py-1 text-xs">
+        <select aria-label="Group by period" value={range.granularity} onChange={(e) => setRange((r) => ({ ...r, granularity: e.target.value as PnlGranularity }))} className="rounded-md border border-border px-2 py-1 text-xs">
           <option value="month">By month</option>
           <option value="quarter">By quarter</option>
           <option value="year">By year</option>

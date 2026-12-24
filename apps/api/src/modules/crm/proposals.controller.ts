@@ -24,6 +24,8 @@ const templateSchema = z.object({ name: z.string().min(1).max(160), sections: z.
 
 /** Rows 56-58: proposal templates, proposals, sending + versions. */
 @Controller("crm")
+// Client records are for the team; guests only see the projects they are invited to.
+@Roles("owner", "admin", "member")
 export class ProposalsController {
   constructor(private readonly proposals: ProposalsService) {}
 
