@@ -670,9 +670,11 @@ export class TasksService {
   }
 
   async remove(orgId: string, actorId: string, id: string) {
+    // Bump updatedAt too: change feeds (integration GET /tasks?updated_since) must see the trash.
+    const now = new Date();
     const [task] = await this.db
       .update(tasks)
-      .set({ archivedAt: new Date() })
+      .set({ archivedAt: now, updatedAt: now })
       .where(and(eq(tasks.id, id), eq(tasks.organizationId, orgId)))
       .returning();
     if (!task) throw new NotFoundException("Task not found");

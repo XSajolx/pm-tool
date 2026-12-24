@@ -207,6 +207,7 @@ export function ProjectActivityFeed({ projectId }: { projectId: string }) {
                       <p className="min-w-0 flex-1 text-slate-600">
                         <span className="font-medium text-slate-800">{e.actor?.name ?? "System"}</span> {describe(e, data!)} {entityLink(e)}
                         {e.rule && <span className="ml-1.5 rounded bg-violet-50 px-1.5 py-0.5 text-[10px] font-medium text-violet-700" title="Done by an automation rule">⚙ {e.rule.name}</span>}
+                        {e.integration && <span className="ml-1.5 shrink-0 whitespace-nowrap rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-700" title="Made through an integration token">via {e.integration.name}</span>}
                         <span className="ml-1.5 text-xs text-muted-foreground" title={new Date(e.createdAt).toLocaleString()}>{relativeTime(e.createdAt)}</span>
                       </p>
                     </li>

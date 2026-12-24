@@ -418,6 +418,7 @@ function ActivityRow({
         </span>{" "}
         {describe()}
         {entry.rule && <span className="ml-1.5 rounded bg-violet-50 px-1.5 py-0.5 text-[10px] font-medium text-violet-700" title="Done by an automation rule (row 155)">⚙ {entry.rule.name}</span>}
+        {entry.integration && <span className="ml-1.5 shrink-0 whitespace-nowrap rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-700" title="Made through an integration token">via {entry.integration.name}</span>}
         <span className="ml-1.5 text-xs text-muted-foreground" title={when.toLocaleString()}>
           {relativeTime(entry.createdAt)}
         </span>

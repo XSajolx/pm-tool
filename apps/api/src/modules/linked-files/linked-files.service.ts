@@ -53,6 +53,12 @@ export class LinkedFilesService {
   }
 
   async add(orgId: string, userId: string, dto: { entityType: LinkedEntity; entityId: string; url: string; name?: string | null }) {
+    await this.addOne(orgId, userId, dto);
+    return this.list(orgId, dto.entityType, dto.entityId);
+  }
+
+  /** Like add(), but returns just the inserted link (no re-list, so concurrent adds can't be confused). */
+  async addOne(orgId: string, userId: string, dto: { entityType: LinkedEntity; entityId: string; url: string; name?: string | null }) {
     const parsed = parseFileUrl(dto.url);
     const meta = await this.fetchMeta(orgId, parsed).catch(() => null);
     const fallbackName = dto.name?.trim() || meta?.name || guessName(parsed.url);
@@ -74,7 +80,7 @@ export class LinkedFilesService {
         addedById: userId,
       })
       .returning();
-    return this.list(orgId, dto.entityType, dto.entityId);
+    return this.shape(row!);
   }
 
   /** Re-read the provider's metadata (name, modified time) for one link. */
