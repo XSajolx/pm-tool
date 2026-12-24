@@ -33,6 +33,7 @@ import { ImportModule } from "./modules/import/import.module.js";
 import { FinanceModule } from "./modules/finance/finance.module.js";
 import { AccountingModule } from "./modules/accounting/accounting.module.js";
 import { AutomationsModule } from "./modules/automations/automations.module.js";
+import { IntegrationApiModule } from "./modules/integration-api/integration-api.module.js";
 
 @Module({
   imports: [
@@ -68,6 +69,7 @@ import { AutomationsModule } from "./modules/automations/automations.module.js";
     FinanceModule,
     AccountingModule,
     AutomationsModule,
+    IntegrationApiModule,
   ],
   controllers: [HealthController, JobsController],
 })

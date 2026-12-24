@@ -654,6 +654,13 @@
       "breakpoints": true
     },
     {
+      "idx": 93,
+      "version": "7",
+      "when": 1795940468155,
+      "tag": "0093_integration_gateway",
+      "breakpoints": true
+    },
+    {
       "idx": 94,
       "version": "7",
       "when": 1797801216441,
