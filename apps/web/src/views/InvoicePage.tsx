@@ -79,7 +79,7 @@ export function InvoicePage() {
     setTaxRate(String(inv.taxRate));
     setDiscount(String(inv.discountPercent));
     setNotes(inv.notes ?? "");
-    setItems(inv.items.map((i) => ({ description: i.description, quantity: i.quantity, unitPrice: i.unitPrice })));
+    setItems(inv.items.map((i) => ({ description: i.description, quantity: i.quantity, unitPrice: i.unitPrice, stageId: i.stageId, billedPct: i.billedPct })));
     setDirty(false);
   }, [inv]);
 
@@ -639,7 +639,7 @@ function AddExpensesDialog({ inv, onClose, onDone }: { inv: Invoice; onClose: ()
   const add = useMutation({ mutationFn: () => api.addExpensesToInvoice(inv.id, [...picked], override), onSuccess: onDone, onError: (e) => setError((e as Error).message.replace(/^API \d+: /, "")) });
   const toggle = (id: string) => setPicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   // Row 134: each expense brings its own markup (override or category default) unless one is forced for all.
-  const billOf = (e: (typeof candidates)[number]) => (override == null ? e.billAmount : e.amount * (1 + override / 100));
+  const billOf = (e: (typeof candidates)[number]) => (override == null ? e.billAmount : (e.kind === "refund" ? -1 : 1) * e.amount * (1 + override / 100));
   const total = candidates.filter((e) => picked.has(e.id)).reduce((a, e) => a + billOf(e), 0);
   return (
     <>

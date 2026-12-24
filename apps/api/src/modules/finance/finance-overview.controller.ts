@@ -9,6 +9,7 @@ export class FinanceOverviewController {
   constructor(private readonly overview: FinanceOverviewService) {}
 
   @Get("companies/:companyId/billing")
+  @Roles("owner", "admin", "member")
   billing(@Auth() auth: AuthContext, @Param("companyId") companyId: string) {
     return this.overview.companyBilling(auth.orgId, companyId);
   }

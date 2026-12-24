@@ -3,7 +3,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, lt, ne, sql } from "drizzle-o
 import { randomBytes } from "node:crypto";
 import { DRIZZLE } from "../../db/drizzle.module.js";
 import type { DB } from "../../db/index.js";
-import { companies, contacts, deals, estimateItems, estimates, expenses, invoiceItems, invoicePayments, invoices, memberships, organizations, projects, proposals, timeEntries, type InvoicingSettings } from "../../db/schema.js";
+import { activityLog, companies, contacts, deals, estimateItems, estimates, expenses, invoiceItems, invoicePayments, invoices, memberships, organizations, projects, proposals, timeEntries, type InvoicingSettings } from "../../db/schema.js";
 import { ActivityService } from "../activity/activity.service.js";
 import { NotificationsService, pendingApproval } from "../notifications/notifications.service.js";
 import { renderInvoicePdf } from "./invoice-pdf.js";
@@ -62,6 +62,8 @@ export interface PaymentDto {
 /** Statuses that still expect money. */
 const OPEN: InvoiceStatus[] = ["sent", "viewed", "partially_paid"];
 const EPS = 0.005;
+/** On a "voided" activity entry: how many hours / expenses became billable again. */
+const RELEASED_FIELD = "releasedWork";
 
 @Injectable()
 export class InvoicesService implements OnModuleInit {
@@ -79,8 +81,8 @@ export class InvoicesService implements OnModuleInit {
 
   /* ---------------- row 139: settings ---------------- */
 
-  async settings(orgId: string): Promise<InvoicingSettings> {
-    const org = await this.db.query.organizations.findFirst({ where: eq(organizations.id, orgId), columns: { invoicing: true } });
+  async settings(orgId: string, db: Pick<DB, "query"> = this.db): Promise<InvoicingSettings> {
+    const org = await db.query.organizations.findFirst({ where: eq(organizations.id, orgId), columns: { invoicing: true } });
     return { ...DEFAULT_INVOICING, ...(org?.invoicing ?? {}) };
   }
 
@@ -103,8 +105,8 @@ export class InvoicesService implements OnModuleInit {
   }
 
   /** Highest numeric suffix used with this prefix (revisions share their original's number). */
-  private async highestNumber(orgId: string, prefix: string) {
-    const rows = await this.db.select({ number: invoices.number }).from(invoices).where(and(eq(invoices.organizationId, orgId), sql`${invoices.number} like ${prefix + "%"}`));
+  private async highestNumber(orgId: string, prefix: string, db: Pick<DB, "select"> = this.db) {
+    const rows = await db.select({ number: invoices.number }).from(invoices).where(and(eq(invoices.organizationId, orgId), sql`${invoices.number} like ${prefix + "%"}`));
     let max = 0;
     for (const r of rows) {
       const n = Number(r.number.slice(prefix.length));
@@ -374,43 +376,36 @@ export class InvoicesService implements OnModuleInit {
     const issueDate = dto.issueDate ? new Date(dto.issueDate) : new Date();
     const dueDate = dto.dueDate ? new Date(dto.dueDate) : new Date(issueDate.getTime() + cfg.defaultDueDays * 86_400_000);
 
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const number = await this.nextNumber(orgId);
-      try {
-        const id = await this.db.transaction(async (tx) => {
-          const [row] = await tx
-            .insert(invoices)
-            .values({
-              organizationId: orgId,
-              createdById: userId || null,
-              number,
-              title,
-              companyId: dto.companyId !== undefined ? dto.companyId : (seed.companyId ?? null),
-              contactId: dto.contactId !== undefined ? dto.contactId : (seed.contactId ?? null),
-              projectId: dto.projectId ?? null,
-              dealId: dto.dealId !== undefined ? dto.dealId : (seed.dealId ?? null),
-              estimateId: seed.estimateId ?? null,
-              proposalId: seed.proposalId ?? null,
-              scheduleId: dto.scheduleId ?? null,
-              currency: (dto.currency ?? seed.currency ?? cfg.defaultCurrency).toUpperCase(),
-              issueDate,
-              dueDate,
-              notes: dto.notes !== undefined ? dto.notes : (seed.notes ?? (cfg.defaultNotes || null)),
-              taxRate,
-              discountPercent,
-              ...totals,
-            })
-            .returning();
-          if (items.length) await tx.insert(invoiceItems).values(itemRows(orgId, row!.id, items));
-          return row!.id;
-        });
-        await this.activity.record({ orgId, actorId: userId, entityType: "invoice", entityId: id, action: "created", changes: [{ field: "number", from: null, to: number }] });
-        return this.get(orgId, id);
-      } catch (err) {
-        if (!String((err as Error).message).includes("invoices_org_number_uq") || attempt === 2) throw err;
-      }
-    }
-    throw new BadRequestException("Could not allocate an invoice number");
+    const { id, number } = await this.db.transaction(async (tx) => {
+      const number = await this.nextNumber(orgId, tx);
+      const [row] = await tx
+        .insert(invoices)
+        .values({
+          organizationId: orgId,
+          createdById: userId || null,
+          number,
+          title,
+          companyId: dto.companyId !== undefined ? dto.companyId : (seed.companyId ?? null),
+          contactId: dto.contactId !== undefined ? dto.contactId : (seed.contactId ?? null),
+          projectId: dto.projectId ?? null,
+          dealId: dto.dealId !== undefined ? dto.dealId : (seed.dealId ?? null),
+          estimateId: seed.estimateId ?? null,
+          proposalId: seed.proposalId ?? null,
+          scheduleId: dto.scheduleId ?? null,
+          currency: (dto.currency ?? seed.currency ?? cfg.defaultCurrency).toUpperCase(),
+          issueDate,
+          dueDate,
+          notes: dto.notes !== undefined ? dto.notes : (seed.notes ?? (cfg.defaultNotes || null)),
+          taxRate,
+          discountPercent,
+          ...totals,
+        })
+        .returning();
+      if (items.length) await tx.insert(invoiceItems).values(itemRows(orgId, row!.id, items));
+      return { id: row!.id, number };
+    });
+    await this.activity.record({ orgId, actorId: userId, entityType: "invoice", entityId: id, action: "created", changes: [{ field: "number", from: null, to: number }] });
+    return this.get(orgId, id);
   }
 
   /** Header and lines are replaced together; totals are recomputed here, never trusted from the client. */
@@ -447,11 +442,11 @@ export class InvoicesService implements OnModuleInit {
    * Sending mints the client link and locks the lines. Nothing is emailed (no
    * mail provider wired for invoices yet); the link is shown to copy by hand.
    */
-  async send(orgId: string, userId: string, id: string, opts: { system?: boolean } = {}) {
+  async send(orgId: string, userId: string, id: string, opts: { system?: boolean; reviewed?: boolean } = {}) {
     const inv = await this.get(orgId, id);
     if (inv.status !== "draft" && inv.status !== "review") throw new BadRequestException("Only a draft can be sent");
     // Row 139: when the workspace insists on review, even admins go draft → review → issued (schedules are exempt).
-    if (inv.status === "draft" && !opts.system && (await this.settings(orgId)).requireReview) throw new BadRequestException("This workspace requires review before issuing — submit it for review first");
+    if (inv.status === "draft" && !opts.system && !opts.reviewed && (await this.settings(orgId)).requireReview) throw new BadRequestException("This workspace requires review before issuing — submit it for review first");
     if (!inv.items.length) throw new BadRequestException("Add at least one line item before sending");
     if (inv.total <= 0) throw new BadRequestException("The invoice total must be greater than zero");
     const now = new Date();
@@ -478,20 +473,30 @@ export class InvoicesService implements OnModuleInit {
     const inv = await this.get(orgId, id);
     if (!["sent", "viewed", "void"].includes(inv.status)) throw new BadRequestException(`Cannot reopen a ${inv.status.replace("_", " ")} invoice`);
     if (inv.amountPaid > EPS) throw new BadRequestException("Payments have been recorded — remove them first");
+    if (inv.status === "void" && (await this.releasedWork(orgId, id))) throw new BadRequestException("Voiding this invoice made its hours and expenses billable again — create a new invoice from the unbilled work instead");
     await this.db.update(invoices).set({ status: "draft", voidedAt: null, voidReason: null, updatedAt: new Date() }).where(eq(invoices.id, id));
     await this.activity.record({ orgId, actorId: userId, entityType: "invoice", entityId: id, action: "reopened", changes: [{ field: "status", from: inv.status, to: "draft" }] });
     return this.get(orgId, id);
   }
 
+  /** Did voiding this invoice hand hours or expenses back? Restoring it would then bill the same work twice. */
+  private async releasedWork(orgId: string, id: string) {
+    const last = await this.db.query.activityLog.findFirst({ where: and(eq(activityLog.organizationId, orgId), eq(activityLog.entityType, "invoice"), eq(activityLog.entityId, id), eq(activityLog.action, "voided")), orderBy: [desc(activityLog.createdAt)], columns: { changes: true } });
+    const fields = (last?.changes as { fields?: { field: string }[] } | null)?.fields ?? [];
+    return fields.some((f) => f.field === RELEASED_FIELD);
+  }
+
   async void(orgId: string, userId: string, id: string, reason?: string | null) {
     const inv = await this.get(orgId, id);
     if (inv.status === "void") return inv;
+    if (inv.status === "superseded") throw new BadRequestException("This version was replaced by a revision — void the current version instead");
     if (inv.status === "paid" || inv.amountPaid > EPS) throw new BadRequestException("An invoice with payments can't be voided — remove the payments first");
     await this.db.update(invoices).set({ status: "void", voidedAt: new Date(), voidReason: reason?.trim() || null, updatedAt: new Date() }).where(eq(invoices.id, id));
     // Row 160: expenses billed on a voided invoice become billable again.
-    await this.db.update(expenses).set({ invoiceId: null, updatedAt: new Date() }).where(eq(expenses.invoiceId, id));
-    await this.db.update(timeEntries).set({ invoiceId: null, updatedAt: new Date() }).where(eq(timeEntries.invoiceId, id));
-    await this.activity.record({ orgId, actorId: userId, entityType: "invoice", entityId: id, action: "voided", changes: [{ field: "status", from: inv.status, to: "void" }] });
+    const freedExpenses = await this.db.update(expenses).set({ invoiceId: null, updatedAt: new Date() }).where(eq(expenses.invoiceId, id)).returning({ id: expenses.id });
+    const freedHours = await this.db.update(timeEntries).set({ invoiceId: null, updatedAt: new Date() }).where(eq(timeEntries.invoiceId, id)).returning({ id: timeEntries.id });
+    const released = freedExpenses.length + freedHours.length;
+    await this.activity.record({ orgId, actorId: userId, entityType: "invoice", entityId: id, action: "voided", changes: [{ field: "status", from: inv.status, to: "void" }, ...(released ? [{ field: RELEASED_FIELD, from: null, to: String(released) }] : [])] });
     return this.get(orgId, id);
   }
 
@@ -502,20 +507,27 @@ export class InvoicesService implements OnModuleInit {
    * replayed webhook and the return-page confirm cannot both count.
    */
   async recordPayment(orgId: string, userId: string | null, id: string, dto: PaymentDto) {
-    const inv = await this.get(orgId, id);
+    let inv = await this.get(orgId, id);
     if (dto.providerRef) {
       const dup = await this.db.query.invoicePayments.findFirst({ where: eq(invoicePayments.providerRef, dto.providerRef), columns: { id: true } });
       if (dup) return inv;
     }
-    if (inv.status === "draft") throw new BadRequestException("Send the invoice before recording a payment");
+    // Money taken online while the invoice was being revised belongs to the version that replaced it, even before that is issued.
+    const online = Boolean(dto.provider);
+    while (online && inv.status === "superseded" && inv.supersededById) inv = await this.get(orgId, inv.supersededById);
+    id = inv.id;
+    if (inv.status === "superseded") throw new BadRequestException("This version was replaced by a revision — record the payment on the current version");
+    if ((inv.status === "draft" || inv.status === "review") && !(online && inv.revisionOfId)) throw new BadRequestException("Send the invoice before recording a payment");
     if (inv.status === "void") throw new BadRequestException("This invoice is void");
     const amount = round2(dto.amount);
     if (!(amount > 0)) throw new BadRequestException("Amount must be greater than zero");
-    const balance = round2(inv.total - inv.amountPaid);
-    if (amount > balance + EPS) throw new BadRequestException(`That is more than the balance due (${inv.currency} ${balance.toFixed(2)})`);
 
     const paidAt = dto.paidAt ? new Date(dto.paidAt) : new Date();
     const paymentId = await this.db.transaction(async (tx) => {
+      // Lock the invoice, then check the balance: a double click or two people at once cannot both be accepted.
+      const [cur] = await tx.select({ total: invoices.total, amountPaid: invoices.amountPaid }).from(invoices).where(eq(invoices.id, id)).for("update");
+      const balance = round2(cur!.total - cur!.amountPaid);
+      if (amount > balance + EPS) throw new BadRequestException(`That is more than the balance due (${inv.currency} ${balance.toFixed(2)})`);
       const [p] = await tx
         .insert(invoicePayments)
         .values({
@@ -554,7 +566,8 @@ export class InvoicesService implements OnModuleInit {
   }
 
   async archive(orgId: string, userId: string, id: string) {
-    await this.get(orgId, id);
+    const inv = await this.get(orgId, id);
+    if (inv.amountPaid > EPS) throw new BadRequestException("Payments have been recorded — remove them first");
     await this.db.update(invoices).set({ archivedAt: new Date() }).where(eq(invoices.id, id));
     await this.db.update(expenses).set({ invoiceId: null, updatedAt: new Date() }).where(eq(expenses.invoiceId, id));
     await this.db.update(timeEntries).set({ invoiceId: null, updatedAt: new Date() }).where(eq(timeEntries.invoiceId, id));
@@ -691,16 +704,20 @@ export class InvoicesService implements OnModuleInit {
     const [inv] = await tx.select({ total: invoices.total, status: invoices.status, viewedAt: invoices.viewedAt }).from(invoices).where(eq(invoices.id, id));
     const paid = round2(sum?.n ?? 0);
     const settled = paid >= inv!.total - EPS;
-    const status: InvoiceStatus = settled ? "paid" : paid > EPS ? "partially_paid" : inv!.viewedAt ? "viewed" : "sent";
-    await tx.update(invoices).set({ amountPaid: paid, status, paidAt: settled ? new Date() : null, updatedAt: new Date() }).where(eq(invoices.id, id));
+    // A revision that is not issued yet can carry payments; it stays a draft until it is sent.
+    const unissued = inv!.status === "draft" || inv!.status === "review";
+    const status: InvoiceStatus = unissued ? inv!.status : settled ? "paid" : paid > EPS ? "partially_paid" : inv!.viewedAt ? "viewed" : "sent";
+    await tx.update(invoices).set({ amountPaid: paid, status, paidAt: settled && !unissued ? new Date() : null, updatedAt: new Date() }).where(eq(invoices.id, id));
   }
 
   /** Row 139: prefix + zero-padded counter from Settings; a custom "next number" restarts the sequence. */
-  private async nextNumber(orgId: string) {
-    const cfg = await this.settings(orgId);
-    const used = await this.highestNumber(orgId, cfg.prefix);
+  private async nextNumber(orgId: string, tx: Pick<DB, "query" | "select" | "update" | "execute">) {
+    // One at a time per workspace, until the caller's transaction ends: two invoices created together must not pick the same number.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`invoice-number:${orgId}`}))`);
+    const cfg = await this.settings(orgId, tx);
+    const used = await this.highestNumber(orgId, cfg.prefix, tx);
     const n = Math.max(used + 1, cfg.nextNumber ?? 1);
-    if (cfg.nextNumber != null) await this.db.update(organizations).set({ invoicing: { ...cfg, nextNumber: null } }).where(eq(organizations.id, orgId));
+    if (cfg.nextNumber != null) await tx.update(organizations).set({ invoicing: { ...cfg, nextNumber: null } }).where(eq(organizations.id, orgId));
     return `${cfg.prefix}${String(n).padStart(cfg.padding, "0")}`;
   }
 

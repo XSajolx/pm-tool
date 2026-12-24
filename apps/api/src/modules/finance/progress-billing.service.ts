@@ -1,5 +1,5 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import { DRIZZLE } from "../../db/drizzle.module.js";
 import type { DB } from "../../db/index.js";
 import { invoiceItems, invoices, projectStages, projects } from "../../db/schema.js";
@@ -12,7 +12,7 @@ const EPS = 0.005;
 /**
  * Row 137: fixed-fee progress billing. Each stage carries a fee and a
  * hand-set % complete (row 105); what is due now is fee × % − what earlier
- * invoices already billed for that stage. Voided invoices do not count as
+ * invoices already billed for that stage. Voided invoices and versions replaced by a revision do not count as
  * billed, so a redo never double-charges.
  */
 @Injectable()
@@ -33,7 +33,7 @@ export class ProgressBillingService {
           .select({ stageId: invoiceItems.stageId, billed: sql<number>`coalesce(sum(${invoiceItems.amount}), 0)::float`, pct: sql<number>`coalesce(max(${invoiceItems.billedPct}), 0)::int`, invoiceNumber: invoices.number, invoiceId: invoices.id, status: invoices.status })
           .from(invoiceItems)
           .innerJoin(invoices, eq(invoices.id, invoiceItems.invoiceId))
-          .where(and(inArray(invoiceItems.stageId, ids), ne(invoices.status, "void"), isNull(invoices.archivedAt)))
+          .where(and(inArray(invoiceItems.stageId, ids), notInArray(invoices.status, ["void", "superseded"]), isNull(invoices.archivedAt)))
           .groupBy(invoiceItems.stageId, invoices.number, invoices.id, invoices.status)
       : [];
     const rows = stages.map((s, i) => {

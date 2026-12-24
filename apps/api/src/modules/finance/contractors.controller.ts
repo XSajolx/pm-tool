@@ -43,6 +43,7 @@ const paidSchema = z.object({ paid: z.boolean(), paidAt: z.string().max(30).null
 
 /** Row 135. Everyone can see who is engaged; managing people and money is owner/admin or the project lead. */
 @Controller("finance/contractors")
+@Roles("owner", "admin", "member")
 export class ContractorsController {
   constructor(private readonly contractors: ContractorsService) {}
 

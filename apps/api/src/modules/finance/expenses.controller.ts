@@ -62,6 +62,7 @@ const addSchema = z.object({ expenseIds: z.array(z.string().uuid()).min(1).max(2
 
 /** Row 160. Everyone logs; import, rules and billing are owner/admin. */
 @Controller("finance/expenses")
+@Roles("owner", "admin", "member")
 export class ExpensesController {
   constructor(private readonly expenses: ExpensesService) {}
 
@@ -84,7 +85,7 @@ export class ExpensesController {
 
   @Get("summary")
   summary(@Auth() auth: AuthContext) {
-    return this.expenses.summary(auth.orgId);
+    return this.expenses.summary(auth.orgId, auth.role === "member" ? auth.userId : undefined);
   }
 
   /* ---- row 134 ---- */
@@ -149,6 +150,7 @@ export class ExpensesController {
   }
 
   @Get("billable")
+  @Roles("owner", "admin")
   billable(@Auth() auth: AuthContext, @Query("projectId") projectId?: string, @Query("companyId") companyId?: string) {
     return this.expenses.billableFor(auth.orgId, { projectId, companyId });
   }

@@ -196,7 +196,7 @@ export function ExpensesPage() {
         )}
       </div>
 
-      {remember && (
+      {admin && remember && (
         <div className="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-lg border border-border bg-white px-4 py-2.5 text-xs shadow-xl">
           <span>Always file <b>{remember.vendor}</b> as <b>{remember.category}</b>?</span>
           <button onClick={() => { update.mutate({ id: remember.id, body: { category: remember.category, rememberVendor: true, applyToSimilar: true } }); setRemember(null); }} className="rounded-md bg-indigo-600 px-2.5 py-1 font-medium text-white">Yes, and re-file similar</button>

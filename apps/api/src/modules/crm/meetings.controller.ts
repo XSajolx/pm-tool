@@ -18,6 +18,8 @@ const schema = z.object({
 });
 
 @Controller("crm/meetings")
+// Client records are for the team; guests only see the projects they are invited to.
+@Roles("owner", "admin", "member")
 export class MeetingsController {
   constructor(private readonly meetings: MeetingsService) {}
 

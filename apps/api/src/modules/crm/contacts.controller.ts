@@ -16,6 +16,8 @@ const schema = z.object({
 });
 
 @Controller("crm/contacts")
+// Client records are for the team; guests only see the projects they are invited to.
+@Roles("owner", "admin", "member")
 export class ContactsController {
   constructor(private readonly contacts: ContactsService) {}
 

@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UsePipes } fr
 import { z } from "zod";
 import { ZodValidationPipe } from "../../common/zod-validation.pipe.js";
 import { Auth, Roles } from "../auth/auth.decorators.js";
+import { ProjectAccessService } from "../access/project-access.service.js";
 import type { AuthContext } from "../auth/auth.types.js";
 import { AutomationsService, TRIGGERS } from "./automations.service.js";
 
@@ -25,7 +26,7 @@ const testSchema = z.object({ entityType: z.string().min(1).max(32), entityId: z
 /** Rows 153-155. Rules are owner/admin work; the trail on a record is readable by anyone who can see the record. */
 @Controller("automations")
 export class AutomationsController {
-  constructor(private readonly automations: AutomationsService) {}
+  constructor(private readonly automations: AutomationsService, private readonly access: ProjectAccessService) {}
 
   @Get("triggers")
   triggers() {
@@ -34,7 +35,8 @@ export class AutomationsController {
 
   /** Row 155: what automations did to one record. */
   @Get("trail")
-  trail(@Auth() auth: AuthContext, @Query("entityType") entityType: string, @Query("entityId") entityId: string) {
+  async trail(@Auth() auth: AuthContext, @Query("entityType") entityType: string, @Query("entityId") entityId: string) {
+    await this.access.assertRecord(auth.orgId, auth, entityType, entityId);
     return this.automations.runsFor(auth.orgId, entityType, entityId);
   }
 

@@ -78,6 +78,15 @@ export class ProjectAccessService {
     if (!(await this.canSeeSpace(orgId, viewer, l.spaceId))) throw new NotFoundException("List not found");
   }
 
+  /** A record a panel hangs off: a task or project you can open; client records are for the team, not guests. */
+  async assertRecord(orgId: string, viewer: Viewer, entityType: string, entityId: string, write = false) {
+    // Owners and admins see every record here; the queries themselves stay inside the organisation.
+    if (!write && this.isAdmin(viewer)) return;
+    if (entityType === "task") return write ? this.assertCanContributeTask(orgId, viewer, entityId) : this.assertTask(orgId, viewer, entityId);
+    if (entityType === "project") return write ? this.assertCanManage(orgId, viewer, entityId) : this.assertProject(orgId, viewer, entityId);
+    if (viewer.role === "guest") throw new ForbiddenException("Guests can't open this");
+  }
+
   async assertTask(orgId: string, viewer: Viewer, taskId: string) {
     const t = await this.db.query.tasks.findFirst({ where: and(eq(tasks.id, taskId), eq(tasks.organizationId, orgId)), columns: { listId: true } });
     if (!t) throw new NotFoundException("Task not found");

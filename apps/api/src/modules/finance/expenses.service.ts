@@ -31,6 +31,15 @@ export const CATEGORIES = [
 
 /** Row 134: the built-in list with a sensible default markup each (0 unless it is something you resell). */
 const DEFAULT_MARKUP: Record<string, number> = { "Print & production": 10, "Stock assets": 15, "Contractors & freelancers": 10 };
+/** The invoice line an expense becomes; removing the expense looks for the same text. */
+export const expenseLine = (e: { vendor: string; description: string | null; date: Date }) => `Expense — ${e.vendor}${e.description ? `: ${e.description}` : ""} (${e.date.toISOString().slice(0, 10)})`;
+
+/** Amounts are never converted, so an expense can only be billed in its own currency. */
+export function assertSameCurrency(list: { vendor: string; currency: string }[], currency: string) {
+  const other = list.find((e) => e.currency !== currency);
+  if (other) throw new BadRequestException(`The ${other.vendor} expense is in ${other.currency} but the invoice is in ${currency} — leave it out, or add a line with the converted amount`);
+}
+
 export const defaultCategories = (): ExpenseCategory[] => CATEGORIES.map((name) => ({ name, markupPct: DEFAULT_MARKUP[name] ?? 0, active: true }));
 
 /** Vendor hints that categorise obvious things before any user rule exists. */
@@ -92,6 +101,12 @@ export interface ImportRowInput {
   personal?: boolean;
   skip?: boolean;
 }
+
+/** What can be billed on: expenses, plus corrections to an expense that is itself billed on. A lowered amount comes off the bill. */
+const BILLABLE_ROW = sql`(${expenses.kind} = 'expense' and ${expenses.adjustsExpenseId} is null or exists (select 1 from expenses o where o.id = ${expenses.adjustsExpenseId} and o.billable and not o.personal and o.archived_at is null))`;
+
+/** An invoice line passed through untouched, with the stage it bills (row 137). */
+const keepLine = (i: { description: string; quantity: number; unitPrice: number; stageId: string | null; billedPct: number | null }) => ({ description: i.description, quantity: i.quantity, unitPrice: i.unitPrice, stageId: i.stageId, billedPct: i.billedPct });
 
 /** Fields an approved expense can no longer change (row 133) — corrections are adjustments. */
 const LOCKED_FIELDS = ["date", "vendor", "amount", "currency", "kind", "category", "projectId", "companyId", "billable", "personal"] as const;
@@ -204,21 +219,23 @@ export class ExpensesService implements OnModuleInit {
     return rows.map(shape);
   }
 
-  async summary(orgId: string) {
+  /** `ownerId`: a member's tiles count only what they logged. */
+  async summary(orgId: string, ownerId?: string) {
+    const mine = ownerId ? eq(expenses.createdById, ownerId) : undefined;
     const now = new Date();
     const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-    const base = and(eq(expenses.organizationId, orgId), isNull(expenses.archivedAt), eq(expenses.personal, false));
+    const base = and(eq(expenses.organizationId, orgId), isNull(expenses.archivedAt), eq(expenses.personal, false), mine);
     const [month] = await this.db
       .select({ n: sql<number>`coalesce(sum(case when ${expenses.kind} = 'expense' then ${expenses.amount} else -${expenses.amount} end), 0)::float` })
       .from(expenses)
       .where(and(base, gte(expenses.date, monthStart)));
     const [uncat] = await this.db.select({ n: sql<number>`count(*)::int` }).from(expenses).where(and(base, isNull(expenses.category)));
     const [bill] = await this.db
-      .select({ n: sql<number>`coalesce(sum(${expenses.amount}), 0)::float`, c: sql<number>`count(*)::int` })
+      .select({ n: sql<number>`coalesce(sum(case when ${expenses.kind} = 'refund' then -${expenses.amount} else ${expenses.amount} end), 0)::float`, c: sql<number>`count(*)::int` })
       .from(expenses)
-      .where(and(base, eq(expenses.billable, true), isNull(expenses.invoiceId), eq(expenses.kind, "expense"), eq(expenses.approvalStatus, "approved")));
-    const [pending] = await this.db.select({ c: sql<number>`count(*)::int`, n: sql<number>`coalesce(sum(${expenses.amount}), 0)::float` }).from(expenses).where(and(eq(expenses.organizationId, orgId), isNull(expenses.archivedAt), eq(expenses.approvalStatus, "pending")));
-    const [personal] = await this.db.select({ n: sql<number>`coalesce(sum(${expenses.amount}), 0)::float` }).from(expenses).where(and(eq(expenses.organizationId, orgId), isNull(expenses.archivedAt), eq(expenses.personal, true), gte(expenses.date, monthStart)));
+      .where(and(base, eq(expenses.billable, true), isNull(expenses.invoiceId), BILLABLE_ROW, eq(expenses.approvalStatus, "approved")));
+    const [pending] = await this.db.select({ c: sql<number>`count(*)::int`, n: sql<number>`coalesce(sum(${expenses.amount}), 0)::float` }).from(expenses).where(and(eq(expenses.organizationId, orgId), isNull(expenses.archivedAt), eq(expenses.approvalStatus, "pending"), mine));
+    const [personal] = await this.db.select({ n: sql<number>`coalesce(sum(${expenses.amount}), 0)::float` }).from(expenses).where(and(eq(expenses.organizationId, orgId), isNull(expenses.archivedAt), eq(expenses.personal, true), gte(expenses.date, monthStart), mine));
     return { thisMonth: round2(month?.n ?? 0), uncategorised: uncat?.n ?? 0, unbilledBillable: round2(bill?.n ?? 0), unbilledCount: bill?.c ?? 0, personalThisMonth: round2(personal?.n ?? 0), pendingCount: pending?.c ?? 0, pendingAmount: round2(pending?.n ?? 0) };
   }
 
@@ -406,6 +423,8 @@ export class ExpensesService implements OnModuleInit {
         projectId: e.projectId,
         companyId: e.companyId,
         billable: e.billable,
+        markupPct: e.markupPct,
+        markupNote: e.markupNote,
         personal: e.personal,
         notes: dto.note.trim(),
         approvalStatus: "approved",
@@ -426,7 +445,7 @@ export class ExpensesService implements OnModuleInit {
     if (before.approvalStatus === "approved" && before.source === "manual" && before.submittedAt) {
       const touched = LOCKED_FIELDS.filter((k) => dto[k] !== undefined && dto[k] !== (before as Record<string, unknown>)[k]);
       const money = touched.filter((k) => ["date", "vendor", "amount", "currency", "kind", "billable", "personal"].includes(k));
-      if (money.length) throw new BadRequestException("This expense is approved and locked — record an adjustment instead");
+      if (money.length || (ownerId && touched.length)) throw new BadRequestException("This expense is approved and locked — record an adjustment instead");
     }
     await this.assertLinks(orgId, dto);
     const patch: Record<string, unknown> = { updatedAt: new Date() };
@@ -449,7 +468,8 @@ export class ExpensesService implements OnModuleInit {
     await this.db.update(expenses).set(patch).where(eq(expenses.id, id));
 
     // "Remember this for <vendor>": upsert a rule and optionally re-file the vendor's other uncategorised rows.
-    if (dto.rememberVendor) {
+    // Rules and other people's rows are the books: owner/admin only, like POST /rules.
+    if (dto.rememberVendor && !ownerId) {
       const key = keyOf(before.vendor);
       if (key) {
         const existing = await this.db.query.expenseRules.findFirst({ where: and(eq(expenseRules.organizationId, orgId), sql`lower(${expenseRules.match}) = ${key.toLowerCase()}`) });
@@ -611,14 +631,15 @@ export class ExpensesService implements OnModuleInit {
 
   /** Unbilled billable expenses that fit an invoice's project/company. */
   async billableFor(orgId: string, opts: { projectId?: string | null; companyId?: string | null }) {
-    const f = [eq(expenses.organizationId, orgId), isNull(expenses.archivedAt), eq(expenses.billable, true), isNull(expenses.invoiceId), eq(expenses.personal, false), eq(expenses.kind, "expense"), eq(expenses.approvalStatus, "approved")];
+    const f = [eq(expenses.organizationId, orgId), isNull(expenses.archivedAt), eq(expenses.billable, true), isNull(expenses.invoiceId), eq(expenses.personal, false), BILLABLE_ROW, eq(expenses.approvalStatus, "approved")];
     if (opts.projectId) f.push(eq(expenses.projectId, opts.projectId));
     else if (opts.companyId) f.push(eq(expenses.companyId, opts.companyId));
     const rows = await this.db.query.expenses.findMany({ where: and(...f), with: { project: { columns: { id: true, name: true } }, company: { columns: { id: true, name: true } }, invoice: { columns: { id: true, number: true } } }, orderBy: [asc(expenses.date)], limit: 200 });
     const cats = await this.categorySettings(orgId);
     return rows.map((r) => {
       const m = this.markupFor(r, cats);
-      return { ...shape(r), effectiveMarkupPct: m.pct, markupSource: m.source, billAmount: round2(r.amount * (1 + m.pct / 100)) };
+      const sign = r.kind === "refund" ? -1 : 1;
+      return { ...shape(r), effectiveMarkupPct: m.pct, markupSource: m.source, billAmount: round2(sign * r.amount * (1 + m.pct / 100)) };
     });
   }
 
@@ -630,14 +651,15 @@ export class ExpensesService implements OnModuleInit {
     if (rows.length !== expenseIds.length) throw new BadRequestException("Some expenses were not found");
     const unapproved = rows.filter((r) => r.approvalStatus !== "approved");
     if (unapproved.length) throw new BadRequestException(`${unapproved.length} of those expense${unapproved.length === 1 ? " is" : "s are"} not approved yet`);
+    assertSameCurrency(rows, inv.currency);
     const already = rows.filter((r) => r.invoiceId);
     if (already.length) throw new BadRequestException(`${already.length} of these are already on an invoice`);
     // Row 134: each expense carries its own markup (override, else category default) unless the caller forces one for all.
     const cats = await this.categorySettings(orgId);
     const pctOf = (r: (typeof rows)[number]) => (markup != null ? Math.min(500, Math.max(0, markup)) : this.markupFor(r, cats).pct);
     const items = [
-      ...inv.items.map((i) => ({ description: i.description, quantity: i.quantity, unitPrice: i.unitPrice })),
-      ...rows.map((r) => ({ description: `Expense — ${r.vendor}${r.description ? `: ${r.description}` : ""} (${r.date.toISOString().slice(0, 10)})`, quantity: 1, unitPrice: round2(r.amount * (1 + pctOf(r) / 100)) })),
+      ...inv.items.map(keepLine),
+      ...rows.map((r) => ({ description: expenseLine(r), quantity: 1, unitPrice: round2((r.kind === "refund" ? -1 : 1) * r.amount * (1 + pctOf(r) / 100)) })),
     ];
     await this.invoicesService.update(orgId, userId, invoiceId, { items });
     await this.db.update(expenses).set({ invoiceId, billable: true, updatedAt: new Date() }).where(inArray(expenses.id, expenseIds));
@@ -651,17 +673,12 @@ export class ExpensesService implements OnModuleInit {
     if (inv.status !== "draft") throw new BadRequestException("Only a draft invoice can be changed");
     const e = await this.get(orgId, expenseId);
     if (e.invoiceId !== invoiceId) throw new BadRequestException("That expense is not on this invoice");
-    // Lines are matched by the description we wrote (vendor + date), so a markup doesn't hide them.
-    const marker = `Expense — ${e.vendor}`;
+    // Lines are matched by the text we wrote; if someone reworded it, by vendor + date, so a markup doesn't hide them.
+    const text = expenseLine(e);
     const day = `(${e.date.toISOString().slice(0, 10)})`;
-    let removed = false;
-    const items = inv.items
-      .filter((i) => {
-        const hit = !removed && i.description.startsWith(marker) && i.description.endsWith(day);
-        if (hit) removed = true;
-        return !hit;
-      })
-      .map((i) => ({ description: i.description, quantity: i.quantity, unitPrice: i.unitPrice }));
+    let at = inv.items.findIndex((i) => i.description === text);
+    if (at < 0) at = inv.items.findIndex((i) => i.description.startsWith(`Expense — ${e.vendor}`) && i.description.endsWith(day));
+    const items = inv.items.filter((_, i) => i !== at).map(keepLine);
     await this.invoicesService.update(orgId, userId, invoiceId, { items });
     await this.db.update(expenses).set({ invoiceId: null, updatedAt: new Date() }).where(eq(expenses.id, expenseId));
     return this.invoicesService.get(orgId, invoiceId);

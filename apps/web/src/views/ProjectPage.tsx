@@ -244,7 +244,7 @@ export function ProjectPage() {
         <CustomFieldsPanel entityType="project" entityId={project.id} canEdit={canManage} layout="grid" className="mt-3 rounded-lg border border-border bg-white p-4" />
         <ProjectTeam projectId={project.id} canManage={canManage} />
         {/* Row 135 */}
-        <ProjectContractors projectId={project.id} canManage={canManage} />
+        {role !== "guest" && <ProjectContractors projectId={project.id} canManage={canManage} />}
         {/* Row 141: rates are admin-only */}
         {isAdmin && <ProjectRates projectId={project.id} />}
         {billing && <UnbilledWorkDialog projectId={project.id} onClose={() => setBilling(false)} />}

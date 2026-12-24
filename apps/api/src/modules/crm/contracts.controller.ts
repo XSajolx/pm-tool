@@ -58,6 +58,8 @@ export function clientMeta(req: Request) {
 
 /** Rows 158-159: contract templates, contracts, sending, countersigning, PDF. */
 @Controller("crm")
+// Client records are for the team; guests only see the projects they are invited to.
+@Roles("owner", "admin", "member")
 export class ContractsController {
   constructor(private readonly contracts: ContractsService) {}
 
