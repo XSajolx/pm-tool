@@ -48,7 +48,7 @@ test("TC-96-01 Three-tap log of today's hours", async ({ browser, baseline, case
   expect(res.status()).toBe(201);
   const body = (await res.json()) as { durationSeconds: number; startedAt: string; projectId: string };
   expect(body).toMatchObject({ durationSeconds: 7200, projectId: riverside.id, startedAt: `${today}T09:00:00.000Z` });
-  expect(res.request().postDataJSON()).toMatchObject({ projectId: riverside.id, durationSeconds: 7200, startedAt: `${today}T09:00:00.000Z` });
+  expect(res.request().postDataJSON()).toMatchObject({ projectId: riverside.id, durationSeconds: 7200, date: today }); // the server anchors the day
   // toast for about 2.5 s, the day total, and the reset
   const toast = page.getByText("Logged 2h today ✓");
   await expect(toast).toBeVisible();
