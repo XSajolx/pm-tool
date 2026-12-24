@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api.js";
-import { fmtMoney, fmtShortDate } from "../lib/format.js";
+import { fmtMoney, fmtTotal, fmtShortDate } from "../lib/format.js";
 import { useAuth } from "../lib/auth.js";
 import { cn } from "../lib/utils.js";
 
@@ -24,10 +24,10 @@ export function FinanceDashboard() {
         <Link to="/finance/pnl" className="ml-auto text-xs font-medium text-indigo-600 hover:text-indigo-700">Profit &amp; Loss</Link>
       </div>
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Tile label="Revenue this month" value={fmtMoney(data.month.income, c)} hint={`${fmtMoney(data.ytd.income, c)} year to date`} to="/finance/pnl" />
-        <Tile label="Net profit this month" value={fmtMoney(data.month.net, c)} hint={`${fmtMoney(data.ytd.net, c)} YTD${data.ytd.margin != null ? ` · ${data.ytd.margin}% margin` : ""}`} warn={data.month.net < 0} to="/finance/pnl" />
-        <Tile label="Outstanding" value={fmtMoney(data.receivables.outstanding, c)} hint={data.receivables.overdueCount ? `${fmtMoney(data.receivables.overdue, c)} overdue (${data.receivables.overdueCount})` : `${data.receivables.openCount} open, none overdue`} warn={data.receivables.overdue > 0} to="/finance/invoices" />
-        <Tile label="Expenses this month" value={fmtMoney(data.expenses.thisMonth, c)} hint={data.expenses.uncategorised ? `${data.expenses.uncategorised} uncategorised` : data.expenses.unbilledBillable ? `${fmtMoney(data.expenses.unbilledBillable, c)} billable to re-bill` : "all categorised"} warn={data.expenses.uncategorised > 0} to="/finance/expenses" />
+        <Tile label="Revenue this month" value={fmtTotal({ currency: c, ...data.month }, "income")} hint={`${fmtTotal({ currency: c, ...data.ytd }, "income")} year to date`} to="/finance/pnl" />
+        <Tile label="Net profit this month" value={fmtTotal({ currency: c, ...data.month }, "net")} hint={`${fmtTotal({ currency: c, ...data.ytd }, "net")} YTD${data.ytd.margin != null ? ` · ${data.ytd.margin}% margin` : ""}`} warn={data.month.net < 0} to="/finance/pnl" />
+        <Tile label="Outstanding" value={fmtTotal({ currency: c, ...data.receivables }, "outstanding")} hint={data.receivables.overdueCount ? `${fmtTotal({ currency: c, ...data.receivables }, "overdue")} overdue (${data.receivables.overdueCount})` : `${data.receivables.openCount} open, none overdue`} warn={data.receivables.overdueCount > 0} to="/finance/invoices" />
+        <Tile label="Expenses this month" value={fmtTotal({ currency: c, ...data.expenses }, "thisMonth")} hint={data.expenses.uncategorised ? `${data.expenses.uncategorised} uncategorised` : data.expenses.unbilledBillable || data.expenses.others?.some((o) => o.unbilledBillable) ? `${fmtTotal({ currency: c, ...data.expenses }, "unbilledBillable")} billable to re-bill` : "all categorised"} warn={data.expenses.uncategorised > 0} to="/finance/expenses" />
       </div>
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Panel title="Profit First buckets" to="/finance/profit-first">
@@ -58,7 +58,7 @@ export function FinanceDashboard() {
           {data.recentPayments.length ? (
             <ul className="space-y-1.5 text-sm">
               {data.recentPayments.map((p, i) => (
-                <li key={i} className="flex items-center gap-2"><span className="text-xs text-muted-foreground">{fmtShortDate(p.paidAt)}</span><Link to="/finance/invoices/$invoiceId" params={{ invoiceId: p.invoiceId }} className="text-xs font-medium text-indigo-600">{p.number}</Link><span className="min-w-0 flex-1 truncate text-slate-600">{p.company ?? ""}</span><span className="tabular-nums text-emerald-700">{fmtMoney(p.amount, c)}</span></li>
+                <li key={i} className="flex items-center gap-2"><span className="text-xs text-muted-foreground">{fmtShortDate(p.paidAt)}</span><Link to="/finance/invoices/$invoiceId" params={{ invoiceId: p.invoiceId }} className="text-xs font-medium text-indigo-600">{p.number}</Link><span className="min-w-0 flex-1 truncate text-slate-600">{p.company ?? ""}</span><span className="tabular-nums text-emerald-700">{fmtMoney(p.amount, p.currency)}</span></li>
               ))}
             </ul>
           ) : (

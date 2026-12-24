@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { api, type AgedReceivables, type KpiSnapshot, type Profitability, type Utilization, type WipReport } from "../lib/api.js";
-import { fmtMoney, fmtShortDate, isoDay } from "../lib/format.js";
+import { fmtMoney, fmtTotal, fmtShortDate, isoDay } from "../lib/format.js";
 import { useAuth } from "../lib/auth.js";
 import { input } from "./CompaniesPage.js";
 import { cn } from "../lib/utils.js";
@@ -110,17 +110,18 @@ function Kpis({ onGo }: { onGo: (t: Tab) => void }) {
   const { data } = useQuery({ queryKey: ["kpis"], queryFn: api.getKpis });
   if (!data) return <p className="text-sm text-muted-foreground">Loading…</p>;
   const k: KpiSnapshot = data;
+  const c = { currency: k.currency };
   return (
     <div className="space-y-4" data-testid="kpis">
       <p className="text-xs text-muted-foreground">As of {new Date(k.asOf).toLocaleString()} · click a tile to open the report behind it.</p>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-        <Tile label="Backlog (contracted, not yet invoiced)" value={fmtMoney(k.backlog.remainingValue)} hint={`${k.backlog.activeProjects} active projects · ${fmtMoney(k.backlog.contractedValue)} budgets, ${fmtMoney(k.backlog.invoicedSoFar)} invoiced`} onClick={() => onGo("profitability")} />
+        <Tile label="Backlog (contracted, not yet invoiced)" value={fmtTotal({ ...c, ...k.backlog }, "remainingValue")} hint={`${k.backlog.activeProjects} active projects · ${fmtTotal({ ...c, ...k.backlog }, "contractedValue")} budgets, ${fmtTotal({ ...c, ...k.backlog }, "invoicedSoFar")} invoiced`} onClick={() => onGo("profitability")} />
         <Tile label="Open tasks" value={String(k.backlog.openTasks)} hint={k.backlog.overdueTasks ? `${k.backlog.overdueTasks} overdue` : "none overdue"} tone={k.backlog.overdueTasks ? "text-red-700" : undefined} onClick={() => (window.location.href = "/overview")} />
-        <Tile label="WIP (unbilled, approved)" value={fmtMoney(k.wip.total)} hint={`${k.wip.hours}h across ${k.wip.projects} projects${k.wip.awaitingHours ? ` · ${k.wip.awaitingHours}h awaiting approval` : ""}`} tone="text-indigo-700" onClick={() => onGo("wip")} />
-        <Tile label="Receivables" value={fmtMoney(k.receivables.outstanding)} hint={`${fmtMoney(k.receivables.overdue)} overdue · ${fmtMoney(k.receivables.over90)} past 90 days`} tone={k.receivables.overdue ? "text-amber-700" : undefined} onClick={() => onGo("receivables")} />
+        <Tile label="WIP (unbilled, approved)" value={fmtTotal({ ...c, ...k.wip }, "total")} hint={`${k.wip.hours}h across ${k.wip.projects} projects${k.wip.awaitingHours ? ` · ${k.wip.awaitingHours}h awaiting approval` : ""}`} tone="text-indigo-700" onClick={() => onGo("wip")} />
+        <Tile label="Receivables" value={fmtTotal({ ...c, ...k.receivables }, "outstanding")} hint={`${fmtTotal({ ...c, ...k.receivables }, "overdue")} overdue · ${fmtTotal({ ...c, ...k.receivables }, "over90")} past 90 days`} tone={k.receivables.overdue ? "text-amber-700" : undefined} onClick={() => onGo("receivables")} />
         <Tile label="Billable utilization (this month)" value={k.utilization.billablePct == null ? "—" : `${k.utilization.billablePct}%`} hint={`${k.utilization.billableHours}h billable of ${k.utilization.available}h available · ${k.utilization.loggedPct ?? 0}% logged`} onClick={() => onGo("utilization")} />
-        <Tile label="Pipeline" value={fmtMoney(k.pipeline.weighted)} hint={`weighted · ${k.pipeline.openDeals} open deals worth ${fmtMoney(k.pipeline.value)}`} onClick={() => (window.location.href = "/crm/deals")} />
-        <Tile label="Revenue YTD" value={fmtMoney(k.profitability.revenueYtd)} hint={`margin ${fmtMoney(k.profitability.marginYtd)}${k.profitability.marginPct != null ? ` (${k.profitability.marginPct}%)` : ""}`} tone="text-emerald-700" onClick={() => onGo("profitability")} />
+        <Tile label="Pipeline" value={fmtTotal({ ...c, ...k.pipeline }, "weighted")} hint={`weighted · ${k.pipeline.openDeals} open deals worth ${fmtTotal({ ...c, ...k.pipeline }, "value")}`} onClick={() => (window.location.href = "/crm/deals")} />
+        <Tile label="Revenue YTD" value={fmtTotal({ ...c, ...k.profitability }, "revenueYtd")} hint={`margin ${fmtTotal({ ...c, ...k.profitability }, "marginYtd")}${k.profitability.marginPct != null ? ` (${k.profitability.marginPct}%)` : ""}`} tone="text-emerald-700" onClick={() => onGo("profitability")} />
       </div>
     </div>
   );
@@ -200,10 +201,10 @@ function ProfitabilityTab({ from, to }: { from: string; to: string }) {
         <span className="text-muted-foreground">Revenue = issued invoices · labour = hours × cost rate on the day · expenses = approved, non-personal (freelancer invoices included)</span>
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Tile label="Revenue" value={fmtMoney(t.revenue)} hint={`${fmtMoney(t.collected)} collected`} />
-        <Tile label="Labour cost" value={fmtMoney(t.labourCost)} hint={`${t.hours}h`} />
-        <Tile label="Expenses" value={fmtMoney(t.expenses)} />
-        <Tile label="Margin" value={fmtMoney(t.margin)} tone={t.margin < 0 ? "text-red-700" : "text-emerald-700"} />
+        <Tile label="Revenue" value={fmtTotal(t, "revenue")} hint={`${fmtTotal(t, "collected")} collected`} />
+        <Tile label="Labour cost" value={fmtTotal(t, "labourCost")} hint={`${t.hours}h`} />
+        <Tile label="Expenses" value={fmtTotal(t, "expenses")} />
+        <Tile label="Margin" value={fmtTotal(t, "margin")} tone={t.margin < 0 ? "text-red-700" : "text-emerald-700"} />
         <Tile label="Margin %" value={t.marginPct == null ? "—" : `${t.marginPct}%`} />
       </div>
       <div className="overflow-x-auto rounded-lg border border-border bg-white">
@@ -224,11 +225,11 @@ function ProfitabilityTab({ from, to }: { from: string; to: string }) {
             {p.projects.map((r) => (
               <tr key={r.id} className="border-t border-border hover:bg-[#fbfbfa]">
                 <td className="px-3 py-2"><Link to="/projects/$projectId" params={{ projectId: r.id }} className="font-medium text-slate-900 hover:underline">{r.name}</Link>{r.client && <span className="ml-1 text-xs text-muted-foreground">· {r.client}</span>}{r.missingCostRates && <span className="ml-1 rounded bg-amber-50 px-1 text-[10px] text-amber-800" title="Some hours have no cost rate — set rate cards">no cost rate</span>}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{fmtMoney(r.revenue, r.currency)}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{fmtTotal(r, "revenue")}</td>
                 <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">{r.hours}h</td>
-                <td className="px-3 py-2 text-right tabular-nums">{fmtMoney(r.labourCost, r.currency)}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{fmtMoney(r.expenses, r.currency)}{r.contractorCost > 0 && <span className="ml-1 text-[10px] text-muted-foreground">({fmtMoney(r.contractorCost, r.currency)} freelancers)</span>}</td>
-                <td className={cn("px-3 py-2 text-right font-medium tabular-nums", r.margin < 0 ? "text-red-700" : "text-emerald-700")}>{fmtMoney(r.margin, r.currency)}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{fmtTotal(r, "labourCost")}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{fmtTotal(r, "expenses")}{r.contractorCost > 0 && <span className="ml-1 text-[10px] text-muted-foreground">({fmtMoney(r.contractorCost, r.currency)} freelancers)</span>}</td>
+                <td className={cn("px-3 py-2 text-right font-medium tabular-nums", r.margin < 0 ? "text-red-700" : "text-emerald-700")}>{fmtMoney(r.margin, r.currency)}{r.others?.length > 0 && <span className="ml-1 text-[10px] font-normal text-amber-800" title={`Amounts in ${r.others.map((o) => o.currency).join(", ")} are not converted, so this margin leaves them out`}>{r.currency} only</span>}</td>
                 <td className="px-3 py-2 text-right tabular-nums">{r.marginPct == null ? "—" : `${r.marginPct}%`}</td>
                 <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">{r.effectiveRate == null ? "—" : `${fmtMoney(r.effectiveRate, r.currency)}/h`}</td>
               </tr>
@@ -249,9 +250,9 @@ function WipTab() {
   return (
     <div className="space-y-4" data-testid="wip">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Tile label="Unbilled work" value={fmtMoney(w.totals.total)} hint="next month's invoicing, at billing rates" tone="text-indigo-700" />
-        <Tile label="Hours" value={`${w.totals.hours}h`} hint={fmtMoney(w.totals.hoursAmount)} />
-        <Tile label="Expenses to re-bill" value={fmtMoney(w.totals.expensesAmount)} />
+        <Tile label="Unbilled work" value={fmtTotal(w.totals, "total")} hint="next month's invoicing, at billing rates" tone="text-indigo-700" />
+        <Tile label="Hours" value={`${w.totals.hours}h`} hint={fmtTotal(w.totals, "hoursAmount")} />
+        <Tile label="Expenses to re-bill" value={fmtTotal(w.totals, "expensesAmount")} />
         <Tile label="Awaiting approval" value={`${w.totals.awaitingHours}h`} hint="not counted until the timesheet is approved" tone={w.totals.awaitingHours ? "text-amber-700" : undefined} />
       </div>
       <label className="flex items-center gap-1.5 text-xs text-slate-700"><input type="checkbox" checked={onlyApproved} onChange={(e) => setOnlyApproved(e.target.checked)} /> Only approved hours</label>
@@ -294,6 +295,7 @@ function ReceivablesTab() {
   const [open, setOpen] = useState<string | null>(null);
   if (!data) return <p className="text-sm text-muted-foreground">Loading…</p>;
   const ar: AgedReceivables = data;
+  const sums = { ...ar.totals, overdue: ar.overdue, currency: ar.currency, others: ar.others };
   const cols: { key: keyof AgedReceivables["totals"]; label: string; tone?: string }[] = [
     { key: "current", label: "Not yet due" },
     { key: "d1_30", label: "1–30 days" },
@@ -304,8 +306,8 @@ function ReceivablesTab() {
   return (
     <div className="space-y-4" data-testid="receivables">
       <div className="grid grid-cols-3 gap-3 lg:grid-cols-6">
-        <Tile label="Outstanding" value={fmtMoney(ar.totals.total)} hint={`${fmtMoney(ar.overdue)} overdue`} />
-        {cols.map((c) => <Tile key={c.key} label={c.label} value={fmtMoney(ar.totals[c.key])} tone={ar.totals[c.key] > 0 ? c.tone : undefined} />)}
+        <Tile label="Outstanding" value={fmtTotal(sums, "total")} hint={`${fmtTotal(sums, "overdue")} overdue`} />
+        {cols.map((c) => <Tile key={c.key} label={c.label} value={fmtTotal(sums, c.key)} tone={ar.totals[c.key] > 0 || ar.others?.some((o) => o[c.key] > 0) ? c.tone : undefined} />)}
       </div>
       <p className="text-xs text-muted-foreground">Sorted by who is furthest behind — chase the top rows first. Click a client to see the invoices.</p>
       <div className="overflow-x-auto rounded-lg border border-border bg-white">
@@ -319,13 +321,13 @@ function ReceivablesTab() {
           </thead>
           <tbody>
             {ar.clients.map((c) => {
-              const key = c.id ?? c.name;
+              const key = `${c.id ?? c.name}:${c.currency}`;
               return (
                 <FragmentRows key={key}>
                   <tr className="border-t border-border hover:bg-[#fbfbfa]">
                     <td className="px-3 py-2"><button onClick={() => setOpen(open === key ? null : key)} className="font-medium text-slate-900 hover:underline">{c.name}</button>{c.id && <Link to="/crm/companies/$companyId" params={{ companyId: c.id }} className="ml-2 text-[10px] text-indigo-700 hover:underline">open ↗</Link>}</td>
-                    {cols.map((col) => <td key={col.key} className={cn("px-3 py-2 text-right tabular-nums", c.buckets[col.key] > 0 ? col.tone ?? "text-slate-800" : "text-muted-foreground")}>{c.buckets[col.key] > 0 ? fmtMoney(c.buckets[col.key]) : "—"}</td>)}
-                    <td className="px-3 py-2 text-right font-medium tabular-nums text-slate-900">{fmtMoney(c.buckets.total)}</td>
+                    {cols.map((col) => <td key={col.key} className={cn("px-3 py-2 text-right tabular-nums", c.buckets[col.key] > 0 ? col.tone ?? "text-slate-800" : "text-muted-foreground")}>{c.buckets[col.key] > 0 ? fmtMoney(c.buckets[col.key], c.currency) : "—"}</td>)}
+                    <td className="px-3 py-2 text-right font-medium tabular-nums text-slate-900">{fmtMoney(c.buckets.total, c.currency)}</td>
                   </tr>
                   {open === key && (
                     <tr className="border-t border-border bg-[#fbfbfa]">

@@ -1,6 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { FAKE_PORT, PROVIDERS, PROVIDER_ENV } from "./src/providers.js";
 import { API_PORT, API_URL, E2E_DIR, INBOUND_EMAIL_DOMAIN, INBOUND_EMAIL_SECRET, WEB_PORT, WEB_URL, assertLocalStack, stackEnv } from "./src/stack-env.js";
 
 const s = stackEnv();
@@ -36,6 +38,9 @@ const apiEnv = {
   UPLOAD_DIR: join(E2E_DIR, ".uploads"),
   SWC_NODE_PROJECT: join(REPO, "apps", "api", "tsconfig.json"),
 };
+// `pnpm e2e:providers`: tests/providers only, against an API whose outside services (e-mail, Stripe, Google, Dropbox) are faked in memory.
+// A run of its own, one test at a time, because these tests also run the scheduled jobs, which act on every workspace.
+if (PROVIDERS) Object.assign(apiEnv, PROVIDER_ENV, { FAKE_PROVIDERS_PORT: String(FAKE_PORT), NODE_OPTIONS: `--import ${pathToFileURL(join(E2E_DIR, "src", "fake-providers.mjs"))}` });
 const webEnv = {
   VITE_API_URL: `http://localhost:${API_PORT}`, // the app appends /api itself
   VITE_SUPABASE_URL: s.SUPABASE_URL,
@@ -44,9 +49,10 @@ const webEnv = {
 };
 
 export default defineConfig({
-  testDir: "./tests",
+  testDir: PROVIDERS ? "./tests/providers" : "./tests",
+  testIgnore: PROVIDERS ? [] : ["**/providers/**"],
   globalSetup: "./src/global-setup.ts",
-  workers: 4,
+  workers: PROVIDERS ? 1 : 4,
   retries: 0,
   fullyParallel: true,
   reporter: [["list"], ["json", { outputFile: "test-results/report.json" }]],

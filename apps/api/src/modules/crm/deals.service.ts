@@ -91,6 +91,13 @@ export class DealsService implements OnModuleInit, OnModuleDestroy {
         limit: 200,
       });
       for (const d of due) {
+        // Claim it first: two runs at once (or a double click on the trigger) must not both remind.
+        const mine = await this.db
+          .update(deals)
+          .set({ nextActionRemindedAt: now })
+          .where(and(eq(deals.id, d.id), or(isNull(deals.nextActionRemindedAt), sql`${deals.nextActionRemindedAt} < ${deals.nextActionAt}`)))
+          .returning({ id: deals.id });
+        if (!mine.length) continue;
         if (d.ownerId) {
           await this.notifications.notifyDirect({
             orgId: d.organizationId,
@@ -103,7 +110,6 @@ export class DealsService implements OnModuleInit, OnModuleDestroy {
             data: { dealId: d.id },
           });
         }
-        await this.db.update(deals).set({ nextActionRemindedAt: now }).where(eq(deals.id, d.id));
       }
       if (due.length) this.logger.log(`sent ${due.length} deal follow-up reminder(s)`);
     } catch (err) {

@@ -3,6 +3,7 @@ import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { DRIZZLE } from "../../db/drizzle.module.js";
 import type { DB } from "../../db/index.js";
 import { memberships, organizations, reminders, taxPayments, type TaxSettings } from "../../db/schema.js";
+import { mainCurrency } from "./currency.js";
 import { ActivityService } from "../activity/activity.service.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
 import { ProfitFirstService } from "./profit-first.service.js";
@@ -118,11 +119,14 @@ export class TaxService implements OnModuleInit, OnModuleDestroy {
     const taxBucket = pf?.config.enabled ? (pf.buckets.find((b) => b.key === "tax")?.balance ?? null) : null;
     const totalRate = cfg.jurisdictions.reduce((a, j) => a + j.ratePct, 0);
 
+    const currency = await mainCurrency(this.db, orgId);
+    const left = new Set<string>();
     const quarters = [];
     for (const q of [1, 2, 3, 4] as const) {
       const from = new Date(Date.UTC(y, (q - 1) * 3, 1));
       const to = new Date(Date.UTC(y, q * 3, 0, 23, 59, 59, 999));
-      const report = await this.reports.pnl(orgId, { from: from.toISOString().slice(0, 10), to: to.toISOString().slice(0, 10), granularity: "quarter", basis: "cash" });
+      const report = await this.reports.pnl(orgId, { from: from.toISOString().slice(0, 10), to: to.toISOString().slice(0, 10), granularity: "quarter", basis: "cash", currency });
+      for (const o of report.others) left.add(o.currency);
       const income = report.totals.income;
       const expenses = report.totals.expenses;
       const net = round2(income - expenses);
@@ -170,7 +174,7 @@ export class TaxService implements OnModuleInit, OnModuleDestroy {
     const elapsed = quarters.filter((q) => new Date(q.from) <= now);
     const withData = elapsed.filter((q) => q.income > 0 || q.expenses > 0);
     const projection = y === now.getUTCFullYear() && withData.length ? { net: round2((ytd.net / Math.max(1, elapsed.length)) * 4), estimate: round2((ytd.estimate / Math.max(1, elapsed.length)) * 4) } : null;
-    return { year: y, settings: cfg, quarters, ytd, projection, taxBucketBalance: taxBucket, nextDue: quarters.find((q) => q.status === "due_soon" || q.status === "upcoming" || q.status === "overdue") ?? null };
+    return { year: y, currency, otherCurrencies: [...left].sort(), settings: cfg, quarters, ytd, projection, taxBucketBalance: taxBucket, nextDue: quarters.find((q) => q.status === "due_soon" || q.status === "upcoming" || q.status === "overdue") ?? null };
   }
 
   /* ---------------- payments ---------------- */

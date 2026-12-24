@@ -46,8 +46,9 @@ export function PnlPage() {
     setPreset(p);
     if (p !== "custom") setRange(presetRange(p));
   };
-  const { data, isLoading, isError } = useQuery({ queryKey: ["pnl", range, basis], queryFn: () => api.getPnl({ ...range, basis }), enabled: admin });
-  const exportCsv = useMutation({ mutationFn: () => api.downloadPnlCsv({ ...range, basis }) });
+  const [currency, setCurrency] = useState<string | undefined>();
+  const { data, isLoading, isError } = useQuery({ queryKey: ["pnl", range, basis, currency], queryFn: () => api.getPnl({ ...range, basis, currency }), enabled: admin });
+  const exportCsv = useMutation({ mutationFn: () => api.downloadPnlCsv({ ...range, basis, currency }) });
 
   if (!admin) return <div className="flex flex-1 items-center justify-center p-8 text-sm text-muted-foreground">Profit &amp; Loss is visible to owners and admins.</div>;
 
@@ -72,6 +73,11 @@ export function PnlPage() {
           <option value="quarter">By quarter</option>
           <option value="year">By year</option>
         </select>
+        {data && (data.others.length > 0 || currency) && (
+          <select aria-label="Currency" title="Amounts in different currencies are not added together" value={data.currency} onChange={(e) => setCurrency(e.target.value)} className="rounded-md border border-border px-2 py-1 text-xs">
+            {[data.currency, ...data.others.map((o) => o.currency)].sort().map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        )}
         <div className="flex gap-1 rounded-md bg-muted p-1 text-xs font-medium" title="Cash: income when the money arrived. Accrual: income when the invoice was issued.">
           {(["cash", "accrual"] as PnlBasis[]).map((b) => (
             <button key={b} onClick={() => setBasis(b)} className={cn("rounded px-2 py-1 capitalize transition", basis === b ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800")}>{b}</button>

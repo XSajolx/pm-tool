@@ -11,14 +11,14 @@ export class ReportsController {
 
   @Get("pnl")
   @Roles("owner", "admin")
-  pnl(@Auth() auth: AuthContext, @Query("from") from?: string, @Query("to") to?: string, @Query("granularity") granularity?: string, @Query("basis") basis?: string) {
-    return this.reports.pnl(auth.orgId, { from, to, granularity: pick(granularity, ["month", "quarter", "year"]) as Granularity | undefined, basis: pick(basis, ["cash", "accrual"]) as Basis | undefined });
+  pnl(@Auth() auth: AuthContext, @Query("from") from?: string, @Query("to") to?: string, @Query("granularity") granularity?: string, @Query("basis") basis?: string, @Query("currency") currency?: string) {
+    return this.reports.pnl(auth.orgId, { from, to, currency, granularity: pick(granularity, ["month", "quarter", "year"]) as Granularity | undefined, basis: pick(basis, ["cash", "accrual"]) as Basis | undefined });
   }
 
   @Get("pnl.csv")
   @Roles("owner", "admin")
-  async pnlCsv(@Auth() auth: AuthContext, @Res() res: Response, @Query("from") from?: string, @Query("to") to?: string, @Query("granularity") granularity?: string, @Query("basis") basis?: string) {
-    const { csv, filename } = await this.reports.pnlCsv(auth.orgId, { from, to, granularity: pick(granularity, ["month", "quarter", "year"]) as Granularity | undefined, basis: pick(basis, ["cash", "accrual"]) as Basis | undefined });
+  async pnlCsv(@Auth() auth: AuthContext, @Res() res: Response, @Query("from") from?: string, @Query("to") to?: string, @Query("granularity") granularity?: string, @Query("basis") basis?: string, @Query("currency") currency?: string) {
+    const { csv, filename } = await this.reports.pnlCsv(auth.orgId, { from, to, currency, granularity: pick(granularity, ["month", "quarter", "year"]) as Granularity | undefined, basis: pick(basis, ["cash", "accrual"]) as Basis | undefined });
     res.setHeader("content-type", "text/csv; charset=utf-8");
     res.setHeader("content-disposition", `attachment; filename="${filename}"`);
     res.send("﻿" + csv);

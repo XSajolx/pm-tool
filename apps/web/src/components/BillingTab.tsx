@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api.js";
-import { fmtMoney, fmtShortDate } from "../lib/format.js";
+import { fmtMoney, fmtTotal, fmtShortDate } from "../lib/format.js";
 import { useAuth } from "../lib/auth.js";
 import { InvoiceChip, NewInvoiceDialog } from "../views/InvoicesPage.js";
 import { CONTRACT_STATUS } from "../views/ContractsPage.js";
@@ -19,9 +19,9 @@ export function BillingTab({ companyId }: { companyId: string }) {
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Outstanding" value={fmtMoney(t.outstanding)} hint={`${t.openCount} open invoice${t.openCount === 1 ? "" : "s"}`} />
-        <Stat label="Overdue" value={fmtMoney(t.overdue)} hint={t.overdueCount ? `${t.overdueCount} past due` : "nothing past due"} tone={t.overdue > 0 ? "text-red-700" : undefined} />
-        <Stat label="Paid this year" value={fmtMoney(t.thisYear)} hint={`lifetime ${fmtMoney(t.lifetime)}`} tone="text-emerald-700" />
+        <Stat label="Outstanding" value={fmtTotal(t, "outstanding")} hint={`${t.openCount} open invoice${t.openCount === 1 ? "" : "s"}`} />
+        <Stat label="Overdue" value={fmtTotal(t, "overdue")} hint={t.overdueCount ? `${t.overdueCount} past due` : "nothing past due"} tone={t.overdueCount > 0 ? "text-red-700" : undefined} />
+        <Stat label="Paid this year" value={fmtTotal(t, "thisYear")} hint={`lifetime ${fmtTotal(t, "lifetime")}`} tone="text-emerald-700" />
         <Stat label="Pays in" value={t.avgDaysToPay == null ? "—" : `${t.avgDaysToPay} days`} hint={t.lastPaymentAt ? `last payment ${fmtShortDate(t.lastPaymentAt)}` : "no payments yet"} />
       </div>
 
@@ -56,7 +56,7 @@ export function BillingTab({ companyId }: { companyId: string }) {
           {data.payments.length ? (
             <ul className="divide-y divide-border">
               {data.payments.slice(0, 8).map((p, i) => (
-                <li key={i} className="flex items-center gap-2 px-4 py-1.5 text-xs"><span className="text-muted-foreground">{fmtShortDate(p.paidAt)}</span><Link to="/finance/invoices/$invoiceId" params={{ invoiceId: p.invoiceId }} className="text-indigo-600">{p.number}</Link><span className="ml-auto tabular-nums text-emerald-700">{fmtMoney(p.amount)}</span></li>
+                <li key={i} className="flex items-center gap-2 px-4 py-1.5 text-xs"><span className="text-muted-foreground">{fmtShortDate(p.paidAt)}</span><Link to="/finance/invoices/$invoiceId" params={{ invoiceId: p.invoiceId }} className="text-indigo-600">{p.number}</Link><span className="ml-auto tabular-nums text-emerald-700">{fmtMoney(p.amount, p.currency)}</span></li>
               ))}
             </ul>
           ) : (

@@ -128,6 +128,7 @@ test("FIN-UI-05 recurring schedule, tax payment and Profit First from their scre
 });
 
 test("FIN-UI-06 every finance screen opens with data and without errors", async ({ baseline, browser }) => {
+  test.slow(); // some 25 page loads
   const ws = await workspace(baseline.orgA.id, "Fin Tour Co");
   const m = await ws.add("member", "Rafi");
   const co = await mkCompany(ws.ownerApi, "Dotbox");

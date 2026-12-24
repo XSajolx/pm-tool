@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, errorMessage, type Expense, type ExpenseImportPreview, type ExpenseRule } from "../lib/api.js";
-import { fmtMoney, fmtShortDate, isoDay } from "../lib/format.js";
+import { fmtMoney, fmtMoneySum, fmtTotal, fmtShortDate, isoDay } from "../lib/format.js";
 import { useAuth } from "../lib/auth.js";
 import { useEscape } from "../lib/useEscape.js";
 import { CrmField, input } from "./CompaniesPage.js";
@@ -54,7 +54,7 @@ export function ExpensesPage() {
   const approve = useMutation({ mutationFn: (id: string) => api.approveExpense(id), onSuccess: refresh });
   const resubmit = useMutation({ mutationFn: (id: string) => api.resubmitExpense(id), onSuccess: refresh });
   const [remember, setRemember] = useState<{ id: string; vendor: string; category: string } | null>(null);
-  const shown = expenses.reduce((a, e) => a + (e.kind === "refund" ? -e.amount : e.amount), 0);
+  const shown = fmtMoneySum(expenses.map((e) => ({ amount: e.kind === "refund" ? -e.amount : e.amount, currency: e.currency })));
 
   return (
     <div className="flex h-dvh flex-1 flex-col overflow-hidden">
@@ -73,13 +73,13 @@ export function ExpensesPage() {
       <div className="flex-1 overflow-auto p-6">
         <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
           {admin ? (
-            <Tile label="Awaiting approval" value={String(totals?.pendingCount ?? 0)} hint={totals?.pendingAmount ? `${fmtMoney(totals.pendingAmount)} waiting` : "queue is clear"} tone={totals?.pendingCount ? "text-amber-700" : undefined} onClick={() => setFilter("pending")} active={filter === "pending"} />
+            <Tile label="Awaiting approval" value={String(totals?.pendingCount ?? 0)} hint={totals?.pendingCount ? `${fmtTotal(totals, "pendingAmount")} waiting` : "queue is clear"} tone={totals?.pendingCount ? "text-amber-700" : undefined} onClick={() => setFilter("pending")} active={filter === "pending"} />
           ) : (
-            <Tile label="This month" value={fmtMoney(totals?.thisMonth ?? 0)} hint="business spend, net of refunds" />
+            <Tile label="This month" value={fmtTotal(totals, "thisMonth")} hint="business spend, net of refunds" />
           )}
           <Tile label="Uncategorised" value={String(totals?.uncategorised ?? 0)} hint="need a category" tone={totals?.uncategorised ? "text-amber-700" : undefined} onClick={() => setFilter("uncategorised")} active={filter === "uncategorised"} />
-          <Tile label="Billable, not invoiced" value={fmtMoney(totals?.unbilledBillable ?? 0)} hint={`${totals?.unbilledCount ?? 0} to re-bill`} tone="text-indigo-700" onClick={() => setFilter("billable")} active={filter === "billable"} />
-          <Tile label="Personal this month" value={fmtMoney(totals?.personalThisMonth ?? 0)} hint="excluded from P&L" onClick={() => setFilter("personal")} active={filter === "personal"} />
+          <Tile label="Billable, not invoiced" value={fmtTotal(totals, "unbilledBillable")} hint={`${totals?.unbilledCount ?? 0} to re-bill`} tone="text-indigo-700" onClick={() => setFilter("billable")} active={filter === "billable"} />
+          <Tile label="Personal this month" value={fmtTotal(totals, "personalThisMonth")} hint="excluded from P&L" onClick={() => setFilter("personal")} active={filter === "personal"} />
         </div>
 
         {panel === "rules" && <RulesPanel admin={admin} categories={categories} onClose={() => setPanel(null)} />}
@@ -89,7 +89,7 @@ export function ExpensesPage() {
           {FILTERS.map((f) => (
             <button key={f.key} onClick={() => setFilter(f.key)} className={cn("rounded-full border px-3 py-1 text-xs font-medium transition", filter === f.key ? "border-indigo-200 bg-indigo-50 text-indigo-700" : "border-border bg-white text-slate-600 hover:bg-muted")}>{f.label}</button>
           ))}
-          <span className="ml-auto text-xs text-muted-foreground">{expenses.length} shown · {fmtMoney(shown)}</span>
+          <span className="ml-auto text-xs text-muted-foreground">{expenses.length} shown · {shown}</span>
         </div>
 
         {isLoading ? (
@@ -411,7 +411,7 @@ function ImportDialog({ categories, onClose, onDone }: { categories: readonly st
   };
   const set = (i: number, patch: Partial<ExpenseImportPreview["rows"][number]>) => setRows((l) => l.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const selected = rows.filter((r) => !r.skip);
-  const total = selected.reduce((a, r) => a + (r.kind === "refund" ? -r.amount : r.amount), 0);
+  const total = fmtMoneySum(selected.map((r) => ({ amount: r.kind === "refund" ? -r.amount : r.amount, currency: r.currency ?? "USD" })));
   const stats = useMemo(() => preview && { dup: preview.duplicates, ref: preview.refunds, bad: preview.unreadable }, [preview]);
 
   return (
@@ -504,7 +504,7 @@ function ImportDialog({ categories, onClose, onDone }: { categories: readonly st
               </table>
             </div>
             <div className="flex items-center gap-3 border-t border-border px-5 py-3">
-              <span className="text-xs text-slate-600"><b>{selected.length}</b> selected · {fmtMoney(total)}{selected.some((r) => !r.category) ? ` · ${selected.filter((r) => !r.category).length} still uncategorised (fine — fix later)` : ""}</span>
+              <span className="text-xs text-slate-600"><b>{selected.length}</b> selected · {total}{selected.some((r) => !r.category) ? ` · ${selected.filter((r) => !r.category).length} still uncategorised (fine — fix later)` : ""}</span>
               {error && <span className="text-xs text-red-700">{error}</span>}
               <button onClick={() => { setPreview(null); setRows([]); }} className="ml-auto rounded-md px-3 py-1.5 text-sm text-slate-600 hover:bg-muted">Choose another file</button>
               <button onClick={() => commit.mutate()} disabled={!selected.length || commit.isPending} className="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50">{commit.isPending ? "Importing…" : `Import ${selected.length} expense${selected.length === 1 ? "" : "s"}`}</button>

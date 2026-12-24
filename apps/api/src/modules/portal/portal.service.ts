@@ -98,7 +98,7 @@ export class PortalService {
 
 You can follow ${named.map((p) => p.name).join(", ")} here - stage progress, milestones, shared documents and anything waiting on your approval.${a.expiresAt ? `
 
-This link works until ${a.expiresAt.toLocaleDateString()}.` : ""}
+This link works until ${a.expiresAt.toLocaleDateString("en-US", { timeZone: "UTC" })}.` : ""}
 
 Keep the link private; it is your access.`,
       link: `/portal/${a.token}`,

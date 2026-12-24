@@ -93,7 +93,7 @@ export class StripeService {
     const session = await this.stripe<CheckoutSession>("GET", `/v1/checkout/sessions/${encodeURIComponent(sessionId)}`);
     if (session.metadata?.invoiceId !== inv.id) throw new NotFoundException("That payment is not for this invoice");
     if (session.payment_status !== "paid") return { paid: false as const, status: session.payment_status };
-    await this.settle(session);
+    await this.settle(session, !stripeWebhookSecret());
     return { paid: true as const, amount: fromMinor(session.amount_total ?? 0, session.currency ?? inv.currency) };
   }
 
@@ -120,14 +120,15 @@ export class StripeService {
     const event = JSON.parse(raw.toString("utf8")) as { id: string; type: string; data: { object: CheckoutSession } };
     if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
       const session = event.data.object;
-      if (session.payment_status === "paid") await this.settle(session);
+      if (session.payment_status === "paid") await this.settle(session, true);
     }
     return { received: true };
   }
 
   /* ---------------- settle ---------------- */
 
-  private async settle(session: CheckoutSession) {
+  /** `announce`: tell the issuer about money that could not be recorded — once, so not from both signals. */
+  private async settle(session: CheckoutSession, announce: boolean) {
     const invoiceId = session.metadata?.invoiceId ?? session.metadata?.invoice_id;
     if (!invoiceId) {
       this.logger.warn(`Stripe session ${session.id} has no invoiceId metadata`);
@@ -140,8 +141,7 @@ export class StripeService {
       return;
     }
     const amount = fromMinor(session.amount_total ?? 0, session.currency ?? inv.currency);
-    const before = inv.amountPaid;
-    const after = await this.invoices.recordPayment(inv.organizationId, null, inv.id, {
+    const record = this.invoices.takePayment(inv.organizationId, null, inv.id, {
       amount,
       method: "card",
       paidAt: new Date().toISOString(),
@@ -150,14 +150,31 @@ export class StripeService {
       provider: "stripe",
       providerRef: ref,
     });
-    if (after.amountPaid > before + EPS && inv.createdById) {
+    const taken = await record.catch(async (err: unknown) => {
+      if (!(err instanceof BadRequestException)) throw err;
+      // The client's card was charged but the invoice cannot take the money (paid twice, or voided meanwhile): someone has to refund it.
+      this.logger.warn(`Stripe payment ${ref} for ${inv.number} was not recorded: ${err.message}`);
+      if (announce && inv.createdById)
+        await this.notifications.notifyDirect({
+          orgId: inv.organizationId,
+          receiverId: inv.createdById,
+          entityType: "invoice",
+          entityId: inv.id,
+          verb: "invoice_paid",
+          title: `Check Stripe: ${inv.currency} ${amount.toFixed(2)} was paid online for ${inv.number} but not recorded`,
+          body: `${err.message}. Refund it in Stripe or record it by hand (reference ${ref}).`,
+          data: { invoiceId: inv.id, amount, provider: "stripe", unrecorded: true },
+        });
+      return null;
+    });
+    if (taken?.recorded && inv.createdById) {
       await this.notifications.notifyDirect({
         orgId: inv.organizationId,
         receiverId: inv.createdById,
         entityType: "invoice",
         entityId: inv.id,
         verb: "invoice_paid",
-        title: `${inv.number} paid online — ${inv.currency} ${amount.toFixed(2)}${after.status === "paid" ? " (settled)" : " (part payment)"}`,
+        title: `${inv.number} paid online — ${inv.currency} ${amount.toFixed(2)}${taken.invoice.status === "paid" ? " (settled)" : " (part payment)"}`,
         body: inv.title,
         data: { invoiceId: inv.id, amount, provider: "stripe" },
       });

@@ -4,6 +4,7 @@ import { DRIZZLE } from "../../db/drizzle.module.js";
 import type { DB } from "../../db/index.js";
 import { contractors, expenses, projectContractors, projects } from "../../db/schema.js";
 import { ActivityService } from "../activity/activity.service.js";
+import { splitMoney } from "./currency.js";
 import { ExpensesService } from "./expenses.service.js";
 
 export interface ContractorDto {
@@ -87,18 +88,22 @@ export class ContractorsService {
       this.db
         .select({
           contractorId: expenses.contractorId,
+          currency: expenses.currency,
           invoiced: sql<number>`coalesce(sum(case when ${expenses.kind} = 'refund' then -${expenses.amount} else ${expenses.amount} end), 0)::float`,
           unpaid: sql<number>`coalesce(sum(case when ${expenses.paidAt} is null and ${expenses.kind} = 'expense' then ${expenses.amount} else 0 end), 0)::float`,
           count: sql<number>`count(*)::int`,
         })
         .from(expenses)
         .where(and(inArray(expenses.contractorId, ids), isNull(expenses.archivedAt), sql`${expenses.approvalStatus} <> 'rejected'`))
-        .groupBy(expenses.contractorId),
+        .groupBy(expenses.contractorId, expenses.currency),
       this.db.select({ contractorId: projectContractors.contractorId, n: sql<number>`count(*)::int` }).from(projectContractors).where(inArray(projectContractors.contractorId, ids)).groupBy(projectContractors.contractorId),
     ]);
-    const invBy = new Map(inv.map((i) => [i.contractorId, i]));
     const engBy = new Map(eng.map((e) => [e.contractorId, e.n]));
-    return rows.map((r) => ({ ...shape(r), invoiced: round2(invBy.get(r.id)?.invoiced ?? 0), unpaid: round2(invBy.get(r.id)?.unpaid ?? 0), invoiceCount: invBy.get(r.id)?.count ?? 0, projectCount: engBy.get(r.id) ?? 0 }));
+    return rows.map((r) => {
+      const mine = inv.filter((i) => i.contractorId === r.id);
+      const money = splitMoney(mine, ["invoiced", "unpaid"], r.currency);
+      return { ...shape(r), ...money.main, others: money.others, invoiceCount: mine.reduce((a, i) => a + i.count, 0), projectCount: engBy.get(r.id) ?? 0 };
+    });
   }
 
   async get(orgId: string, id: string) {
@@ -160,15 +165,23 @@ export class ContractorsService {
     const rows = engagements.map((e) => {
       const list = byContractor.get(e.contractorId) ?? [];
       const signed = (i: (typeof list)[number]) => (i.kind === "refund" ? -i.amount : i.amount);
-      const invoiced = round2(list.filter((i) => i.approvalStatus !== "rejected").reduce((a, i) => a + signed(i), 0));
-      const unpaid = round2(list.filter((i) => i.approvalStatus !== "rejected" && !i.paidAt && i.kind === "expense").reduce((a, i) => a + i.amount, 0));
-      const billable = round2(list.filter((i) => i.approvalStatus === "approved" && i.billable && !i.personal).reduce((a, i) => a + signed(i) * (1 + (i.markupPct ?? e.markupPct ?? catDefault) / 100), 0));
-      return { ...shapeEngagement(e), contractor: shape(e.contractor), invoiced, unpaid, billable, invoices: list };
+      // In the project's currency; what a freelancer charged in another one is listed in `others`.
+      const money = splitMoney(
+        list.filter((i) => i.approvalStatus !== "rejected").map((i) => ({
+          currency: i.currency,
+          invoiced: signed(i),
+          unpaid: !i.paidAt && i.kind === "expense" ? i.amount : 0,
+          billable: i.approvalStatus === "approved" && i.billable && !i.personal ? signed(i) * (1 + (i.markupPct ?? e.markupPct ?? catDefault) / 100) : 0,
+        })),
+        ["invoiced", "unpaid", "billable"],
+        project.currency,
+      );
+      return { ...shapeEngagement(e), contractor: shape(e.contractor), ...money.main, others: money.others, invoices: list };
     });
+    const sums = splitMoney(rows.flatMap((r) => [{ currency: project.currency, invoiced: r.invoiced, unpaid: r.unpaid, billable: r.billable }, ...r.others]), ["invoiced", "unpaid", "billable"], project.currency);
     const totals = {
-      invoiced: round2(rows.reduce((a, r) => a + r.invoiced, 0)),
-      unpaid: round2(rows.reduce((a, r) => a + r.unpaid, 0)),
-      billable: round2(rows.reduce((a, r) => a + r.billable, 0)),
+      ...sums.main,
+      others: sums.others,
       pendingApproval: invoices.filter((i) => i.approvalStatus === "pending").length,
       currency: project.currency,
       categoryMarkupPct: catDefault,

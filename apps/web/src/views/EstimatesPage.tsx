@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type EstimateStatus } from "../lib/api.js";
-import { fmtMoney, fmtShortDate } from "../lib/format.js";
+import { fmtMoney, fmtMoneySum, fmtShortDate } from "../lib/format.js";
 import { CrmField, input } from "./CompaniesPage.js";
 import { cn } from "../lib/utils.js";
 import { dialogProps } from "../lib/dialog.js";
@@ -21,16 +21,15 @@ export function EstimatesPage() {
   const [creating, setCreating] = useState(false);
   const { data: estimates = [], isLoading } = useQuery({ queryKey: ["estimates"], queryFn: () => api.getEstimates() });
 
-  const accepted = estimates.filter((e) => e.status === "accepted").reduce((a, e) => a + e.total, 0);
-  const outstanding = estimates.filter((e) => e.status === "sent").reduce((a, e) => a + e.total, 0);
+  const sum = (status: string) => fmtMoneySum(estimates.filter((e) => e.status === status).map((e) => ({ amount: e.total, currency: e.currency })));
 
   return (
     <div className="flex h-dvh flex-1 flex-col overflow-hidden">
       <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">Estimates</h1>
         <span className="text-xs text-muted-foreground">
-          Awaiting reply <span className="font-medium text-slate-700">{fmtMoney(outstanding)}</span> · accepted{" "}
-          <span className="font-medium text-slate-700">{fmtMoney(accepted)}</span>
+          Awaiting reply <span className="font-medium text-slate-700">{sum("sent")}</span> · accepted{" "}
+          <span className="font-medium text-slate-700">{sum("accepted")}</span>
         </span>
         <button onClick={() => setCreating(true)} className="ml-auto rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white transition hover:bg-indigo-700">
           New estimate

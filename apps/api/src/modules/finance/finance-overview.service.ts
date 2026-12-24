@@ -3,6 +3,7 @@ import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { DRIZZLE } from "../../db/drizzle.module.js";
 import type { DB } from "../../db/index.js";
 import { companies, contracts, invoicePayments, invoiceSchedules, invoices } from "../../db/schema.js";
+import { mainCurrency, pickMain, splitMoney } from "./currency.js";
 import { ExpensesService } from "./expenses.service.js";
 import { InvoicesService } from "./invoices.service.js";
 import { ProfitFirstService } from "./profit-first.service.js";
@@ -31,7 +32,7 @@ export class FinanceOverviewService {
     if (!company) throw new NotFoundException("Company not found");
     const list = await this.invoices.list(orgId, { companyId });
     const payments = await this.db
-      .select({ amount: invoicePayments.amount, paidAt: invoicePayments.paidAt, invoiceId: invoicePayments.invoiceId, issueDate: invoices.issueDate, invoiceTotal: invoices.total, number: invoices.number })
+      .select({ amount: invoicePayments.amount, paidAt: invoicePayments.paidAt, invoiceId: invoicePayments.invoiceId, issueDate: invoices.issueDate, invoiceTotal: invoices.total, number: invoices.number, currency: invoices.currency })
       .from(invoicePayments)
       .innerJoin(invoices, eq(invoices.id, invoicePayments.invoiceId))
       .where(and(eq(invoices.organizationId, orgId), eq(invoices.companyId, companyId), isNull(invoices.archivedAt)))
@@ -39,11 +40,18 @@ export class FinanceOverviewService {
     const now = new Date();
     const year = now.getUTCFullYear();
     const open = list.filter((i) => (OPEN as readonly string[]).includes(i.status));
-    const outstanding = round2(open.reduce((a, i) => a + i.balanceDue, 0));
     const overdueList = open.filter((i) => i.overdue);
-    const overdue = round2(overdueList.reduce((a, i) => a + i.balanceDue, 0));
-    const lifetime = round2(payments.reduce((a, p) => a + p.amount, 0));
-    const thisYear = round2(payments.filter((p) => p.paidAt.getUTCFullYear() === year).reduce((a, p) => a + p.amount, 0));
+    // The client's own currency leads: the workspace's main one only if they are ever billed in it.
+    const currency = pickMain(list.map((i) => ({ currency: i.currency, n: 1 })), await mainCurrency(this.db, orgId));
+    const money = splitMoney(
+      [
+        ...open.map((i) => ({ currency: i.currency, outstanding: i.balanceDue, overdue: i.overdue ? i.balanceDue : 0 })),
+        ...payments.map((p) => ({ currency: p.currency, lifetime: p.amount, thisYear: p.paidAt.getUTCFullYear() === year ? p.amount : 0 })),
+        ...list.filter((i) => i.status !== "draft" && i.status !== "void").map((i) => ({ currency: i.currency, invoiced: i.total })),
+      ],
+      ["outstanding", "overdue", "lifetime", "thisYear", "invoiced"],
+      currency,
+    );
     // Days-to-pay: for fully paid invoices, from issue to the last payment.
     const paidInvoices = list.filter((i) => i.status === "paid" && i.paidAt);
     const days = paidInvoices.map((i) => Math.max(0, Math.round((new Date(i.paidAt!).getTime() - new Date(i.issueDate).getTime()) / 86_400_000)));
@@ -52,9 +60,9 @@ export class FinanceOverviewService {
     const contractRows = await this.db.query.contracts.findMany({ where: and(eq(contracts.organizationId, orgId), eq(contracts.companyId, companyId), isNull(contracts.archivedAt)), columns: { id: true, number: true, title: true, status: true, signedAt: true }, orderBy: [desc(contracts.createdAt)], limit: 10 });
     return {
       company,
-      totals: { outstanding, overdue, overdueCount: overdueList.length, openCount: open.length, lifetime, thisYear, invoiced: round2(list.filter((i) => i.status !== "draft" && i.status !== "void").reduce((a, i) => a + i.total, 0)), draftCount: list.filter((i) => i.status === "draft").length, avgDaysToPay, lastPaymentAt: payments[0]?.paidAt ?? null },
+      totals: { currency, ...money.main, others: money.others, overdueCount: overdueList.length, openCount: open.length, draftCount: list.filter((i) => i.status === "draft").length, avgDaysToPay, lastPaymentAt: payments[0]?.paidAt ?? null },
       invoices: list,
-      payments: payments.slice(0, 20).map((p) => ({ amount: p.amount, paidAt: p.paidAt, invoiceId: p.invoiceId, number: p.number })),
+      payments: payments.slice(0, 20).map((p) => ({ amount: p.amount, paidAt: p.paidAt, invoiceId: p.invoiceId, number: p.number, currency: p.currency })),
       schedules: schedules.map((s) => ({ id: s.id, name: s.name, nextRunAt: s.nextRunAt, every: s.every, unit: s.unit })),
       contracts: contractRows,
     };
@@ -78,7 +86,7 @@ export class FinanceOverviewService {
     ]);
     const [awaiting] = await this.db.select({ n: sql<number>`count(*)::int` }).from(contracts).where(and(eq(contracts.organizationId, orgId), isNull(contracts.archivedAt), inArray(contracts.status, ["sent", "viewed"])));
     const recent = await this.db
-      .select({ amount: invoicePayments.amount, paidAt: invoicePayments.paidAt, invoiceId: invoicePayments.invoiceId, number: invoices.number, companyId: invoices.companyId })
+      .select({ amount: invoicePayments.amount, paidAt: invoicePayments.paidAt, invoiceId: invoicePayments.invoiceId, number: invoices.number, currency: invoices.currency, companyId: invoices.companyId })
       .from(invoicePayments)
       .innerJoin(invoices, eq(invoices.id, invoicePayments.invoiceId))
       .where(and(eq(invoicePayments.organizationId, orgId), isNull(invoices.archivedAt)))
@@ -90,15 +98,15 @@ export class FinanceOverviewService {
     const nextTax = taxYear?.nextDue ?? null;
     return {
       currency: month.currency,
-      month: { income: month.totals.income, expenses: month.totals.expenses, net: month.totals.net, label: new Date(Date.UTC(y, m, 1)).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }) },
-      ytd: { income: ytd.totals.income, expenses: ytd.totals.expenses, net: ytd.totals.net, margin: ytd.totals.margin },
-      receivables: { outstanding: inv.outstanding, overdue: inv.overdue, overdueCount: inv.overdueCount, openCount: inv.openCount, drafts: inv.drafts },
-      expenses: { thisMonth: exp.thisMonth, uncategorised: exp.uncategorised, unbilledBillable: exp.unbilledBillable },
+      month: { income: month.totals.income, expenses: month.totals.expenses, net: month.totals.net, others: month.others, label: new Date(Date.UTC(y, m, 1)).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }) },
+      ytd: { income: ytd.totals.income, expenses: ytd.totals.expenses, net: ytd.totals.net, margin: ytd.totals.margin, others: ytd.others },
+      receivables: { outstanding: inv.outstanding, overdue: inv.overdue, overdueCount: inv.overdueCount, openCount: inv.openCount, drafts: inv.drafts, others: inv.others },
+      expenses: { thisMonth: exp.thisMonth, uncategorised: exp.uncategorised, unbilledBillable: exp.unbilledBillable, others: exp.others },
       profitFirst: pf?.config.enabled ? { buckets: pf.buckets.map((b) => ({ key: b.key, label: b.label, balance: b.balance })), untransferred: pf.totals.untransferred } : null,
       recurring: { active: sched.active, nextRunAt: sched.nextRunAt },
       contractsAwaiting: awaiting?.n ?? 0,
       nextTax: nextTax ? { label: nextTax.label, dueDate: nextTax.dueDate, remaining: nextTax.remaining, status: nextTax.status, daysToDue: nextTax.daysToDue } : null,
-      recentPayments: recent.map((r) => ({ amount: r.amount, paidAt: r.paidAt, invoiceId: r.invoiceId, number: r.number, company: r.companyId ? (nameOf.get(r.companyId) ?? null) : null })),
+      recentPayments: recent.map((r) => ({ amount: r.amount, paidAt: r.paidAt, invoiceId: r.invoiceId, number: r.number, currency: r.currency, company: r.companyId ? (nameOf.get(r.companyId) ?? null) : null })),
     };
   }
 }

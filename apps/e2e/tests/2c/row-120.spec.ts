@@ -42,7 +42,7 @@ test("TC-120-01 Invite a client with name and expiry sends the email and lists a
   const li = clientsRow(page, email);
   await expect(li).toHaveCount(1);
   await expect(li).toContainText(`Mr. Kim · ${email}`);
-  const until = new Date(row.expiresAt!).toLocaleDateString("en-US");
+  const until = new Date(row.expiresAt!).toLocaleDateString("en-US", { timeZone: "UTC" }); // the day that was picked, wherever the reader is
   const sentOn = new Date().toLocaleDateString("en-US");
   await expect(li).toContainText(`until ${until} · never opened · sent ${sentOn}`);
   await expect(li.getByText("active", { exact: true })).toBeVisible();

@@ -4,6 +4,7 @@ import { DRIZZLE } from "../../db/drizzle.module.js";
 import type { DB } from "../../db/index.js";
 import { companies, expenseImports, expenseRules, expenses, memberships, organizations, projects, users, type ExpenseCategory } from "../../db/schema.js";
 import { ActivityService } from "../activity/activity.service.js";
+import { mainCurrency, splitMoney } from "./currency.js";
 import { NotificationsService, pendingApproval } from "../notifications/notifications.service.js";
 import { parseStatement, type ParsedRow } from "./statement-csv.js";
 import { InvoicesService } from "./invoices.service.js";
@@ -225,18 +226,24 @@ export class ExpensesService implements OnModuleInit {
     const now = new Date();
     const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
     const base = and(eq(expenses.organizationId, orgId), isNull(expenses.archivedAt), eq(expenses.personal, false), mine);
-    const [month] = await this.db
-      .select({ n: sql<number>`coalesce(sum(case when ${expenses.kind} = 'expense' then ${expenses.amount} else -${expenses.amount} end), 0)::float` })
+    const month = await this.db
+      .select({ currency: expenses.currency, n: sql<number>`coalesce(sum(case when ${expenses.kind} = 'expense' then ${expenses.amount} else -${expenses.amount} end), 0)::float` })
       .from(expenses)
-      .where(and(base, gte(expenses.date, monthStart)));
+      .where(and(base, gte(expenses.date, monthStart)))
+      .groupBy(expenses.currency);
     const [uncat] = await this.db.select({ n: sql<number>`count(*)::int` }).from(expenses).where(and(base, isNull(expenses.category)));
-    const [bill] = await this.db
-      .select({ n: sql<number>`coalesce(sum(case when ${expenses.kind} = 'refund' then -${expenses.amount} else ${expenses.amount} end), 0)::float`, c: sql<number>`count(*)::int` })
+    const bill = await this.db
+      .select({ currency: expenses.currency, n: sql<number>`coalesce(sum(case when ${expenses.kind} = 'refund' then -${expenses.amount} else ${expenses.amount} end), 0)::float`, c: sql<number>`count(*)::int` })
       .from(expenses)
-      .where(and(base, eq(expenses.billable, true), isNull(expenses.invoiceId), BILLABLE_ROW, eq(expenses.approvalStatus, "approved")));
-    const [pending] = await this.db.select({ c: sql<number>`count(*)::int`, n: sql<number>`coalesce(sum(${expenses.amount}), 0)::float` }).from(expenses).where(and(eq(expenses.organizationId, orgId), isNull(expenses.archivedAt), eq(expenses.approvalStatus, "pending"), mine));
-    const [personal] = await this.db.select({ n: sql<number>`coalesce(sum(${expenses.amount}), 0)::float` }).from(expenses).where(and(eq(expenses.organizationId, orgId), isNull(expenses.archivedAt), eq(expenses.personal, true), gte(expenses.date, monthStart), mine));
-    return { thisMonth: round2(month?.n ?? 0), uncategorised: uncat?.n ?? 0, unbilledBillable: round2(bill?.n ?? 0), unbilledCount: bill?.c ?? 0, personalThisMonth: round2(personal?.n ?? 0), pendingCount: pending?.c ?? 0, pendingAmount: round2(pending?.n ?? 0) };
+      .where(and(base, eq(expenses.billable, true), isNull(expenses.invoiceId), BILLABLE_ROW, eq(expenses.approvalStatus, "approved")))
+      .groupBy(expenses.currency);
+    const pending = await this.db.select({ currency: expenses.currency, c: sql<number>`count(*)::int`, n: sql<number>`coalesce(sum(${expenses.amount}), 0)::float` }).from(expenses).where(and(eq(expenses.organizationId, orgId), isNull(expenses.archivedAt), eq(expenses.approvalStatus, "pending"), mine)).groupBy(expenses.currency);
+    const personal = await this.db.select({ currency: expenses.currency, n: sql<number>`coalesce(sum(${expenses.amount}), 0)::float` }).from(expenses).where(and(eq(expenses.organizationId, orgId), isNull(expenses.archivedAt), eq(expenses.personal, true), gte(expenses.date, monthStart), mine)).groupBy(expenses.currency);
+    const currency = await mainCurrency(this.db, orgId);
+    const as = (key: "thisMonth" | "unbilledBillable" | "personalThisMonth" | "pendingAmount", rows: { currency: string; n: number }[]) => rows.map((r) => ({ currency: r.currency, [key]: r.n }));
+    const money = splitMoney([...as("thisMonth", month), ...as("unbilledBillable", bill), ...as("personalThisMonth", personal), ...as("pendingAmount", pending)], ["thisMonth", "unbilledBillable", "personalThisMonth", "pendingAmount"], currency);
+    const count = (rows: { c: number }[]) => rows.reduce((a, r) => a + r.c, 0);
+    return { currency, ...money.main, others: money.others, uncategorised: uncat?.n ?? 0, unbilledCount: count(bill), pendingCount: count(pending) };
   }
 
   async get(orgId: string, id: string, ownerId?: string) {

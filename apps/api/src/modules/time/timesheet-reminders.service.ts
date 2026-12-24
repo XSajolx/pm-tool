@@ -5,7 +5,7 @@ import type { DB } from "../../db/index.js";
 import { memberships, organizations, reminders, timeEntries, timesheetSubmissions } from "../../db/schema.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
 import { accessEnded } from "../auth/auth.service.js";
-import { weekOf, zonedRange } from "../../common/workspace-time.js";
+import { CATCH_UP_MS, lastOccurrence, weekOf, zonedRange } from "../../common/workspace-time.js";
 import { orgTimeZone } from "../../common/workspace-time-db.js";
 import { WorkCalendarService } from "./work-calendar.service.js";
 import { backgroundJobsEnabled, registerJob } from "../../common/jobs.js";
@@ -65,14 +65,17 @@ export class TimesheetRemindersService implements OnModuleInit, OnModuleDestroy 
   async sweep(force?: { orgId: string; slot: ReminderSlot }) {
     try {
       const now = new Date();
-      const orgs = force ? [{ id: force.orgId, timesheetReminders: [force.slot] }] : await this.db.select({ id: organizations.id, timesheetReminders: organizations.timesheetReminders }).from(organizations);
+      const orgs = await this.db
+        .select({ id: organizations.id, timesheetReminders: organizations.timesheetReminders, timezone: organizations.timezone })
+        .from(organizations)
+        .where(force ? eq(organizations.id, force.orgId) : undefined);
       let sent = 0;
       for (const org of orgs) {
-        const slots = org.timesheetReminders ?? DEFAULT_TIMESHEET_REMINDERS;
+        const slots = force ? [force.slot] : (org.timesheetReminders ?? DEFAULT_TIMESHEET_REMINDERS);
         for (const slot of slots) {
-          const due = force || (now.getDay() === slot.weekday && now.getHours() === slot.hour);
-          if (!due) continue;
-          sent += await this.runSlot(org.id, slot, now);
+          const slotAt = lastOccurrence(now, org.timezone, slot.hour, slot.weekday);
+          if (!force && now.getTime() - slotAt.getTime() > CATCH_UP_MS) continue;
+          sent += await this.runSlot(org.id, slot, force ? now : slotAt, slotAt);
         }
       }
       if (sent) this.logger.log(`sent ${sent} timesheet reminder(s)`);
@@ -111,12 +114,9 @@ export class TimesheetRemindersService implements OnModuleInit, OnModuleDestroy 
     return { weekStart, people };
   }
 
-  private async runSlot(orgId: string, slot: ReminderSlot, now: Date) {
-    const { weekStart, people } = await this.incomplete(orgId, slot, now);
-    // The slot's own timestamp this week is the dedupe key.
-    const slotAt = new Date(now);
-    slotAt.setHours(slot.hour, 0, 0, 0);
-    slotAt.setDate(now.getDate() - now.getDay() + slot.weekday);
+  /** `at` decides which week is meant; `slotAt`, the slot's own moment, is the dedupe key. */
+  private async runSlot(orgId: string, slot: ReminderSlot, at: Date, slotAt: Date) {
+    const { weekStart, people } = await this.incomplete(orgId, slot, at);
     let sent = 0;
     for (const p of people) {
       const claimed = await this.db

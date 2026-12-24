@@ -3,6 +3,7 @@ import { and, asc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import { DRIZZLE } from "../../db/drizzle.module.js";
 import type { DB } from "../../db/index.js";
 import { dealStages, deals, expenses, holidays, invoicePayments, invoices, leaveRequests, memberships, organizations, projects, tasks, timeEntries } from "../../db/schema.js";
+import { mainCurrency, splitMoney } from "./currency.js";
 import { RatesService } from "./rates.service.js";
 import { UnbilledService } from "./unbilled.service.js";
 
@@ -99,22 +100,25 @@ export class AgencyReportsService {
 
   async profitability(orgId: string, range: Range | null) {
     const projs = await this.db.query.projects.findMany({ where: and(eq(projects.organizationId, orgId), isNull(projects.archivedAt), sql`${projects.kind} <> 'internal'`), with: { company: { columns: { id: true, name: true } } }, orderBy: [asc(projects.name)] });
-    if (!projs.length) return { from: range?.from.toISOString() ?? null, to: range?.to.toISOString() ?? null, projects: [], totals: { ...empty(), marginPct: null as number | null } };
+    if (!projs.length) return { from: range?.from.toISOString() ?? null, to: range?.to.toISOString() ?? null, projects: [], totals: { ...empty(), marginPct: null as number | null, currency: await mainCurrency(this.db, orgId), others: [] } };
     const ids = projs.map((p) => p.id);
     const inRange = (col: typeof timeEntries.startedAt) => (range ? [gte(col, range.from), lt(col, range.to)] : []);
     const [entries, inv, pays, exp, resolve] = await Promise.all([
       this.db.select({ projectId: timeEntries.projectId, userId: timeEntries.userId, startedAt: timeEntries.startedAt, seconds: timeEntries.durationSeconds, billable: timeEntries.billable }).from(timeEntries).where(and(inArray(timeEntries.projectId, ids), sql`${timeEntries.endedAt} is not null`, ...inRange(timeEntries.startedAt))),
-      this.db.select({ projectId: invoices.projectId, total: sql<number>`coalesce(sum(${invoices.total}), 0)::float`, n: sql<number>`count(*)::int` }).from(invoices).where(and(inArray(invoices.projectId, ids), isNull(invoices.archivedAt), inArray(invoices.status, [...ISSUED]), ...(range ? [gte(invoices.issueDate, range.from), lt(invoices.issueDate, range.to)] : []))).groupBy(invoices.projectId),
-      this.db.select({ projectId: invoices.projectId, paid: sql<number>`coalesce(sum(${invoicePayments.amount}), 0)::float` }).from(invoicePayments).innerJoin(invoices, eq(invoices.id, invoicePayments.invoiceId)).where(and(inArray(invoices.projectId, ids), ...(range ? [gte(invoicePayments.paidAt, range.from), lt(invoicePayments.paidAt, range.to)] : []))).groupBy(invoices.projectId),
-      this.db.select({ projectId: expenses.projectId, amount: sql<number>`coalesce(sum(case when ${expenses.kind} = 'refund' then -${expenses.amount} else ${expenses.amount} end), 0)::float`, contractor: sql<number>`coalesce(sum(case when ${expenses.contractorId} is not null then (case when ${expenses.kind} = 'refund' then -${expenses.amount} else ${expenses.amount} end) else 0 end), 0)::float` }).from(expenses).where(and(inArray(expenses.projectId, ids), isNull(expenses.archivedAt), eq(expenses.personal, false), eq(expenses.approvalStatus, "approved"), ...(range ? [gte(expenses.date, range.from), lt(expenses.date, range.to)] : []))).groupBy(expenses.projectId),
+      this.db.select({ projectId: invoices.projectId, currency: invoices.currency, total: sql<number>`coalesce(sum(${invoices.total}), 0)::float`, n: sql<number>`count(*)::int` }).from(invoices).where(and(inArray(invoices.projectId, ids), isNull(invoices.archivedAt), inArray(invoices.status, [...ISSUED]), ...(range ? [gte(invoices.issueDate, range.from), lt(invoices.issueDate, range.to)] : []))).groupBy(invoices.projectId, invoices.currency),
+      this.db.select({ projectId: invoices.projectId, currency: invoices.currency, paid: sql<number>`coalesce(sum(${invoicePayments.amount}), 0)::float` }).from(invoicePayments).innerJoin(invoices, eq(invoices.id, invoicePayments.invoiceId)).where(and(inArray(invoices.projectId, ids), ...(range ? [gte(invoicePayments.paidAt, range.from), lt(invoicePayments.paidAt, range.to)] : []))).groupBy(invoices.projectId, invoices.currency),
+      this.db.select({ projectId: expenses.projectId, currency: expenses.currency, amount: sql<number>`coalesce(sum(case when ${expenses.kind} = 'refund' then -${expenses.amount} else ${expenses.amount} end), 0)::float`, contractor: sql<number>`coalesce(sum(case when ${expenses.contractorId} is not null then (case when ${expenses.kind} = 'refund' then -${expenses.amount} else ${expenses.amount} end) else 0 end), 0)::float` }).from(expenses).where(and(inArray(expenses.projectId, ids), isNull(expenses.archivedAt), eq(expenses.personal, false), eq(expenses.approvalStatus, "approved"), ...(range ? [gte(expenses.date, range.from), lt(expenses.date, range.to)] : []))).groupBy(expenses.projectId, expenses.currency),
       this.rates.resolver(orgId, ids),
     ]);
-    const invBy = new Map(inv.map((i) => [i.projectId, i]));
-    const payBy = new Map(pays.map((p) => [p.projectId, p.paid]));
-    const expBy = new Map(exp.map((e) => [e.projectId, e]));
+    const KEYS = ["revenue", "collected", "labourCost", "expenses", "contractorCost"] as const;
     const rows = projs.map((p) => {
       const mine = entries.filter((e) => e.projectId === p.id);
-      let labourCost = 0;
+      // Only money in the project's own currency counts towards its margin; the rest is listed beside it.
+      const parts: ({ currency: string } & Partial<Record<(typeof KEYS)[number], number>>)[] = [
+        ...inv.filter((i) => i.projectId === p.id).map((i) => ({ currency: i.currency, revenue: i.total })),
+        ...pays.filter((x) => x.projectId === p.id).map((x) => ({ currency: x.currency, collected: x.paid })),
+        ...exp.filter((x) => x.projectId === p.id).map((x) => ({ currency: x.currency, expenses: x.amount, contractorCost: x.contractor })),
+      ];
       let billableValue = 0;
       let seconds = 0;
       let missingCost = false;
@@ -122,13 +126,12 @@ export class AgencyReportsService {
         const r = resolve(e.userId, p.id, e.startedAt);
         const h = e.seconds / 3600;
         seconds += e.seconds;
-        labourCost += h * r.costRate;
+        parts.push(r.otherCurrency ? { currency: r.otherCurrency.currency, labourCost: h * r.otherCurrency.costRate } : { currency: p.currency, labourCost: h * r.costRate });
         if (e.billable) billableValue += h * r.billRate;
-        if (r.costRate <= 0) missingCost = true;
+        if (r.costRate <= 0 && !r.otherCurrency?.costRate) missingCost = true;
       }
-      const revenue = round2(invBy.get(p.id)?.total ?? 0);
-      const expensesAmt = round2(expBy.get(p.id)?.amount ?? 0);
-      const contractorAmt = round2(expBy.get(p.id)?.contractor ?? 0);
+      const { main, others } = splitMoney(parts, KEYS, p.currency);
+      const { revenue, labourCost, expenses: expensesAmt, contractorCost: contractorAmt } = main;
       const cost = round2(labourCost + expensesAmt);
       const margin = round2(revenue - cost);
       return {
@@ -137,12 +140,13 @@ export class AgencyReportsService {
         status: p.status,
         client: p.company?.name ?? p.clientName ?? null,
         currency: p.currency,
+        others,
         budgetAmount: p.budgetAmount,
         revenue,
-        invoiceCount: invBy.get(p.id)?.n ?? 0,
-        collected: round2(payBy.get(p.id) ?? 0),
+        invoiceCount: inv.filter((i) => i.projectId === p.id).reduce((a, i) => a + i.n, 0),
+        collected: main.collected,
         hours: hours(seconds),
-        labourCost: round2(labourCost),
+        labourCost,
         billableValue: round2(billableValue),
         expenses: expensesAmt,
         contractorCost: contractorAmt,
@@ -153,12 +157,15 @@ export class AgencyReportsService {
         missingCostRates: missingCost && seconds > 0,
       };
     });
-    const totals = rows.reduce((t, r) => ({ revenue: t.revenue + r.revenue, collected: t.collected + r.collected, hours: t.hours + r.hours, labourCost: t.labourCost + r.labourCost, expenses: t.expenses + r.expenses, cost: t.cost + r.cost, margin: t.margin + r.margin }), empty());
+    const currency = await mainCurrency(this.db, orgId);
+    const sums = splitMoney([...rows, ...rows.flatMap((r) => r.others)], ["revenue", "collected", "labourCost", "expenses"], currency);
+    const withMargin = <T extends { revenue: number; labourCost: number; expenses: number }>(t: T) => ({ ...t, cost: round2(t.labourCost + t.expenses), margin: round2(t.revenue - t.labourCost - t.expenses) });
+    const totals = withMargin(sums.main);
     return {
       from: range?.from.toISOString() ?? null,
       to: range?.to.toISOString() ?? null,
       projects: rows.sort((a, b) => b.margin - a.margin),
-      totals: { ...roundAll(totals), marginPct: totals.revenue > 0 ? Math.round((totals.margin / totals.revenue) * 100) : null },
+      totals: { currency, ...totals, hours: round2(rows.reduce((a, r) => a + r.hours, 0)), marginPct: totals.revenue > 0 ? Math.round((totals.margin / totals.revenue) * 100) : null, others: sums.others.map(withMargin) },
     };
   }
 
@@ -166,8 +173,14 @@ export class AgencyReportsService {
 
   async wip(orgId: string, onlyApproved = true) {
     const rows = await this.unbilled.summary(orgId, { onlyApprovedHours: onlyApproved });
-    const totals = rows.reduce((t, r) => ({ hours: t.hours + r.hours, hoursAmount: t.hoursAmount + r.hoursAmount, awaitingHours: t.awaitingHours + r.awaitingHours, expensesAmount: t.expensesAmount + r.expensesAmount, total: t.total + r.total }), { hours: 0, hoursAmount: 0, awaitingHours: 0, expensesAmount: 0, total: 0 });
-    return { onlyApproved, projects: rows, totals: { hours: round2(totals.hours), hoursAmount: round2(totals.hoursAmount), awaitingHours: round2(totals.awaitingHours), expensesAmount: round2(totals.expensesAmount), total: round2(totals.total) } };
+    const currency = await mainCurrency(this.db, orgId);
+    const money = splitMoney(
+      [...rows.map((r) => ({ currency: r.project.currency, hoursAmount: r.hoursAmount, expensesAmount: r.expensesAmount, total: r.total })), ...rows.flatMap((r) => r.expensesOthers.map((o) => ({ currency: o.currency, expensesAmount: o.amount, total: o.amount })))],
+      ["hoursAmount", "expensesAmount", "total"],
+      currency,
+    );
+    const sum = (key: "hours" | "awaitingHours") => round2(rows.reduce((a, r) => a + r[key], 0));
+    return { onlyApproved, projects: rows, totals: { currency, hours: sum("hours"), awaitingHours: sum("awaitingHours"), ...money.main, others: money.others } };
   }
 
   /* ---------------- row 145: aged receivables ---------------- */
@@ -181,24 +194,25 @@ export class AgencyReportsService {
     };
     const BUCKETS = ["current", "d1_30", "d31_60", "d61_90", "d90plus"] as const;
     const zero = () => ({ current: 0, d1_30: 0, d31_60: 0, d61_90: 0, d90plus: 0, total: 0 });
-    const clients = new Map<string, { id: string | null; name: string; email: string | null; buckets: ReturnType<typeof zero>; invoices: { id: string; number: string; title: string; dueDate: Date | null; daysOverdue: number; balance: number; currency: string; bucket: (typeof BUCKETS)[number] }[] }>();
-    const totals = zero();
+    const clients = new Map<string, { id: string | null; name: string; currency: string; email: string | null; buckets: ReturnType<typeof zero>; invoices: { id: string; number: string; title: string; dueDate: Date | null; daysOverdue: number; balance: number; currency: string; bucket: (typeof BUCKETS)[number] }[] }>();
+    const parts: ({ currency: string } & Partial<Record<keyof ReturnType<typeof zero>, number>>)[] = [];
     for (const r of rows) {
       const balance = round2(Math.max(0, r.total - r.amountPaid));
       if (balance <= 0) continue;
-      const key = r.companyId ?? r.contactId ?? "none";
+      const key = `${r.companyId ?? r.contactId ?? "none"}:${r.currency}`;
       const name = (r.company?.name ?? (r.contact ? [r.contact.firstName, r.contact.lastName].filter(Boolean).join(" ") : "")) || "No client";
-      const c = clients.get(key) ?? { id: r.companyId, name, email: r.company?.email ?? r.contact?.email ?? null, buckets: zero(), invoices: [] };
+      const c = clients.get(key) ?? { id: r.companyId, name, currency: r.currency, email: r.company?.email ?? r.contact?.email ?? null, buckets: zero(), invoices: [] };
       const b = bucketOf(r.dueDate);
       c.buckets[b] = round2(c.buckets[b] + balance);
       c.buckets.total = round2(c.buckets.total + balance);
-      totals[b] = round2(totals[b] + balance);
-      totals.total = round2(totals.total + balance);
+      parts.push({ currency: r.currency, [b]: balance, total: balance });
       c.invoices.push({ id: r.id, number: r.number, title: r.title, dueDate: r.dueDate, daysOverdue: r.dueDate && r.dueDate < asOf ? Math.floor((asOf.getTime() - r.dueDate.getTime()) / DAY) : 0, balance, currency: r.currency, bucket: b });
       clients.set(key, c);
     }
     const list = [...clients.values()].sort((a, b) => b.buckets.d90plus - a.buckets.d90plus || b.buckets.d61_90 - a.buckets.d61_90 || b.buckets.total - a.buckets.total);
-    return { asOf: asOf.toISOString(), clients: list, totals, overdue: round2(totals.total - totals.current) };
+    const currency = await mainCurrency(this.db, orgId);
+    const { main: totals, others } = splitMoney(parts, [...BUCKETS, "total"] as const, currency);
+    return { asOf: asOf.toISOString(), currency, clients: list, totals, overdue: round2(totals.total - totals.current), others: others.map((o) => ({ ...o, overdue: round2(o.total - o.current) })) };
   }
 
   /* ---------------- row 146: KPI dashboard ---------------- */
@@ -211,20 +225,28 @@ export class AgencyReportsService {
       this.wip(orgId, true),
       this.agedReceivables(orgId, now),
       this.db.select({ n: sql<number>`count(*)::int`, overdue: sql<number>`count(*) filter (where ${tasks.dueDate} < now() and ${tasks.completedAt} is null)::int` }).from(tasks).where(and(eq(tasks.organizationId, orgId), isNull(tasks.archivedAt), isNull(tasks.completedAt))),
-      this.db.select({ n: sql<number>`count(*)::int`, budget: sql<number>`coalesce(sum(${projects.budgetAmount}), 0)::float` }).from(projects).where(and(eq(projects.organizationId, orgId), isNull(projects.archivedAt), eq(projects.status, "active"), sql`${projects.kind} <> 'internal'`)),
-      this.db.select({ n: sql<number>`count(*)::int`, value: sql<number>`coalesce(sum(${deals.value}), 0)::float`, weighted: sql<number>`coalesce(sum(${deals.value} * ${deals.probability} / 100.0), 0)::float` }).from(deals).innerJoin(dealStages, eq(dealStages.id, deals.stageId)).where(and(eq(deals.organizationId, orgId), isNull(deals.archivedAt), eq(dealStages.kind, "open"))),
-      this.db.select({ total: sql<number>`coalesce(sum(${invoices.total}), 0)::float` }).from(invoices).innerJoin(projects, eq(projects.id, invoices.projectId)).where(and(eq(invoices.organizationId, orgId), isNull(invoices.archivedAt), inArray(invoices.status, [...ISSUED]), eq(projects.status, "active"))),
+      this.db.select({ currency: projects.currency, n: sql<number>`count(*)::int`, budget: sql<number>`coalesce(sum(${projects.budgetAmount}), 0)::float` }).from(projects).where(and(eq(projects.organizationId, orgId), isNull(projects.archivedAt), eq(projects.status, "active"), sql`${projects.kind} <> 'internal'`)).groupBy(projects.currency),
+      this.db.select({ currency: deals.currency, n: sql<number>`count(*)::int`, value: sql<number>`coalesce(sum(${deals.value}), 0)::float`, weighted: sql<number>`coalesce(sum(${deals.value} * ${deals.probability} / 100.0), 0)::float` }).from(deals).innerJoin(dealStages, eq(dealStages.id, deals.stageId)).where(and(eq(deals.organizationId, orgId), isNull(deals.archivedAt), eq(dealStages.kind, "open"))).groupBy(deals.currency),
+      this.db.select({ currency: invoices.currency, total: sql<number>`coalesce(sum(${invoices.total}), 0)::float` }).from(invoices).innerJoin(projects, eq(projects.id, invoices.projectId)).where(and(eq(invoices.organizationId, orgId), isNull(invoices.archivedAt), inArray(invoices.status, [...ISSUED]), eq(projects.status, "active"), eq(invoices.currency, projects.currency))).groupBy(invoices.currency),
       this.profitability(orgId, { from: new Date(Date.UTC(now.getUTCFullYear(), 0, 1)), to: now }),
     ]);
-    const backlogValue = round2(Math.max(0, (activeProjects[0]?.budget ?? 0) - (invoicedActive[0]?.total ?? 0)));
+    const currency = await mainCurrency(this.db, orgId);
+    const contracts = activeProjects.map((p) => {
+      const invoiced = invoicedActive.find((i) => i.currency === p.currency)?.total ?? 0;
+      return { currency: p.currency, contractedValue: p.budget, invoicedSoFar: invoiced, remainingValue: Math.max(0, p.budget - invoiced) };
+    });
+    const backlog = splitMoney(contracts, ["contractedValue", "invoicedSoFar", "remainingValue"], currency);
+    const deal = splitMoney(pipeline.map((d) => ({ currency: d.currency, value: Number(d.value), weighted: Number(d.weighted) })), ["value", "weighted"], currency);
+    const count = (list: { n: number }[]) => list.reduce((a, r) => a + r.n, 0);
     return {
       asOf: now.toISOString(),
-      backlog: { activeProjects: activeProjects[0]?.n ?? 0, contractedValue: round2(activeProjects[0]?.budget ?? 0), invoicedSoFar: round2(invoicedActive[0]?.total ?? 0), remainingValue: backlogValue, openTasks: openTasks[0]?.n ?? 0, overdueTasks: openTasks[0]?.overdue ?? 0 },
-      wip: { total: wip.totals.total, hours: wip.totals.hours, awaitingHours: wip.totals.awaitingHours, projects: wip.projects.length },
-      receivables: { outstanding: ar.totals.total, overdue: ar.overdue, over90: ar.totals.d90plus, clients: ar.clients.length },
+      currency,
+      backlog: { activeProjects: count(activeProjects), ...backlog.main, others: backlog.others, openTasks: openTasks[0]?.n ?? 0, overdueTasks: openTasks[0]?.overdue ?? 0 },
+      wip: { total: wip.totals.total, others: wip.totals.others, hours: wip.totals.hours, awaitingHours: wip.totals.awaitingHours, projects: wip.projects.length },
+      receivables: { outstanding: ar.totals.total, overdue: ar.overdue, over90: ar.totals.d90plus, clients: new Set(ar.clients.map((c) => c.id ?? c.name)).size, others: ar.others.map((o) => ({ currency: o.currency, outstanding: o.total, overdue: o.overdue, over90: o.d90plus })) },
       utilization: { billablePct: util.team.billableUtilizationPct, loggedPct: util.team.loggedUtilizationPct, billableHours: util.team.billable, available: util.team.available, from: util.from },
-      pipeline: { openDeals: pipeline[0]?.n ?? 0, value: round2(pipeline[0]?.value ?? 0), weighted: round2(pipeline[0]?.weighted ?? 0) },
-      profitability: { revenueYtd: profit.totals.revenue, marginYtd: profit.totals.margin, marginPct: profit.totals.marginPct },
+      pipeline: { openDeals: count(pipeline), ...deal.main, others: deal.others },
+      profitability: { revenueYtd: profit.totals.revenue, marginYtd: profit.totals.margin, marginPct: profit.totals.marginPct, others: profit.totals.others.map((o) => ({ currency: o.currency, revenueYtd: o.revenue, marginYtd: o.margin })) },
     };
   }
 
@@ -241,7 +263,4 @@ export class AgencyReportsService {
 
 function empty() {
   return { revenue: 0, collected: 0, hours: 0, labourCost: 0, expenses: 0, cost: 0, margin: 0 };
-}
-function roundAll<T extends Record<string, number>>(o: T): T {
-  return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, round2(v)])) as T;
 }

@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type InvoiceStatus, type InvoiceSummary } from "../lib/api.js";
-import { fmtMoney, fmtShortDate } from "../lib/format.js";
+import { fmtMoney, fmtTotal, fmtShortDate } from "../lib/format.js";
 import { CrmField, input } from "./CompaniesPage.js";
 import { useEscape } from "../lib/useEscape.js";
 import { cn } from "../lib/utils.js";
@@ -62,9 +62,9 @@ export function InvoicesPage() {
 
       <div className="flex-1 overflow-auto p-6">
         <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Tile label="Outstanding" value={fmtMoney(totals?.outstanding ?? 0)} hint={`${totals?.openCount ?? 0} open`} onClick={() => setFilter("outstanding")} active={filter === "outstanding"} />
-          <Tile label="Overdue" value={fmtMoney(totals?.overdue ?? 0)} hint={`${totals?.overdueCount ?? 0} past due`} tone={totals?.overdue ? "text-red-700" : undefined} onClick={() => setFilter("overdue")} active={filter === "overdue"} />
-          <Tile label="Paid, last 30 days" value={fmtMoney(totals?.paidLast30 ?? 0)} tone="text-emerald-700" onClick={() => setFilter("paid")} active={filter === "paid"} />
+          <Tile label="Outstanding" value={fmtTotal(totals, "outstanding")} hint={`${totals?.openCount ?? 0} open`} onClick={() => setFilter("outstanding")} active={filter === "outstanding"} />
+          <Tile label="Overdue" value={fmtTotal(totals, "overdue")} hint={`${totals?.overdueCount ?? 0} past due`} tone={totals?.overdueCount ? "text-red-700" : undefined} onClick={() => setFilter("overdue")} active={filter === "overdue"} />
+          <Tile label="Paid, last 30 days" value={fmtTotal(totals, "paidLast30")} tone="text-emerald-700" onClick={() => setFilter("paid")} active={filter === "paid"} />
           <Tile label={totals?.inReview ? "Drafts · in review" : "Drafts"} value={totals?.inReview ? `${totals.drafts} · ${totals.inReview}` : String(totals?.drafts ?? 0)} hint={totals?.inReview ? `${totals.inReview} waiting for an admin to issue` : "not yet sent"} tone={totals?.inReview ? "text-amber-700" : undefined} onClick={() => setFilter(totals?.inReview ? "review" : "draft")} active={filter === "draft" || filter === "review"} />
         </div>
 

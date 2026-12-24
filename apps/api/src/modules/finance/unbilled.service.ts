@@ -7,6 +7,7 @@ import { ActivityService } from "../activity/activity.service.js";
 import { weekOf } from "../../common/workspace-time.js";
 import { orgTimeZone } from "../../common/workspace-time-db.js";
 import { assertSameCurrency, expenseLine, ExpensesService } from "./expenses.service.js";
+import { splitMoney } from "./currency.js";
 import { InvoicesService } from "./invoices.service.js";
 import { RatesService } from "./rates.service.js";
 
@@ -88,15 +89,16 @@ export class UnbilledService {
     // Rows 140-141: the rate in force on the day of the work (project override → member card → project rate).
     const resolve = await this.rates.resolver(orgId, [projectId]);
     const entries = eligible.map((r) => {
-      const rate = resolve(r.userId, projectId, r.startedAt).billRate;
-      return { id: r.id, userId: r.userId, userName: r.userName, taskId: r.taskId, taskTitle: r.taskTitle, description: r.description, date: r.startedAt, seconds: r.seconds, hours: hours(r.seconds), rate, amount: round2(hours(r.seconds) * rate), approved: approved(r) };
+      const { billRate: rate, otherCurrency } = resolve(r.userId, projectId, r.startedAt);
+      return { rateCurrency: rate <= 0 ? (otherCurrency?.currency ?? null) : null, id: r.id, userId: r.userId, userName: r.userName, taskId: r.taskId, taskTitle: r.taskTitle, description: r.description, date: r.startedAt, seconds: r.seconds, hours: hours(r.seconds), rate, amount: round2(hours(r.seconds) * rate), approved: approved(r) };
     });
     const byPerson = groupSum(entries, (e) => e.userId, (e) => ({ id: e.userId, name: e.userName, rate: e.rate }));
     const byTask = groupSum(entries, (e) => e.taskId ?? "", (e) => ({ id: e.taskId, name: e.taskTitle ?? "No task" }));
     const exp = (await this.expensesService.billableFor(orgId, { projectId })).filter((e) => !through || new Date(e.date) <= through);
 
     const hoursAmount = round2(entries.reduce((a, e) => a + e.amount, 0));
-    const expensesAmount = round2(exp.reduce((a, e) => a + e.billAmount, 0));
+    const expMoney = splitMoney(exp.map((e) => ({ currency: e.currency, amount: e.billAmount })), ["amount"], project.currency);
+    const expensesAmount = expMoney.main.amount;
     return {
       project: { id: project.id, name: project.name, currency: project.currency, hourlyRate: project.hourlyRate, companyId: project.companyId },
       onlyApprovedHours: onlyApproved,
@@ -111,7 +113,8 @@ export class UnbilledService {
         byTask,
         awaitingApproval: { count: waiting.length, seconds: waiting.reduce((a, r) => a + r.seconds, 0), hours: hours(waiting.reduce((a, r) => a + r.seconds, 0)) },
       },
-      expenses: { count: exp.length, amount: expensesAmount, items: exp },
+      /** `amount` is in the project's currency; `others` cannot be billed until converted. */
+      expenses: { count: exp.length, amount: expensesAmount, others: expMoney.others, items: exp },
       total: round2(hoursAmount + expensesAmount),
     };
   }
@@ -122,7 +125,7 @@ export class UnbilledService {
     const out = [];
     for (const p of list) {
       const u = await this.forProject(orgId, p.id, opts);
-      if (u.hours.seconds > 0 || u.expenses.count > 0 || u.hours.awaitingApproval.count > 0) out.push({ project: u.project, hours: u.hours.hours, hoursAmount: u.hours.amount, awaitingHours: u.hours.awaitingApproval.hours, expensesAmount: u.expenses.amount, expensesCount: u.expenses.count, total: u.total, rateMissing: u.hours.rateMissing });
+      if (u.hours.seconds > 0 || u.expenses.count > 0 || u.hours.awaitingApproval.count > 0) out.push({ project: u.project, hours: u.hours.hours, hoursAmount: u.hours.amount, awaitingHours: u.hours.awaitingApproval.hours, expensesAmount: u.expenses.amount, expensesOthers: u.expenses.others, expensesCount: u.expenses.count, total: u.total, rateMissing: u.hours.rateMissing });
     }
     return out.sort((a, b) => b.total - a.total);
   }
@@ -133,6 +136,8 @@ export class UnbilledService {
     const entries = dto.timeEntryIds ? u.hours.entries.filter((e) => dto.timeEntryIds!.includes(e.id)) : u.hours.entries;
     const exp = dto.includeExpenses === false ? [] : dto.expenseIds ? u.expenses.items.filter((e) => dto.expenseIds!.includes(e.id)) : u.expenses.items;
     if (!entries.length && !exp.length) throw new BadRequestException("Nothing unbilled to invoice");
+    const foreign = entries.find((e) => e.rateCurrency);
+    if (foreign) throw new BadRequestException(`${foreign.userName}'s rate is in ${foreign.rateCurrency} but this project is billed in ${u.project.currency} — set a ${u.project.currency} rate for them on the project`);
     if (entries.some((e) => e.rate <= 0)) throw new BadRequestException("Some hours have no rate — set a rate card for the person, or an hourly rate on the project");
 
     assertSameCurrency(exp, u.project.currency);

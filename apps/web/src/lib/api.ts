@@ -1457,7 +1457,7 @@ export interface Company {
   owner: { id: string; name: string } | null;
   contactCount?: number;
   openDeals?: number;
-  wonValue?: number;
+  won?: { currency: string; amount: number }[];
   contacts?: Contact[];
   deals?: Deal[];
   projects?: CompanyProject[];
@@ -1770,7 +1770,12 @@ export interface InvoiceInput {
   items?: InvoiceItem[];
 }
 
+/** Amounts the same totals hold in other currencies (never converted, never added in). */
+export type Others<K extends string> = ({ currency: string } & Record<K, number>)[];
+
 export interface InvoiceTotals {
+  currency: string;
+  others: Others<"outstanding" | "overdue" | "paidLast30">;
   outstanding: number;
   overdue: number;
   overdueCount: number;
@@ -2113,6 +2118,8 @@ export interface ExpenseInput {
   reference?: string | null;
 }
 export interface ExpenseTotals {
+  currency: string;
+  others: Others<"thisMonth" | "unbilledBillable" | "personalThisMonth" | "pendingAmount">;
   thisMonth: number;
   uncategorised: number;
   unbilledBillable: number;
@@ -2140,6 +2147,7 @@ export interface Contractor {
   notes: string | null;
   active: boolean;
   createdAt: string;
+  others: Others<"invoiced" | "unpaid">;
   invoiced: number;
   unpaid: number;
   invoiceCount: number;
@@ -2191,13 +2199,13 @@ export interface ContractorInvoice {
   receiptUrl: string | null;
   invoice: { id: string; number: string } | null;
 }
-export interface ContractorDetail extends Omit<Contractor, "invoiced" | "unpaid" | "invoiceCount" | "projectCount"> {
+export interface ContractorDetail extends Omit<Contractor, "invoiced" | "unpaid" | "others" | "invoiceCount" | "projectCount"> {
   engagements: ContractorEngagement[];
   invoices: ContractorInvoice[];
 }
 export interface ProjectContractors {
-  engagements: (ContractorEngagement & { contractor: Omit<Contractor, "invoiced" | "unpaid" | "invoiceCount" | "projectCount">; invoiced: number; unpaid: number; billable: number; invoices: ContractorInvoice[] })[];
-  totals: { invoiced: number; unpaid: number; billable: number; pendingApproval: number; currency: string; categoryMarkupPct: number };
+  engagements: (ContractorEngagement & { contractor: Omit<Contractor, "invoiced" | "unpaid" | "others" | "invoiceCount" | "projectCount">; others: Others<"invoiced" | "unpaid" | "billable">; invoiced: number; unpaid: number; billable: number; invoices: ContractorInvoice[] })[];
+  totals: { others: Others<"invoiced" | "unpaid" | "billable">; invoiced: number; unpaid: number; billable: number; pendingApproval: number; currency: string; categoryMarkupPct: number };
 }
 // ---- Rows 142-146: agency reports ----
 export interface Utilization {
@@ -2209,28 +2217,32 @@ export interface Utilization {
 export interface Profitability {
   from: string | null;
   to: string | null;
-  projects: { id: string; name: string; status: string; client: string | null; currency: string; budgetAmount: number | null; revenue: number; invoiceCount: number; collected: number; hours: number; labourCost: number; billableValue: number; expenses: number; contractorCost: number; cost: number; margin: number; marginPct: number | null; effectiveRate: number | null; missingCostRates: boolean }[];
-  totals: { revenue: number; collected: number; hours: number; labourCost: number; expenses: number; cost: number; margin: number; marginPct: number | null };
+  projects: { id: string; name: string; status: string; client: string | null; currency: string; others: Others<"revenue" | "collected" | "labourCost" | "expenses" | "contractorCost">; budgetAmount: number | null; revenue: number; invoiceCount: number; collected: number; hours: number; labourCost: number; billableValue: number; expenses: number; contractorCost: number; cost: number; margin: number; marginPct: number | null; effectiveRate: number | null; missingCostRates: boolean }[];
+  totals: { currency: string; others: Others<"revenue" | "collected" | "labourCost" | "expenses" | "margin">; revenue: number; collected: number; hours: number; labourCost: number; expenses: number; cost: number; margin: number; marginPct: number | null };
 }
 export interface WipReport {
   onlyApproved: boolean;
   projects: UnbilledSummaryRow[];
-  totals: { hours: number; hoursAmount: number; awaitingHours: number; expensesAmount: number; total: number };
+  totals: { currency: string; others: Others<"hoursAmount" | "expensesAmount" | "total">; hours: number; hoursAmount: number; awaitingHours: number; expensesAmount: number; total: number };
 }
 export interface AgedReceivables {
   asOf: string;
-  clients: { id: string | null; name: string; email: string | null; buckets: { current: number; d1_30: number; d31_60: number; d61_90: number; d90plus: number; total: number }; invoices: { id: string; number: string; title: string; dueDate: string | null; daysOverdue: number; balance: number; currency: string; bucket: string }[] }[];
+  currency: string;
+  others: Others<"current" | "d1_30" | "d31_60" | "d61_90" | "d90plus" | "total" | "overdue">;
+  /** One line per client and currency. */
+  clients: { id: string | null; name: string; currency: string; email: string | null; buckets: { current: number; d1_30: number; d31_60: number; d61_90: number; d90plus: number; total: number }; invoices: { id: string; number: string; title: string; dueDate: string | null; daysOverdue: number; balance: number; currency: string; bucket: string }[] }[];
   totals: { current: number; d1_30: number; d31_60: number; d61_90: number; d90plus: number; total: number };
   overdue: number;
 }
 export interface KpiSnapshot {
   asOf: string;
-  backlog: { activeProjects: number; contractedValue: number; invoicedSoFar: number; remainingValue: number; openTasks: number; overdueTasks: number };
-  wip: { total: number; hours: number; awaitingHours: number; projects: number };
-  receivables: { outstanding: number; overdue: number; over90: number; clients: number };
+  currency: string;
+  backlog: { others: Others<"contractedValue" | "invoicedSoFar" | "remainingValue">; activeProjects: number; contractedValue: number; invoicedSoFar: number; remainingValue: number; openTasks: number; overdueTasks: number };
+  wip: { others: Others<"total">; total: number; hours: number; awaitingHours: number; projects: number };
+  receivables: { others: Others<"outstanding" | "overdue" | "over90">; outstanding: number; overdue: number; over90: number; clients: number };
   utilization: { billablePct: number | null; loggedPct: number | null; billableHours: number; available: number; from: string };
-  pipeline: { openDeals: number; value: number; weighted: number };
-  profitability: { revenueYtd: number; marginYtd: number; marginPct: number | null };
+  pipeline: { others: Others<"value" | "weighted">; openDeals: number; value: number; weighted: number };
+  profitability: { others: Others<"revenueYtd" | "marginYtd">; revenueYtd: number; marginYtd: number; marginPct: number | null };
 }
 // ---- Rows 140-141: rate cards ----
 export interface RateCard {
@@ -2308,7 +2320,7 @@ export interface UnbilledWork {
     byTask: { id: string | null; name: string; seconds: number; hours: number; amount: number; count: number }[];
     awaitingApproval: { count: number; seconds: number; hours: number };
   };
-  expenses: { count: number; amount: number; items: BillableExpense[] };
+  expenses: { count: number; amount: number; others: Others<"amount">; items: BillableExpense[] };
   total: number;
 }
 export interface UnbilledSummaryRow {
@@ -2386,6 +2398,7 @@ export interface PnlReport {
   from: string;
   to: string;
   currency: string;
+  others: Others<"income" | "expenses" | "net">;
   totals: { income: number; expenses: number; net: number; margin: number | null; invoices: number; expenseCount: number };
   buckets: { key: string; label: string; income: number; expenses: number; net: number; byCategory: Record<string, number> }[];
   categories: { category: string; amount: number; share: number }[];
@@ -2402,12 +2415,13 @@ export interface ProfitFirstConfig {
   startedAt?: string | null;
 }
 export interface ProfitFirstOverview {
+  currency: string;
   config: ProfitFirstConfig;
   buckets: { key: ProfitBucket; label: string; currentPct: number; targetPct: number; balance: number; allocated: number; distributed: number; untransferred: number }[];
   totals: { allocated: number; balance: number; untransferred: number };
   allocations: { id: string; date: string; income: number; source: { invoiceId: string | null; number: string | null; title: string | null; note: string | null }; lines: { id: string; bucket: ProfitBucket; pct: number | null; amount: number; transferredAt: string | null }[]; transferred: boolean }[];
   movements: { id: string; bucket: ProfitBucket; kind: "distribution" | "adjustment"; amount: number; date: string; note: string | null; createdBy: { id: string; name: string } | null }[];
-  unallocated: { count: number; amount: number };
+  unallocated: { count: number; amount: number; otherCurrencies: string[] };
 }
 
 // ---- Finance: quarterly tax (row 163) ----
@@ -2439,6 +2453,8 @@ export interface TaxQuarter {
 }
 export interface TaxYear {
   year: number;
+  currency: string;
+  otherCurrencies: string[];
   settings: TaxSettings;
   quarters: TaxQuarter[];
   ytd: { income: number; expenses: number; net: number; estimate: number; paid: number; remaining: number; effectiveRatePct: number };
@@ -2450,23 +2466,23 @@ export interface TaxYear {
 // ---- Finance: billing overview + dashboard (row 164) ----
 export interface CompanyBilling {
   company: { id: string; name: string };
-  totals: { outstanding: number; overdue: number; overdueCount: number; openCount: number; lifetime: number; thisYear: number; invoiced: number; draftCount: number; avgDaysToPay: number | null; lastPaymentAt: string | null };
+  totals: { currency: string; others: Others<"outstanding" | "overdue" | "lifetime" | "thisYear" | "invoiced">; outstanding: number; overdue: number; overdueCount: number; openCount: number; lifetime: number; thisYear: number; invoiced: number; draftCount: number; avgDaysToPay: number | null; lastPaymentAt: string | null };
   invoices: InvoiceSummary[];
-  payments: { amount: number; paidAt: string; invoiceId: string; number: string }[];
+  payments: { amount: number; currency: string; paidAt: string; invoiceId: string; number: string }[];
   schedules: { id: string; name: string; nextRunAt: string | null; every: number; unit: string }[];
   contracts: { id: string; number: string; title: string; status: ContractStatus; signedAt: string | null }[];
 }
 export interface FinanceDashboardData {
   currency: string;
-  month: { income: number; expenses: number; net: number; label: string };
-  ytd: { income: number; expenses: number; net: number; margin: number | null };
-  receivables: { outstanding: number; overdue: number; overdueCount: number; openCount: number; drafts: number };
-  expenses: { thisMonth: number; uncategorised: number; unbilledBillable: number };
+  month: { others: Others<"income" | "expenses" | "net">; income: number; expenses: number; net: number; label: string };
+  ytd: { others: Others<"income" | "expenses" | "net">; income: number; expenses: number; net: number; margin: number | null };
+  receivables: { others: InvoiceTotals["others"]; outstanding: number; overdue: number; overdueCount: number; openCount: number; drafts: number };
+  expenses: { others: ExpenseTotals["others"]; thisMonth: number; uncategorised: number; unbilledBillable: number };
   profitFirst: { buckets: { key: string; label: string; balance: number }[]; untransferred: number } | null;
   recurring: { active: number; nextRunAt: string | null };
   contractsAwaiting: number;
   nextTax: { label: string; dueDate: string; remaining: number; status: string; daysToDue: number } | null;
-  recentPayments: { amount: number; paidAt: string; invoiceId: string; number: string; company: string | null }[];
+  recentPayments: { amount: number; currency: string; paidAt: string; invoiceId: string; number: string; company: string | null }[];
 }
 
 export type EstimateStatus = "draft" | "sent" | "accepted" | "declined" | "expired";
@@ -3488,13 +3504,13 @@ export const api = {
   removeExpenseFromInvoice: (invoiceId: string, expenseId: string) => request<Invoice>(`/finance/expenses/invoice/${invoiceId}/${expenseId}`, { method: "DELETE" }),
 
   // ---- Finance: P&L (row 161) ----
-  getPnl: (opts: { from?: string; to?: string; granularity?: PnlGranularity; basis?: PnlBasis } = {}) => {
+  getPnl: (opts: { from?: string; to?: string; granularity?: PnlGranularity; basis?: PnlBasis; currency?: string } = {}) => {
     const q = new URLSearchParams();
     for (const [k, v] of Object.entries(opts)) if (v) q.set(k, v);
     const qs = q.toString();
     return request<PnlReport>(`/finance/reports/pnl${qs ? "?" + qs : ""}`);
   },
-  downloadPnlCsv: async (opts: { from?: string; to?: string; granularity?: PnlGranularity; basis?: PnlBasis } = {}) => {
+  downloadPnlCsv: async (opts: { from?: string; to?: string; granularity?: PnlGranularity; basis?: PnlBasis; currency?: string } = {}) => {
     const q = new URLSearchParams();
     for (const [k, v] of Object.entries(opts)) if (v) q.set(k, v);
     const token = await accessToken();
