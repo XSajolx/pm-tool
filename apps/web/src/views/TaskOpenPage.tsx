@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api.js";
+import { useStillOn } from "../lib/useStillOn.js";
 
 /**
  * `/t/:taskId` — a stable link to a task from anywhere (inbox rows, the
@@ -11,10 +12,11 @@ import { api } from "../lib/api.js";
 export function TaskOpenPage() {
   const { taskId } = useParams({ from: "/t/$taskId" });
   const navigate = useNavigate();
+  const stillOn = useStillOn(`/t/${taskId}`);
   const { data: task, isError } = useQuery({ queryKey: ["task", taskId], queryFn: () => api.getTask(taskId) });
 
   useEffect(() => {
-    if (task?.listId) {
+    if (task?.listId && stillOn()) {
       navigate({
         to: "/l/$listId",
         params: { listId: task.listId },
@@ -22,7 +24,7 @@ export function TaskOpenPage() {
         replace: true,
       });
     }
-  }, [task, navigate]);
+  }, [task, navigate, stillOn]);
 
   return (
     <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">

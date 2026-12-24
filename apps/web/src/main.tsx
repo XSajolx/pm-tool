@@ -12,6 +12,7 @@ import {
   useNavigate,
   Link,
 } from "@tanstack/react-router";
+import { useStillOn } from "./lib/useStillOn.js";
 import { Sidebar } from "./components/Sidebar.js";
 import { MfaEnrollPage, MfaVerifyPage } from "./views/MfaPages.js";
 import { useState } from "react";
@@ -202,6 +203,7 @@ const rootRoute = createRootRoute({ component: Protected, notFoundComponent: () 
 /** Landing: jump to the first available list. */
 function Index() {
   const navigate = useNavigate();
+  const stillOn = useStillOn("/");
   const { data: spaces = [], isLoading } = useQuery({
     queryKey: ["spaces"],
     queryFn: api.getSpaces,
@@ -209,8 +211,8 @@ function Index() {
 
   useEffect(() => {
     const firstList = spaces.flatMap((s) => s.lists)[0];
-    if (firstList) navigate({ to: "/l/$listId", params: { listId: firstList.id } });
-  }, [spaces, navigate]);
+    if (firstList && stillOn()) navigate({ to: "/l/$listId", params: { listId: firstList.id } });
+  }, [spaces, navigate, stillOn]);
 
   return (
     <div className="flex h-dvh flex-1 items-center justify-center text-sm text-muted-foreground">

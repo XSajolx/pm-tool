@@ -9,6 +9,7 @@ import { QuickAdd, useQuickAddShortcut } from "./QuickAdd.js";
 import { GlobalSearch, useGlobalSearchShortcut } from "./GlobalSearch.js";
 import { InviteDialog, NewSpaceDialog } from "./SidebarDialogs.js";
 import { cn } from "../lib/utils.js";
+import { useDismiss } from "../lib/useDismiss.js";
 import { applyPriorityConfig } from "./ui.js";
 import { applyBranding } from "../lib/brand.js";
 import { roleLabel } from "../lib/roles.js";
@@ -74,7 +75,9 @@ export function Sidebar() {
     applyBranding(branding);
   }, [branding]);
   const [orgMenu, setOrgMenu] = useState(false);
+  const orgMenuRef = useDismiss<HTMLDivElement>(orgMenu, () => setOrgMenu(false));
   const [userMenu, setUserMenu] = useState(false);
+  const userMenuRef = useDismiss<HTMLDivElement>(userMenu, () => setUserMenu(false));
   const [spaceDialog, setSpaceDialog] = useState(false);
   const [quickAdd, setQuickAdd] = useState(false);
   // Row 123: global search (Ctrl/⌘+K).
@@ -96,9 +99,10 @@ export function Sidebar() {
   return (
     <aside className="flex h-dvh w-60 shrink-0 flex-col overflow-hidden border-r border-border bg-[#fbfbfa]">
       {/* Workspace switcher */}
-      <div className="relative border-b border-border">
+      <div ref={orgMenuRef} className="relative border-b border-border">
         <button
           onClick={() => setOrgMenu((o) => !o)}
+          aria-expanded={orgMenu}
           className="flex w-full items-center gap-2 px-3 py-3 text-left hover:bg-muted"
         >
           {branding?.brandLogoUrl ? (
@@ -265,7 +269,7 @@ export function Sidebar() {
       <TimerBar />
 
       {/* Footer — signed-in user */}
-      <div className="relative border-t border-border p-2">
+      <div ref={userMenuRef} className="relative border-t border-border p-2">
         {/* Inviting people is admin/owner work; members just don't see it. */}
         {(role === "owner" || role === "admin") && (
           <button onClick={() => setInviteDialog(true)} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm text-slate-600 hover:bg-muted">
@@ -275,6 +279,7 @@ export function Sidebar() {
 
         <button
           onClick={() => setUserMenu((o) => !o)}
+          aria-expanded={userMenu}
           className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted"
         >
           <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-[10px] font-semibold text-indigo-700">

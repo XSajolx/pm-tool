@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Attachment, type ChannelBookmark, type ChannelNotify, type ChatChannel, type ChatMember, type ChatMessage, type ChatMessageDeleted, type ReactionGroup } from "../lib/api.js";
+import { useStillOn } from "../lib/useStillOn.js";
 import { useAuth } from "../lib/auth.js";
 import { getSocket } from "../lib/socket.js";
 import { ChatActions, PeoplePicker } from "../components/ChatActions.js";
@@ -42,14 +43,15 @@ export function ChatPage() {
     };
   }, [qc]);
 
+  const stillOn = useStillOn("/chat");
   // Auto-select the first channel when none is chosen.
   useEffect(() => {
     // Row 128: on a phone the channel list is its own screen, so don't jump into a channel uninvited.
     const desktop = typeof window === "undefined" || window.matchMedia("(min-width: 768px)").matches;
-    if (!channelId && channels[0] && desktop) {
+    if (!channelId && channels[0] && desktop && stillOn()) {
       navigate({ to: "/chat/$channelId", params: { channelId: channels[0].id } });
     }
-  }, [channelId, channels, navigate]);
+  }, [channelId, channels, navigate, stillOn]);
 
   const [searchOpen, setSearchOpen] = useState(false);
   // Ctrl/Cmd+K opens search from anywhere on the chat page. It stops here (the

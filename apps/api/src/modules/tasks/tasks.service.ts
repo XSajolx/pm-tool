@@ -93,7 +93,8 @@ export class TasksService {
         // The card/row counter ("☑ 1/2") reads each subtask's status category; archived ones don't count.
         subtasks: { where: isNull(tasks.archivedAt), with: { status: true } },
       },
-      orderBy: (t, { asc }) => [asc(t.position)],
+      // New tasks share position 0, so creation time breaks the tie; without it the order is arbitrary.
+      orderBy: (t, { asc }) => [asc(t.position), asc(t.createdAt)],
     });
     const [tagMap, logged] = await Promise.all([this.tagsFor(rows.map((r) => r.id)), this.loggedFor(rows.map((r) => r.id))]);
     return rows.map((r) => ({ ...r, tags: tagMap.get(r.id) ?? [], loggedSeconds: logged.get(r.id) ?? 0 }));
