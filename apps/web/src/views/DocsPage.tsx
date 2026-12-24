@@ -135,7 +135,7 @@ export function DocsPage() {
   const searching = Boolean(debounced);
 
   return (
-    <div className="flex h-screen flex-1 overflow-hidden">
+    <div className="flex h-dvh flex-1 overflow-hidden">
       {/* Page tree */}
       <aside className="hidden w-60 shrink-0 flex-col border-r border-border bg-white md:flex">
         <div className="flex items-center justify-between px-3 py-3">
@@ -406,7 +406,7 @@ export function DocPage() {
   };
 
   return (
-    <div className="flex h-screen flex-1 overflow-hidden">
+    <div className="flex h-dvh flex-1 overflow-hidden">
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Header */}
         <div className="flex items-center gap-2 border-b border-border px-6 py-3">

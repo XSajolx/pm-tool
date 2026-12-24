@@ -94,7 +94,7 @@ export function Sidebar() {
     .toUpperCase();
 
   return (
-    <aside className="flex h-screen w-60 shrink-0 flex-col overflow-hidden border-r border-border bg-[#fbfbfa]">
+    <aside className="flex h-dvh w-60 shrink-0 flex-col overflow-hidden border-r border-border bg-[#fbfbfa]">
       {/* Workspace switcher */}
       <div className="relative border-b border-border">
         <button

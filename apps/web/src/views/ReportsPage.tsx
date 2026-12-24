@@ -34,7 +34,7 @@ export function ReportsPage() {
   if (!admin) return <div className="flex flex-1 items-center justify-center p-8 text-sm text-muted-foreground">Reports are for owners and admins.</div>;
   const dated = tab === "utilization" || tab === "profitability";
   return (
-    <div className="flex h-screen flex-1 flex-col overflow-hidden" data-testid="reports-page">
+    <div className="flex h-dvh flex-1 flex-col overflow-hidden" data-testid="reports-page">
       <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">Reports</h1>
         <nav className="flex flex-wrap gap-1">

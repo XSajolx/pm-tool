@@ -108,7 +108,7 @@ export function EstimatePage() {
   };
 
   return (
-    <div className="flex h-screen flex-1 flex-col overflow-hidden">
+    <div className="flex h-dvh flex-1 flex-col overflow-hidden">
       <div className="flex items-center gap-3 border-b border-border px-6 py-3">
         <Link to="/crm/estimates" className="text-sm text-muted-foreground hover:text-slate-700">Estimates</Link>
         <span className="text-muted-foreground">/</span>

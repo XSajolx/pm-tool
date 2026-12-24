@@ -30,7 +30,7 @@ export function TrashPage() {
   const rows = items.filter((i) => tab === "all" || i.type === tab);
 
   return (
-    <div className="flex h-screen flex-1 flex-col overflow-hidden" data-testid="trash-page">
+    <div className="flex h-dvh flex-1 flex-col overflow-hidden" data-testid="trash-page">
       <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">Trash</h1>
         <span className="text-xs text-muted-foreground">Deleted tasks, docs and projects stay here for 30 days. Restore brings everything back exactly as it was.</span>

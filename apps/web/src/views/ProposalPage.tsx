@@ -7,6 +7,8 @@ import { NotFound } from "../components/NotFound.js";
 import { ProposalSectionsEditor, ProposalSectionsView } from "../components/ProposalSections.js";
 import { PROPOSAL_STATUS } from "./ProposalsPage.js";
 import { cn } from "../lib/utils.js";
+import { dialogProps } from "../lib/dialog.js";
+import { useEscape } from "../lib/useEscape.js";
 
 /** The client-facing link for a recipient token (row 58). */
 export function proposalLink(token: string) {
@@ -47,7 +49,7 @@ export function ProposalPage() {
   const field = "rounded-md border border-border bg-white px-2 py-1 text-sm outline-none focus:border-indigo-500";
 
   return (
-    <div className="flex h-screen flex-1 flex-col overflow-hidden">
+    <div className="flex h-dvh flex-1 flex-col overflow-hidden">
       <div className="flex items-center gap-3 border-b border-border px-6 py-3">
         <Link to="/crm/proposals" className="text-sm text-muted-foreground hover:text-slate-700">Proposals</Link>
         <span className="text-muted-foreground">/</span>
@@ -204,6 +206,7 @@ function RecipientRow({ rc }: { rc: ProposalRecipient }) {
 
 /** Row 58: pick who gets a link. Unsaved section edits are saved first so the version matches the editor. */
 function SendDialog({ proposal, pendingSections, onClose, onSent }: { proposal: Proposal; pendingSections: ProposalSection[] | null; onClose: () => void; onSent: () => void }) {
+  useEscape(onClose);
   const { data: contacts = [] } = useQuery({
     queryKey: ["contacts", "company", proposal.companyId ?? ""],
     queryFn: () => api.getContacts(proposal.companyId ? { companyId: proposal.companyId } : {}),
@@ -229,7 +232,7 @@ function SendDialog({ proposal, pendingSections, onClose, onSent }: { proposal: 
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
-      <div className="fixed left-1/2 top-1/2 z-50 w-[460px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl">
+      <div className="dialog-panel fixed left-1/2 top-1/2 z-50 w-[460px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)] max-md:max-h-[90dvh] max-md:overflow-y-auto" {...dialogProps}>
         <h2 className="text-base font-semibold text-slate-900">Send v{proposal.currentVersion + 1}</h2>
         <p className="mt-1 text-xs text-muted-foreground">
           This freezes the current content as version {proposal.currentVersion + 1} with a PDF. Each person below gets their own link, so you can see who viewed and who signed.
@@ -277,6 +280,7 @@ function SendDialog({ proposal, pendingSections, onClose, onSent }: { proposal: 
 
 /** Row 159: the working sections become a proposal template. Unsaved edits are saved first. */
 function SaveTemplateDialog({ proposal, pendingSections, onSave, onClose }: { proposal: Proposal; pendingSections: ProposalSection[] | null; onSave: (b: { sections: ProposalSection[] }) => Promise<unknown>; onClose: () => void }) {
+  useEscape(onClose);
   const qc = useQueryClient();
   const [name, setName] = useState(proposal.title);
   const [isDefault, setIsDefault] = useState(false);
@@ -295,7 +299,7 @@ function SaveTemplateDialog({ proposal, pendingSections, onSave, onClose }: { pr
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
-      <div className="fixed left-1/2 top-1/2 z-50 w-[420px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl">
+      <div className="dialog-panel fixed left-1/2 top-1/2 z-50 w-[420px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)] max-md:max-h-[90dvh] max-md:overflow-y-auto" {...dialogProps}>
         <h2 className="text-base font-semibold text-slate-900">Save as template</h2>
         <p className="mt-0.5 text-xs text-muted-foreground">The sections (with any merge fields) become a proposal template in Settings.</p>
         <div className="mt-4 space-y-3">

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, errorMessage } from "../lib/api.js";
 import { parseQuickAdd } from "../lib/quickParse.js";
 import { PRIORITY } from "./ui.js";
+import { dialogProps } from "../lib/dialog.js";
 
 const LAST_LIST_KEY = "pm:quickAddList";
 
@@ -145,7 +146,7 @@ export function QuickAdd({
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/30 pt-[18vh]" onClick={onClose}>
-      <div className="w-[600px] max-w-[92vw] rounded-xl border border-border bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+      <div {...dialogProps} aria-label="New task" className="w-[600px] max-w-[92vw] rounded-xl border border-border bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <form
           onSubmit={(e) => {
             e.preventDefault();

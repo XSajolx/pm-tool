@@ -5,6 +5,8 @@ import { useAuth } from "../lib/auth.js";
 import { isoDay } from "../lib/format.js";
 import { CrmField, input } from "./CompaniesPage.js";
 import { cn } from "../lib/utils.js";
+import { dialogProps } from "../lib/dialog.js";
+import { useEscape } from "../lib/useEscape.js";
 
 /** Upcoming meetings for the next 30 days, grouped by day. */
 export function MeetingsPage() {
@@ -26,7 +28,7 @@ export function MeetingsPage() {
   const days = useMemo(() => groupByDay(meetings), [meetings]);
 
   return (
-    <div className="flex h-screen flex-1 flex-col overflow-hidden">
+    <div className="flex h-dvh flex-1 flex-col overflow-hidden">
       <div className="flex items-center gap-3 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">Meetings</h1>
         <span className="text-xs text-muted-foreground">Next 30 days</span>
@@ -93,6 +95,7 @@ export function MeetingsPage() {
 }
 
 function NewMeetingDialog({ onClose }: { onClose: () => void }) {
+  useEscape(onClose);
   const qc = useQueryClient();
   const { user } = useAuth();
   const { data: members = [] } = useQuery({ queryKey: ["members"], queryFn: api.getMembers });
@@ -135,7 +138,7 @@ function NewMeetingDialog({ onClose }: { onClose: () => void }) {
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
-      <form onSubmit={submit} className="fixed left-1/2 top-1/2 z-50 w-[460px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl">
+      <form onSubmit={submit} className="dialog-panel fixed left-1/2 top-1/2 z-50 w-[460px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)] max-md:max-h-[90dvh] max-md:overflow-y-auto" {...dialogProps}>
         <h2 className="text-base font-semibold text-slate-900">New meeting</h2>
         <div className="mt-4 space-y-3">
           <CrmField label="Title"><input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} required className={input} placeholder="Kickoff with Acme" /></CrmField>

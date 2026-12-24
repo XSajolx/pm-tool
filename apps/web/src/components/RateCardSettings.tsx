@@ -5,6 +5,7 @@ import { fmtMoney, fmtShortDate, isoDay } from "../lib/format.js";
 import { useEscape } from "../lib/useEscape.js";
 import { CrmField, input } from "../views/CompaniesPage.js";
 import { cn } from "../lib/utils.js";
+import { dialogProps } from "../lib/dialog.js";
 
 /**
  * Row 140: each person's bill rate and cost rate, effective from a date.
@@ -109,7 +110,7 @@ function NewRateDialog({ member, onClose, onDone }: { member: MemberRateCard; on
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
-      <form onSubmit={submit} className="fixed left-1/2 top-1/2 z-50 w-[440px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl" data-testid="rate-dialog">
+      <form onSubmit={submit} className="dialog-panel fixed left-1/2 top-1/2 z-50 w-[440px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)] max-md:max-h-[90dvh] max-md:overflow-y-auto" {...dialogProps} data-testid="rate-dialog">
         <h2 className="text-base font-semibold text-slate-900">New rate for {member.name}</h2>
         <p className="mt-0.5 text-xs text-muted-foreground">Applies to work from the date on. Earlier hours keep their old rate.</p>
         <div className="mt-4 grid grid-cols-2 gap-3">

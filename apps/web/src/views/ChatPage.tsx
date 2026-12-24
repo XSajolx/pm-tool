@@ -72,7 +72,7 @@ export function ChatPage() {
   const dmChannels = channels.filter((c) => c.type === "dm");
 
   return (
-    <div className="flex h-screen flex-1 overflow-hidden">
+    <div className="flex h-dvh flex-1 overflow-hidden">
       {/* Channel list */}
       <div className={`${channelId ? "hidden md:flex" : "flex"} w-full shrink-0 flex-col border-r border-border bg-[#fbfbfa] md:w-60`} data-testid="chat-channel-list">
         <div className="flex items-center border-b border-border px-4 py-3 text-sm font-semibold">

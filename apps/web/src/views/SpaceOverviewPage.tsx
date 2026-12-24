@@ -29,7 +29,7 @@ export function SpaceOverviewPage() {
   const firstList = data.lists[0] ?? data.folders.flatMap((f) => f.lists)[0];
 
   return (
-    <div className="flex h-screen flex-1 flex-col overflow-hidden">
+    <div className="flex h-dvh flex-1 flex-col overflow-hidden">
       {/* Header + view tabs */}
       <div className="border-b border-border px-6 pt-3">
         <div className="flex items-center gap-2">

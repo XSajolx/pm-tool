@@ -112,7 +112,7 @@ export function TimesheetPage() {
   const weekEnd = weekStart ? new Date(weekStart.getTime() + 6 * 86_400_000) : null;
 
   return (
-    <div className="flex h-screen flex-1 flex-col overflow-hidden">
+    <div className="flex h-dvh flex-1 flex-col overflow-hidden">
       <div className="flex items-center gap-2 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">Timesheets</h1>
 

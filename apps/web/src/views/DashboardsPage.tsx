@@ -39,7 +39,7 @@ export function DashboardsPage() {
   const awaiting = estimates.filter((e) => e.status === "sent");
 
   return (
-    <div className="flex h-screen flex-1 flex-col overflow-hidden">
+    <div className="flex h-dvh flex-1 flex-col overflow-hidden">
       <div className="flex items-center gap-3 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">Dashboard</h1>
         <span className="text-xs text-muted-foreground">Live across projects, pipeline, time and your work</span>

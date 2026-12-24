@@ -114,7 +114,7 @@ export function OverviewPage() {
   };
 
   return (
-    <div className="flex h-screen flex-1 flex-col overflow-hidden">
+    <div className="flex h-dvh flex-1 flex-col overflow-hidden">
       <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">Workspace overview</h1>
         <span className="text-xs text-muted-foreground">

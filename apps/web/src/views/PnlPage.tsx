@@ -52,7 +52,7 @@ export function PnlPage() {
   if (!admin) return <div className="flex flex-1 items-center justify-center p-8 text-sm text-muted-foreground">Profit &amp; Loss is visible to owners and admins.</div>;
 
   return (
-    <div className="flex h-screen flex-1 flex-col overflow-hidden">
+    <div className="flex h-dvh flex-1 flex-col overflow-hidden">
       <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">Profit &amp; Loss</h1>
         <div className="flex gap-1 rounded-md bg-muted p-1 text-xs font-medium">

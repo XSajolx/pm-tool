@@ -38,7 +38,7 @@ export function PortalProjectView({
   const doneTasks = data.tasks.filter((t) => t.completedAt);
 
   return (
-    <div className="min-h-screen bg-slate-100 text-slate-800" data-testid="portal-view">
+    <div className="min-h-dvh bg-slate-100 text-slate-800" data-testid="portal-view">
       <header className="text-white" style={{ background: accent }}>
         <div className="mx-auto flex max-w-4xl items-center gap-3 px-6 py-5">
           {data.organization.brandLogoUrl ? <img src={data.organization.brandLogoUrl} alt="" className="h-9 w-9 rounded bg-white/90 object-contain p-0.5" /> : <span className="flex h-9 w-9 items-center justify-center rounded bg-white/20 text-sm font-bold">{data.organization.name.slice(0, 2).toUpperCase()}</span>}

@@ -6,6 +6,7 @@ import { fmtMoney, fmtShortDate, isoDay } from "../lib/format.js";
 import { useEscape } from "../lib/useEscape.js";
 import { CrmField, input } from "../views/CompaniesPage.js";
 import { cn } from "../lib/utils.js";
+import { dialogProps } from "../lib/dialog.js";
 
 /**
  * Row 135: the freelancers on this project and what they have invoiced —
@@ -126,7 +127,7 @@ function EngageDialog({ projectId, onClose, onDone, onError }: { projectId: stri
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
-      <form onSubmit={submit} className="fixed left-1/2 top-1/2 z-50 w-[480px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl" data-testid="engage-dialog">
+      <form onSubmit={submit} className="dialog-panel fixed left-1/2 top-1/2 z-50 w-[480px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)] max-md:max-h-[90dvh] max-md:overflow-y-auto" {...dialogProps} data-testid="engage-dialog">
         <h2 className="text-base font-semibold text-slate-900">Engage a freelancer</h2>
         <p className="mt-0.5 text-xs text-muted-foreground">Pick someone you have worked with, or add a new person. What is agreed here shows beside what they invoice.</p>
         <div className="mt-4 grid grid-cols-2 gap-3">
@@ -184,7 +185,7 @@ function LogInvoiceDialog({ projectId, engagement, currency, onClose, onDone }: 
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
-      <form onSubmit={(e) => { e.preventDefault(); if (Number(amount) > 0) log.mutate(); }} className="fixed left-1/2 top-1/2 z-50 w-[500px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl" data-testid="log-invoice-dialog">
+      <form onSubmit={(e) => { e.preventDefault(); if (Number(amount) > 0) log.mutate(); }} className="dialog-panel fixed left-1/2 top-1/2 z-50 w-[500px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)] max-md:max-h-[90dvh] max-md:overflow-y-auto" {...dialogProps} data-testid="log-invoice-dialog">
         <h2 className="text-base font-semibold text-slate-900">Invoice from {engagement.contractor.name}</h2>
         <p className="mt-0.5 text-xs text-muted-foreground">Logged as a project cost (Contractors & freelancers). Billable ones re-bill at the markup{pct != null ? ` (+${pct}%)` : " of the category"}.</p>
         <div className="mt-4 grid grid-cols-2 gap-3">

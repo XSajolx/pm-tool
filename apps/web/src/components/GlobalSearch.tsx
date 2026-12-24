@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { api, type SearchHit } from "../lib/api.js";
 import { cn } from "../lib/utils.js";
+import { dialogProps } from "../lib/dialog.js";
 
 /**
  * Row 123: one box for everything. Ctrl/⌘+K opens it anywhere; results are
@@ -58,7 +59,7 @@ export function GlobalSearch({ onClose }: { onClose: () => void }) {
   let index = -1;
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/40 px-4 pt-[12vh]" onClick={onClose} data-testid="global-search">
-      <div className="w-full max-w-2xl overflow-hidden rounded-xl border border-border bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+      <div {...dialogProps} aria-label="Search" className="w-full max-w-2xl overflow-hidden rounded-xl border border-border bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-2 border-b border-border px-4">
           <span className="text-slate-400">⌕</span>
           <input

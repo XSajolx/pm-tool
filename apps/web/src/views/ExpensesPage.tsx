@@ -7,6 +7,7 @@ import { useAuth } from "../lib/auth.js";
 import { useEscape } from "../lib/useEscape.js";
 import { CrmField, input } from "./CompaniesPage.js";
 import { cn } from "../lib/utils.js";
+import { dialogProps } from "../lib/dialog.js";
 
 const FILTERS: { key: string; label: string }[] = [
   { key: "all", label: "All" },
@@ -56,7 +57,7 @@ export function ExpensesPage() {
   const shown = expenses.reduce((a, e) => a + (e.kind === "refund" ? -e.amount : e.amount), 0);
 
   return (
-    <div className="flex h-screen flex-1 flex-col overflow-hidden">
+    <div className="flex h-dvh flex-1 flex-col overflow-hidden">
       <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">{admin ? "Expenses" : "My expenses"}</h1>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search vendor or note…" className="w-56 rounded-md border border-border px-2.5 py-1 text-xs outline-none focus:border-indigo-500" />
@@ -234,7 +235,7 @@ function MarkupDialog({ expense, categories, onClose, onDone }: { expense: Expen
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
-      <form onSubmit={(e) => { e.preventDefault(); if (note.trim()) save.mutate(false); }} className="fixed left-1/2 top-1/2 z-50 w-[440px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl" data-testid="markup-dialog">
+      <form onSubmit={(e) => { e.preventDefault(); if (note.trim()) save.mutate(false); }} className="dialog-panel fixed left-1/2 top-1/2 z-50 w-[440px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)] max-md:max-h-[90dvh] max-md:overflow-y-auto" {...dialogProps} data-testid="markup-dialog">
         <h2 className="text-base font-semibold text-slate-900">Markup for {expense.vendor}</h2>
         <p className="mt-0.5 text-xs text-muted-foreground">{expense.category ? `${expense.category} defaults to +${def}%` : "No category, so the default is +0%"} (set in Settings › Expense categories). Override here for this expense only.</p>
         <div className="mt-3 grid grid-cols-2 gap-3">
@@ -263,7 +264,7 @@ function RejectDialog({ expense, onClose, onDone }: { expense: Expense; onClose:
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
-      <form onSubmit={(e) => { e.preventDefault(); if (note.trim()) reject.mutate(); }} className="fixed left-1/2 top-1/2 z-50 w-[420px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl" data-testid="reject-dialog">
+      <form onSubmit={(e) => { e.preventDefault(); if (note.trim()) reject.mutate(); }} className="dialog-panel fixed left-1/2 top-1/2 z-50 w-[420px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)] max-md:max-h-[90dvh] max-md:overflow-y-auto" {...dialogProps} data-testid="reject-dialog">
         <h2 className="text-base font-semibold text-slate-900">Reject {fmtMoney(expense.amount, expense.currency)} at {expense.vendor}</h2>
         <p className="mt-0.5 text-xs text-muted-foreground">{expense.createdBy?.name ?? "The submitter"} will see this note and can fix and resubmit.</p>
         <textarea autoFocus value={note} onChange={(e) => setNote(e.target.value)} rows={3} placeholder="Why it is not approved…" className={cn(input, "mt-3 resize-none")} />
@@ -289,7 +290,7 @@ function AdjustDialog({ expense, onClose, onDone }: { expense: Expense; onClose:
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
-      <form onSubmit={(e) => { e.preventDefault(); if (note.trim() && Number(amount) >= 0) adjust.mutate(); }} className="fixed left-1/2 top-1/2 z-50 w-[440px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl" data-testid="adjust-dialog">
+      <form onSubmit={(e) => { e.preventDefault(); if (note.trim() && Number(amount) >= 0) adjust.mutate(); }} className="dialog-panel fixed left-1/2 top-1/2 z-50 w-[440px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)] max-md:max-h-[90dvh] max-md:overflow-y-auto" {...dialogProps} data-testid="adjust-dialog">
         <h2 className="text-base font-semibold text-slate-900">Adjust {expense.vendor}</h2>
         <p className="mt-0.5 text-xs text-muted-foreground">The approved {fmtMoney(expense.amount, expense.currency)} stays as recorded. A linked correction of the difference is added, already approved.</p>
         <div className="mt-3 grid grid-cols-2 gap-3">
@@ -338,7 +339,7 @@ function AddExpenseDialog({ categories, onClose, onDone }: { categories: readonl
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
-      <form onSubmit={submit} className="fixed left-1/2 top-1/2 z-50 w-[460px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl">
+      <form onSubmit={submit} className="dialog-panel fixed left-1/2 top-1/2 z-50 w-[460px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)] max-md:max-h-[90dvh] max-md:overflow-y-auto" {...dialogProps}>
         <h2 className="text-base font-semibold text-slate-900">Add expense</h2>
         <p className="mt-0.5 text-xs text-muted-foreground">Leave the category blank and it is guessed from the vendor.</p>
         <div className="mt-4 grid grid-cols-2 gap-3">
@@ -415,7 +416,7 @@ function ImportDialog({ categories, onClose, onDone }: { categories: readonly st
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
-      <div className="fixed left-1/2 top-1/2 z-50 flex max-h-[90vh] w-[min(1100px,95vw)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg border border-border bg-white shadow-xl">
+      <div className="dialog-panel fixed left-1/2 top-1/2 z-50 flex max-h-[90vh] w-[min(1100px,95vw)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg border border-border bg-white shadow-xl" {...dialogProps}>
         <div className="flex items-center gap-3 border-b border-border px-5 py-3">
           <h2 className="text-base font-semibold text-slate-900">Import a bank / card statement</h2>
           <span className="text-xs text-muted-foreground">CSV export from your bank or card. Columns are detected automatically.</span>
@@ -426,6 +427,9 @@ function ImportDialog({ categories, onClose, onDone }: { categories: readonly st
             <div
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => { e.preventDefault(); onFile(e.dataTransfer.files?.[0]); }}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), fileRef.current?.click())}
               onClick={() => fileRef.current?.click()}
               className="flex h-40 cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-border text-sm text-slate-600 hover:border-indigo-300 hover:bg-indigo-50/30"
             >

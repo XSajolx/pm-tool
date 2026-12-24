@@ -39,7 +39,7 @@ export function TimeTrackingPage() {
   const weekTotal = entries.reduce((a, e) => a + e.durationSeconds, 0);
 
   return (
-    <div className="flex h-screen flex-1 flex-col overflow-hidden">
+    <div className="flex h-dvh flex-1 flex-col overflow-hidden">
       <div className="flex items-center gap-3 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">Time Tracking</h1>
         <span className="text-xs text-muted-foreground">Last {DAYS_BACK} days</span>

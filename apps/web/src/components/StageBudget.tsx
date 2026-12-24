@@ -5,6 +5,7 @@ import { fmtMoney } from "../lib/format.js";
 import { useEscape } from "../lib/useEscape.js";
 import { CrmField, input } from "../views/CompaniesPage.js";
 import { cn } from "../lib/utils.js";
+import { dialogProps } from "../lib/dialog.js";
 
 /**
  * Rows 150-152 on a stage card: hour and $ budget with the burn of each
@@ -69,7 +70,7 @@ function BudgetDialog({ burn, projectId, currency, admin, onClose }: { burn: Sta
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
-      <form onSubmit={submit} className="fixed left-1/2 top-1/2 z-50 w-[420px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl" data-testid="budget-dialog">
+      <form onSubmit={submit} className="dialog-panel fixed left-1/2 top-1/2 z-50 w-[420px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)] max-md:max-h-[90dvh] max-md:overflow-y-auto" {...dialogProps} data-testid="budget-dialog">
         <h2 className="text-base font-semibold text-slate-900">Budget for {burn.name}</h2>
         <p className="mt-0.5 text-xs text-muted-foreground">The ceiling before the stage starts. Alerts go to the project lead and admins at 75, 90 and 100% of either — once each.</p>
         <div className="mt-4 grid grid-cols-2 gap-3">

@@ -95,7 +95,7 @@ export function HomePage() {
   });
 
   return (
-    <div className="flex h-screen flex-1 overflow-hidden bg-white">
+    <div className="flex h-dvh flex-1 overflow-hidden bg-white">
       {/* Sub-navigation */}
       <nav className="flex w-56 shrink-0 flex-col border-r border-border bg-[#fbfbfa] px-2 py-3">
         <p className="mb-2 px-2 text-sm font-semibold text-slate-800">Home</p>

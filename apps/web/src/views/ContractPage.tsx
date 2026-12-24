@@ -11,6 +11,7 @@ import { SignaturePad, type SignatureValue } from "../components/SignaturePad.js
 import { CrmField, input } from "./CompaniesPage.js";
 import { CONTRACT_STATUS, KIND_LABEL } from "./ContractsPage.js";
 import { cn } from "../lib/utils.js";
+import { dialogProps } from "../lib/dialog.js";
 
 /** The client-facing signing link (row 158). */
 export function contractLink(token: string) {
@@ -115,7 +116,7 @@ export function ContractPage() {
   const ghost = `${btn} border border-border text-slate-700 hover:bg-muted`;
 
   return (
-    <div className="flex h-screen flex-1 flex-col overflow-hidden">
+    <div className="flex h-dvh flex-1 flex-col overflow-hidden">
       <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <Link to="/crm/contracts" className="text-sm text-muted-foreground hover:text-slate-700">Contracts</Link>
         <span className="text-muted-foreground">/</span>
@@ -336,7 +337,7 @@ function CountersignDialog({ contract, defaultName, onClose, onDone }: { contrac
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
-      <div className="fixed left-1/2 top-1/2 z-50 w-[520px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl">
+      <div className="dialog-panel fixed left-1/2 top-1/2 z-50 w-[520px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)] max-md:max-h-[90dvh] max-md:overflow-y-auto" {...dialogProps}>
         <h2 className="text-base font-semibold text-slate-900">Countersign {contract.number}</h2>
         <p className="mt-0.5 text-xs text-muted-foreground">Your signature is recorded with the time, your name and IP for the audit trail.</p>
         <div className="mt-4"><SignaturePad value={sig} onChange={setSig} /></div>
@@ -368,7 +369,7 @@ function SaveTemplateDialog({ contract, onClose }: { contract: Contract; onClose
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
-      <div className="fixed left-1/2 top-1/2 z-50 w-[420px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl">
+      <div className="dialog-panel fixed left-1/2 top-1/2 z-50 w-[420px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)] max-md:max-h-[90dvh] max-md:overflow-y-auto" {...dialogProps}>
         <h2 className="text-base font-semibold text-slate-900">Save as template</h2>
         <p className="mt-0.5 text-xs text-muted-foreground">The working text (with its placeholders) becomes a {KIND_LABEL[contract.kind].toLowerCase()} template in Settings.</p>
         <div className="mt-4 space-y-3">

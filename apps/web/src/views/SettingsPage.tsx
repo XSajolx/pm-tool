@@ -24,6 +24,8 @@ import { RateCardSettings } from "../components/RateCardSettings.js";
 import { AutomationSettings } from "../components/AutomationSettings.js";
 import type { Priority } from "../lib/api.js";
 import { localToday } from "../lib/format.js";
+import { dialogProps } from "../lib/dialog.js";
+import { useEscape } from "../lib/useEscape.js";
 
 /**
  * Workspace settings. Sections are added as the roadmap lands; each one is a
@@ -69,7 +71,7 @@ export function SettingsPage() {
   });
 
   return (
-    <div className="flex h-screen flex-1 overflow-hidden">
+    <div className="flex h-dvh flex-1 overflow-hidden">
       <aside className="w-60 shrink-0 border-r border-border bg-white">
         <p className="px-4 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Settings</p>
         <nav className="px-2">
@@ -153,6 +155,7 @@ function StatusSettings({ canEdit }: { canEdit: boolean }) {
   const [newName, setNewName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Status | null>(null);
+  useEscape(() => setDeleting(null));
   const [reassignTo, setReassignTo] = useState("");
 
   const create = useMutation({
@@ -289,7 +292,7 @@ function StatusSettings({ canEdit }: { canEdit: boolean }) {
 
       {deleting && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/30" onClick={() => setDeleting(null)}>
-          <div className="w-96 rounded-lg bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+          <div className="dialog-panel w-96 rounded-lg bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)] max-md:max-h-[90dvh] max-md:overflow-y-auto" {...dialogProps} onClick={(e) => e.stopPropagation()}>
             <h2 className="text-sm font-semibold text-slate-900">Delete “{deleting.name}”?</h2>
             <p className="mt-1 text-xs text-muted-foreground">
               Tasks that use this status will be moved to the status you pick below.
@@ -539,6 +542,7 @@ function TagSettings({ canEdit }: { canEdit: boolean }) {
   };
   const [newName, setNewName] = useState("");
   const [merging, setMerging] = useState<Tag | null>(null);
+  useEscape(() => setMerging(null));
   const [mergeInto, setMergeInto] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -614,7 +618,7 @@ function TagSettings({ canEdit }: { canEdit: boolean }) {
 
       {merging && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/30" onClick={() => setMerging(null)}>
-          <div className="w-96 rounded-lg bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+          <div className="dialog-panel w-96 rounded-lg bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)] max-md:max-h-[90dvh] max-md:overflow-y-auto" {...dialogProps} onClick={(e) => e.stopPropagation()}>
             <h2 className="text-sm font-semibold text-slate-900">Merge “{merging.name}” into…</h2>
             <p className="mt-1 text-xs text-muted-foreground">Every task tagged “{merging.name}” gets the tag you pick, and “{merging.name}” is retired.</p>
             <select value={mergeInto} onChange={(e) => setMergeInto(e.target.value)} className="mt-3 w-full rounded-md border border-border bg-white px-2 py-1 text-sm">
@@ -701,6 +705,7 @@ function DealStageSettings({ canEdit }: { canEdit: boolean }) {
   const { data: stages = [] } = useQuery({ queryKey: ["deal-stages"], queryFn: api.getDealStages });
   const [name, setName] = useState("");
   const [deleting, setDeleting] = useState<DealStageRow | null>(null);
+  useEscape(() => setDeleting(null));
   const [moveTo, setMoveTo] = useState("");
   const [error, setError] = useState<string | null>(null);
   const refresh = () => {
@@ -776,7 +781,7 @@ function DealStageSettings({ canEdit }: { canEdit: boolean }) {
       {deleting && (
         <>
           <div className="fixed inset-0 z-40 bg-black/20" onClick={() => setDeleting(null)} />
-          <div className="fixed left-1/2 top-1/2 z-50 w-[380px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl">
+          <div className="dialog-panel fixed left-1/2 top-1/2 z-50 w-[380px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)] max-md:max-h-[90dvh] max-md:overflow-y-auto" {...dialogProps}>
             <h2 className="text-sm font-semibold text-slate-900">Delete “{deleting.name}”?</h2>
             <p className="mt-1 text-xs text-muted-foreground">Deals in this stage move to:</p>
             <select value={moveTo} onChange={(e) => setMoveTo(e.target.value)} className="mt-2 w-full rounded-md border border-border px-2 py-1.5 text-sm">

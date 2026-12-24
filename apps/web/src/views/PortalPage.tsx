@@ -19,7 +19,7 @@ export function PortalPage() {
   if (home.isLoading) return <p className="p-8 text-sm text-slate-500">Opening your portal…</p>;
   if (home.isError || !home.data) {
     return (
-      <div className="min-h-screen bg-slate-100 px-4 py-16 text-slate-800">
+      <div className="min-h-dvh bg-slate-100 px-4 py-16 text-slate-800">
         <div className="mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
           <h1 className="text-lg font-semibold">This link isn't valid</h1>
           <p className="mt-2 text-sm text-slate-600">{(home.error as Error | null)?.message?.replace(/^API \d+: /, "") || "It may have expired or been revoked. Ask your project manager for a fresh link."}</p>
@@ -30,7 +30,7 @@ export function PortalPage() {
   if (!chosen) {
     const b = home.data.organization;
     return (
-      <div className="min-h-screen bg-slate-100 text-slate-800">
+      <div className="min-h-dvh bg-slate-100 text-slate-800">
         <header className="text-white" style={{ background: b?.brandColor ?? "#6366f1" }}>
           <div className="mx-auto max-w-4xl px-6 py-5">
             <p className="text-[11px] uppercase tracking-wide opacity-80">{b?.name} · Client portal</p>

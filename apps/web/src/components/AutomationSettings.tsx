@@ -5,6 +5,7 @@ import { fmtShortDate } from "../lib/format.js";
 import { useEscape } from "../lib/useEscape.js";
 import { CrmField, input } from "../views/CompaniesPage.js";
 import { cn } from "../lib/utils.js";
+import { dialogProps } from "../lib/dialog.js";
 
 const ACTION_LABEL: Record<AutomationAction["type"], string> = { notify: "Notify", assign: "Assign the task", move: "Move the task to a status", create_task: "Create a task" };
 const TO_LABEL: Record<string, string> = { admins: "owners & admins", project_lead: "the project lead", assignees: "the task's assignees", rule_owner: "the rule owner", user: "a specific person" };
@@ -124,7 +125,7 @@ function RuleDialog({ rule, triggers, people, onClose, onDone }: { rule: Automat
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
-      <form onSubmit={(e) => { e.preventDefault(); save.mutate(); }} className="fixed left-1/2 top-1/2 z-50 flex max-h-[90vh] w-[620px] -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg border border-border bg-white shadow-xl" data-testid="rule-dialog">
+      <form onSubmit={(e) => { e.preventDefault(); save.mutate(); }} className="dialog-panel fixed left-1/2 top-1/2 z-50 flex max-h-[90vh] w-[620px] -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg border border-border bg-white shadow-xl max-w-[calc(100vw-1.5rem)]" {...dialogProps} data-testid="rule-dialog">
         <div className="border-b border-border px-5 py-4">
           <h2 className="text-base font-semibold text-slate-900">{rule ? "Edit rule" : "New rule"}</h2>
         </div>

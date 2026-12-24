@@ -73,7 +73,7 @@ export function AuthPage() {
   }
 
   return (
-    <div className="flex min-h-screen w-full">
+    <div className="flex min-h-dvh w-full">
       {/* Brand panel */}
       <div className="relative hidden w-[46%] flex-col justify-between overflow-hidden bg-slate-900 p-10 text-white lg:flex">
         <div
@@ -285,7 +285,7 @@ function Field({ label, onValueChange, ...rest }: FieldProps) {
 /** Shown when the Supabase env vars are missing, instead of a blank screen. */
 function SetupNotice() {
   return (
-    <div className="flex min-h-screen items-center justify-center px-6">
+    <div className="flex min-h-dvh items-center justify-center px-6">
       <div className="w-full max-w-lg rounded-lg border border-border bg-white p-6 shadow-sm">
         <h2 className="text-base font-semibold text-slate-900">
           Auth is not configured yet

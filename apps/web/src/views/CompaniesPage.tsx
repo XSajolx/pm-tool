@@ -3,6 +3,8 @@ import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api.js";
 import { fmtMoney } from "../lib/format.js";
+import { dialogProps } from "../lib/dialog.js";
+import { useEscape } from "../lib/useEscape.js";
 
 export const input =
   "w-full rounded-md border border-border bg-white px-3 py-1.5 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20";
@@ -26,7 +28,7 @@ export function CompaniesPage() {
   });
 
   return (
-    <div className="flex h-screen flex-1 flex-col overflow-hidden">
+    <div className="flex h-dvh flex-1 flex-col overflow-hidden">
       <div className="flex items-center gap-3 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">Companies</h1>
         <input
@@ -94,6 +96,7 @@ export function CompaniesPage() {
 }
 
 function NewCompanyDialog({ onClose }: { onClose: () => void }) {
+  useEscape(onClose);
   const qc = useQueryClient();
   const [name, setName] = useState("");
   const [industry, setIndustry] = useState("");
@@ -126,7 +129,7 @@ function NewCompanyDialog({ onClose }: { onClose: () => void }) {
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
-      <form onSubmit={submit} className="fixed left-1/2 top-1/2 z-50 w-[440px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl">
+      <form onSubmit={submit} className="dialog-panel fixed left-1/2 top-1/2 z-50 w-[440px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)] max-md:max-h-[90dvh] max-md:overflow-y-auto" {...dialogProps}>
         <h2 className="text-base font-semibold text-slate-900">New company</h2>
         <div className="mt-4 space-y-3">
           <CrmField label="Name"><input autoFocus value={name} onChange={(e) => setName(e.target.value)} required className={input} /></CrmField>

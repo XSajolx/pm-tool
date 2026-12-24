@@ -7,6 +7,7 @@ import { useAuth } from "../lib/auth.js";
 import { useEscape } from "../lib/useEscape.js";
 import { CrmField, input } from "./CompaniesPage.js";
 import { cn } from "../lib/utils.js";
+import { dialogProps } from "../lib/dialog.js";
 
 /** One fixed hue per bucket (identity), never reassigned. */
 const BUCKET_COLOR: Record<ProfitBucket, string> = { profit: "#1baf7a", owner_pay: "#2a78d6", tax: "#eda100", opex: "#eb6834" };
@@ -45,7 +46,7 @@ export function ProfitFirstPage() {
   const cfg = data.config;
 
   return (
-    <div className="flex h-screen flex-1 flex-col overflow-hidden">
+    <div className="flex h-dvh flex-1 flex-col overflow-hidden">
       <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">Profit First</h1>
         <label className="flex items-center gap-2 text-xs text-slate-700">
@@ -211,7 +212,7 @@ function SettingsDialog({ cfg, onClose, onSaved }: { cfg: ProfitFirstOverview["c
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
-      <div className="fixed left-1/2 top-1/2 z-50 w-[560px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl">
+      <div className="dialog-panel fixed left-1/2 top-1/2 z-50 w-[560px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)] max-md:max-h-[90dvh] max-md:overflow-y-auto" {...dialogProps}>
         <h2 className="text-base font-semibold text-slate-900">Allocation percentages</h2>
         <p className="mt-0.5 text-xs text-muted-foreground">“Current” is what gets applied to each payment now; “target” is where you are heading. Nudge current toward target every quarter.</p>
         <div className="mt-3 flex flex-wrap gap-1 text-[11px]">
@@ -256,7 +257,7 @@ function MoveDialog({ bucket, kind, label, balance, onClose, onDone }: { bucket:
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
-      <div className="fixed left-1/2 top-1/2 z-50 w-[420px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl">
+      <div className="dialog-panel fixed left-1/2 top-1/2 z-50 w-[420px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)] max-md:max-h-[90dvh] max-md:overflow-y-auto" {...dialogProps}>
         <h2 className="text-base font-semibold text-slate-900">{title}</h2>
         <p className="mt-0.5 text-xs text-muted-foreground">Balance {fmtMoney(balance)}. {kind === "distribution" ? "Records money leaving the bucket." : "A correction in either direction (opening balance, bank interest, a mistake)."}</p>
         <div className="mt-4 grid grid-cols-2 gap-3">
@@ -290,7 +291,7 @@ function ManualDialog({ cfg, onClose, onDone }: { cfg: ProfitFirstOverview["conf
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
-      <div className="fixed left-1/2 top-1/2 z-50 w-[420px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl">
+      <div className="dialog-panel fixed left-1/2 top-1/2 z-50 w-[420px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)] max-md:max-h-[90dvh] max-md:overflow-y-auto" {...dialogProps}>
         <h2 className="text-base font-semibold text-slate-900">Split other income</h2>
         <p className="mt-0.5 text-xs text-muted-foreground">Money that arrived without an invoice here — a grant, a refund, an old receivable. Invoice payments are split automatically.</p>
         <div className="mt-4 grid grid-cols-2 gap-3">

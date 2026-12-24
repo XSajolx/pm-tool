@@ -127,7 +127,7 @@ export function PublicContractPage() {
 
 function Shell({ children, brand }: { children: React.ReactNode; brand?: { name: string; color: string; logoUrl: string | null; footer: string | null } }) {
   return (
-    <div className="min-h-screen bg-slate-100 px-4 py-8 text-slate-800">
+    <div className="min-h-dvh bg-slate-100 px-4 py-8 text-slate-800">
       <div className="mx-auto max-w-3xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         {brand && (
           <div className="flex items-center gap-3 px-6 py-3 sm:px-10" style={{ background: brand.color }}>

@@ -176,7 +176,7 @@ export function WorkspacePage() {
   }, [filtered, view, sort, sortDir, groupBy, statuses, members]);
 
   return (
-    <div className="flex h-screen flex-1 flex-col overflow-hidden">
+    <div className="flex h-dvh flex-1 flex-col overflow-hidden">
       <div className="flex flex-wrap items-center gap-2 border-b border-border px-5 py-2.5">
         <span className="text-sm text-muted-foreground">{ctx?.space.name ?? "Space"}</span>
         <span className="text-muted-foreground">/</span>

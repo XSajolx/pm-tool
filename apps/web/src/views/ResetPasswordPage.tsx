@@ -32,7 +32,7 @@ export function ResetPasswordPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#fbfbfa] px-6">
+    <div className="flex min-h-dvh items-center justify-center bg-[#fbfbfa] px-6">
       <div className="w-full max-w-[380px] rounded-lg border border-border bg-white p-6 shadow-sm">
         <h1 className="text-lg font-semibold text-slate-900">Choose a new password</h1>
         {loading ? (

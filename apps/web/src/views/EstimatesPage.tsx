@@ -5,6 +5,8 @@ import { api, type EstimateStatus } from "../lib/api.js";
 import { fmtMoney, fmtShortDate } from "../lib/format.js";
 import { CrmField, input } from "./CompaniesPage.js";
 import { cn } from "../lib/utils.js";
+import { dialogProps } from "../lib/dialog.js";
+import { useEscape } from "../lib/useEscape.js";
 
 export const ESTIMATE_STATUS: Record<EstimateStatus, { label: string; cls: string }> = {
   draft: { label: "Draft", cls: "bg-slate-100 text-slate-600 border-slate-200" },
@@ -23,7 +25,7 @@ export function EstimatesPage() {
   const outstanding = estimates.filter((e) => e.status === "sent").reduce((a, e) => a + e.total, 0);
 
   return (
-    <div className="flex h-screen flex-1 flex-col overflow-hidden">
+    <div className="flex h-dvh flex-1 flex-col overflow-hidden">
       <div className="flex items-center gap-3 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">Estimates</h1>
         <span className="text-xs text-muted-foreground">
@@ -84,6 +86,7 @@ export function EstimatesPage() {
 }
 
 function NewEstimateDialog({ onClose }: { onClose: () => void }) {
+  useEscape(onClose);
   const qc = useQueryClient();
   const navigate = useNavigate();
   const { data: companies = [] } = useQuery({ queryKey: ["companies", ""], queryFn: () => api.getCompanies() });
@@ -107,7 +110,7 @@ function NewEstimateDialog({ onClose }: { onClose: () => void }) {
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
-      <form onSubmit={submit} className="fixed left-1/2 top-1/2 z-50 w-[420px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl">
+      <form onSubmit={submit} className="dialog-panel fixed left-1/2 top-1/2 z-50 w-[420px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)] max-md:max-h-[90dvh] max-md:overflow-y-auto" {...dialogProps}>
         <h2 className="text-base font-semibold text-slate-900">New estimate</h2>
         <p className="mt-0.5 text-xs text-muted-foreground">Starts as a draft; add line items in the editor.</p>
         <div className="mt-4 space-y-3">

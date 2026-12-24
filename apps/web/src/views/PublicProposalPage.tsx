@@ -127,7 +127,7 @@ export function PublicProposalPage() {
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-screen bg-slate-100 px-4 py-8 text-slate-800">
+    <div className="min-h-dvh bg-slate-100 px-4 py-8 text-slate-800">
       <div className="mx-auto max-w-3xl rounded-2xl border border-slate-200 bg-white px-6 py-8 shadow-sm sm:px-10">{children}</div>
       <p className="mx-auto mt-4 max-w-3xl text-center text-[11px] text-slate-400">Sent with 4S PM Tool</p>
     </div>

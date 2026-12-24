@@ -5,6 +5,7 @@ import { api, errorMessage } from "../lib/api.js";
 import { fmtMoney, fmtShortDate } from "../lib/format.js";
 import { useEscape } from "../lib/useEscape.js";
 import { cn } from "../lib/utils.js";
+import { dialogProps } from "../lib/dialog.js";
 
 /**
  * Row 137: fixed-fee progress billing. Each stage: fee × hand-set % complete
@@ -41,7 +42,7 @@ export function ProgressInvoiceDialog({ projectId, onClose }: { projectId: strin
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
-      <div className="fixed left-1/2 top-1/2 z-50 flex max-h-[90vh] w-[760px] -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg border border-border bg-white shadow-xl" data-testid="progress-dialog">
+      <div className="dialog-panel fixed left-1/2 top-1/2 z-50 flex max-h-[90vh] w-[760px] -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg border border-border bg-white shadow-xl max-w-[calc(100vw-1.5rem)]" {...dialogProps} data-testid="progress-dialog">
         <div className="border-b border-border px-5 py-4">
           <h2 className="text-base font-semibold text-slate-900">Progress invoice</h2>
           <p className="mt-0.5 text-xs text-muted-foreground">Fixed-fee billing by stage: fee × % complete − what earlier invoices already billed for that stage. The % is the one set by hand on the stage cards.</p>

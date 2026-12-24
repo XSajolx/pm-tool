@@ -7,6 +7,8 @@ import { fmtShortDate } from "../lib/format.js";
 import { useAuth } from "../lib/auth.js";
 import { fmtDuration, fmtMoney } from "../lib/format.js";
 import { cn } from "../lib/utils.js";
+import { dialogProps } from "../lib/dialog.js";
+import { useEscape } from "../lib/useEscape.js";
 
 export const PROJECT_STATUS: Record<ProjectStatus, { label: string; cls: string }> = {
   active: { label: "Active", cls: "bg-green-50 text-green-700 border-green-200" },
@@ -30,7 +32,7 @@ export function ProjectsPage() {
   });
 
   return (
-    <div className="flex h-screen flex-1 flex-col overflow-hidden">
+    <div className="flex h-dvh flex-1 flex-col overflow-hidden">
       <div className="flex items-center gap-3 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">Projects</h1>
         <label className="ml-2 flex items-center gap-1.5 text-xs text-slate-600">
@@ -162,6 +164,7 @@ function ProjectCard({ p }: { p: Project }) {
 }
 
 function NewProjectDialog({ onClose }: { onClose: () => void }) {
+  useEscape(onClose);
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [name, setName] = useState("");
@@ -210,7 +213,7 @@ function NewProjectDialog({ onClose }: { onClose: () => void }) {
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
       <form
         onSubmit={submit}
-        className="fixed left-1/2 top-1/2 z-50 w-[460px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl"
+        className="dialog-panel fixed left-1/2 top-1/2 z-50 w-[460px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)] max-md:max-h-[90dvh] max-md:overflow-y-auto" {...dialogProps}
       >
         <h2 className="text-base font-semibold text-slate-900">New project</h2>
         <p className="mt-0.5 text-xs text-muted-foreground">
