@@ -113,17 +113,17 @@ export function TimesheetPage() {
 
   return (
     <div className="flex h-dvh flex-1 flex-col overflow-hidden">
-      <div className="flex items-center gap-2 border-b border-border px-6 py-3">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">Timesheets</h1>
 
-        <div className="ml-4 flex items-center gap-1">
+        <div className="ml-4 flex flex-wrap items-center gap-1 max-md:ml-0">
           <NavBtn onClick={() => setWeekOf(new Date(weekOf.getTime() - WEEK_MS))}>‹</NavBtn>
           <button onClick={() => setWeekOf(new Date())} className="rounded-md border border-border px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-muted">
             This week
           </button>
           <NavBtn onClick={() => setWeekOf(new Date(weekOf.getTime() + WEEK_MS))}>›</NavBtn>
           {weekStart && weekEnd && (
-            <span className="ml-2 text-sm text-slate-600">
+            <span className="ml-2 whitespace-nowrap text-sm text-slate-600">
               {fmtShortUtcDate(weekStart.toISOString())} – {fmtShortUtcDate(weekEnd.toISOString())}
             </span>
           )}
@@ -186,7 +186,7 @@ export function TimesheetPage() {
           </button>
         )}
         {isAdmin && !board && (
-          <select value={forUser} onChange={(e) => setForUser(e.target.value)} className={cn("rounded-md border border-border bg-white px-2 py-1 text-xs text-slate-700", forUser ? "ml-auto" : "")}>
+          <select aria-label="Whose timesheet" value={forUser} onChange={(e) => setForUser(e.target.value)} className={cn("rounded-md border border-border bg-white px-2 py-1 text-xs text-slate-700", forUser ? "ml-auto" : "")}>
             <option value="">My timesheet</option>
             {members.map((m) => (
               <option key={m.id} value={m.id}>{m.name}</option>
@@ -216,7 +216,7 @@ export function TimesheetPage() {
         {board ? null : isLoading || !sheet ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
         ) : (
-          <div className="inline-block min-w-full overflow-hidden rounded-lg border border-border bg-white">
+          <div className="inline-block min-w-full overflow-x-auto rounded-lg border border-border bg-white">
             <table className="w-full border-collapse text-sm">
               <thead>
                 <tr className="bg-[#fbfbfa] text-xs text-muted-foreground">
@@ -440,7 +440,7 @@ function AddRowPicker({
   const sel = "rounded-md border border-border bg-white px-2 py-1 text-xs text-slate-700";
   return (
     <div className="flex flex-wrap items-center gap-2 border-t border-border px-3 py-2">
-      <select value={projectId} onChange={(e) => { setProjectId(e.target.value); setTaskId(""); }} className={sel}>
+      <select aria-label="Project for the new row" value={projectId} onChange={(e) => { setProjectId(e.target.value); setTaskId(""); }} className={sel}>
         <option value="">+ Add row for project…</option>
         {projects.map((p) => (
           <option key={p.id} value={p.id}>{p.name}</option>

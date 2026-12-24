@@ -100,7 +100,7 @@ export function DocsTab({ entityType, entityId, projectId, compact }: { entityTy
         <div className="flex flex-wrap items-center gap-1.5">
           {attaching ? (
             <>
-              <select value={pick} onChange={(e) => setPick(e.target.value)} className="max-w-[260px] rounded-md border border-border bg-white px-2 py-1 text-xs">
+              <select aria-label="Doc to attach" value={pick} onChange={(e) => setPick(e.target.value)} className="max-w-[260px] rounded-md border border-border bg-white px-2 py-1 text-xs">
                 <option value="">Choose a doc…</option>
                 {candidates.map((d) => (
                   <option key={d.id} value={d.id}>

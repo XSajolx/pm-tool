@@ -3,6 +3,7 @@
  * proposal version gets a frozen PDF). Helvetica only, A4, word-wrapped,
  * paginated. Good enough for a proposal; swap for a real renderer later.
  */
+import { pdfText } from "../../common/winansi.js";
 import type { RgbImage } from "./png.js";
 
 export interface PdfDoc {
@@ -23,14 +24,7 @@ const PAGE_H = 841.89;
 const MARGIN = 56;
 const LINE = 14;
 
-function esc(s: string) {
-  // Keep to Latin-1 so the standard font can show it; anything else becomes "?".
-  return s
-    .replace(/[^\x20-\x7E\xA0-\xFF]/g, "?")
-    .replace(/\\/g, "\\\\")
-    .replace(/\(/g, "\\(")
-    .replace(/\)/g, "\\)");
-}
+const esc = pdfText;
 
 function wrap(text: string, maxChars: number): string[] {
   const out: string[] = [];

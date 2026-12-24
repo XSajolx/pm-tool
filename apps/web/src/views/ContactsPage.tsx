@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { Fragment, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api.js";
@@ -24,7 +24,7 @@ export function ContactsPage() {
 
   return (
     <div className="flex h-dvh flex-1 flex-col overflow-hidden">
-      <div className="flex items-center gap-3 border-b border-border px-6 py-3">
+      <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">Contacts</h1>
         <input
           value={q}
@@ -56,7 +56,7 @@ export function ContactsPage() {
         {isLoading ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
         ) : contacts.length ? (
-          <div className="overflow-hidden rounded-lg border border-border bg-white">
+          <div className="overflow-x-auto rounded-lg border border-border bg-white">
             <table className="w-full text-sm">
               <thead className="bg-[#fbfbfa] text-xs text-muted-foreground">
                 <tr>
@@ -70,8 +70,8 @@ export function ContactsPage() {
               </thead>
               <tbody>
                 {contacts.map((c) => (
-                  <>
-                  <tr key={c.id} className="border-t border-border hover:bg-[#fbfbfa]">
+                  <Fragment key={c.id}>
+                  <tr className="border-t border-border hover:bg-[#fbfbfa]">
                     <td className="px-4 py-2.5">
                       <span className="font-medium text-slate-800">{c.fullName}</span>
                       {c.isPrimary && <span className="ml-2 rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700">Primary</span>}
@@ -100,7 +100,7 @@ export function ContactsPage() {
                       </td>
                     </tr>
                   )}
-                  </>
+                  </Fragment>
                 ))}
               </tbody>
             </table>

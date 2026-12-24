@@ -109,7 +109,7 @@ export function EstimatePage() {
 
   return (
     <div className="flex h-dvh flex-1 flex-col overflow-hidden">
-      <div className="flex items-center gap-3 border-b border-border px-6 py-3">
+      <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <Link to="/crm/estimates" className="text-sm text-muted-foreground hover:text-slate-700">Estimates</Link>
         <span className="text-muted-foreground">/</span>
         <h1 className="text-sm font-semibold text-slate-800">{est.number}</h1>
@@ -170,7 +170,7 @@ export function EstimatePage() {
             <CrmField label="Tax rate (%)"><input type="number" min="0" max="100" step="0.01" value={taxRate} onChange={(e) => touch(setTaxRate)(e.target.value)} disabled={!editable} className={input} /></CrmField>
           </div>
 
-          <div className="overflow-hidden rounded-lg border border-border bg-white">
+          <div className="overflow-x-auto rounded-lg border border-border bg-white">
             <table className="w-full text-sm">
               <thead className="bg-[#fbfbfa] text-xs text-muted-foreground">
                 <tr>
@@ -188,10 +188,10 @@ export function EstimatePage() {
                       <input value={it.description} onChange={(e) => setItem(idx, { description: e.target.value })} disabled={!editable} placeholder="What is being quoted" className="w-full bg-transparent px-2 py-1.5 text-sm outline-none focus:bg-indigo-50" />
                     </td>
                     <td className="px-2 py-1">
-                      <input type="number" min="0" step="0.5" value={it.quantity} onChange={(e) => setItem(idx, { quantity: Number(e.target.value) })} disabled={!editable} className="w-full bg-transparent px-2 py-1.5 text-right text-sm tabular-nums outline-none focus:bg-indigo-50" />
+                      <input type="number" aria-label={`Quantity, line ${idx + 1}`} min="0" step="0.5" value={it.quantity} onChange={(e) => setItem(idx, { quantity: Number(e.target.value) })} disabled={!editable} className="w-full bg-transparent px-2 py-1.5 text-right text-sm tabular-nums outline-none focus:bg-indigo-50" />
                     </td>
                     <td className="px-2 py-1">
-                      <input type="number" step="0.01" value={it.unitPrice} onChange={(e) => setItem(idx, { unitPrice: Number(e.target.value) })} disabled={!editable} className="w-full bg-transparent px-2 py-1.5 text-right text-sm tabular-nums outline-none focus:bg-indigo-50" />
+                      <input type="number" aria-label={`Unit price, line ${idx + 1}`} step="0.01" value={it.unitPrice} onChange={(e) => setItem(idx, { unitPrice: Number(e.target.value) })} disabled={!editable} className="w-full bg-transparent px-2 py-1.5 text-right text-sm tabular-nums outline-none focus:bg-indigo-50" />
                     </td>
                     <td className="px-4 py-1 text-right tabular-nums text-slate-800">{fmtMoney(it.quantity * it.unitPrice, est.currency)}</td>
                     {editable && (

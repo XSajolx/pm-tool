@@ -24,6 +24,7 @@ import { useEscape } from "../lib/useEscape.js";
 import { CrmField, input } from "./CompaniesPage.js";
 import { cn } from "../lib/utils.js";
 import { dialogProps } from "../lib/dialog.js";
+import { initialsOf } from "../lib/initials.js";
 
 /** Row 53: stages come from Settings → Deal stages; won/lost are marked by `kind`. */
 export const STAGE_TONE: Record<DealStageRow["kind"], string> = {
@@ -104,7 +105,7 @@ export function DealsPage() {
 
   return (
     <div className="flex h-dvh flex-1 flex-col overflow-hidden">
-      <div className="flex items-center gap-3 border-b border-border px-6 py-3">
+      <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">Deals</h1>
         <span className="text-xs text-muted-foreground">
           Open pipeline <span className="font-medium text-slate-700">{fmtMoney(openTotal)}</span> · weighted{" "}
@@ -193,7 +194,7 @@ function DealCard({ deal, onOpen }: { deal: Deal; onOpen: () => void }) {
 }
 
 function CardBody({ deal, dragging }: { deal: Deal; dragging?: boolean }) {
-  const initials = (deal.owner?.name ?? "?").split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase();
+  const initials = initialsOf(deal.owner?.name);
   return (
     <div className={cn("cursor-grab rounded-md border border-border bg-white p-2.5 shadow-sm transition hover:border-indigo-300", dragging && "rotate-1 shadow-lg")}>
       <p className="truncate text-sm font-medium text-slate-800">{deal.title}</p>

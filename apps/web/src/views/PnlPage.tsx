@@ -67,7 +67,7 @@ export function PnlPage() {
             <input type="date" value={range.to} onChange={(e) => setRange((r) => ({ ...r, to: e.target.value }))} className="rounded border border-border px-1.5 py-1" />
           </div>
         )}
-        <select value={range.granularity} onChange={(e) => setRange((r) => ({ ...r, granularity: e.target.value as PnlGranularity }))} className="rounded-md border border-border px-2 py-1 text-xs">
+        <select aria-label="Group by period" value={range.granularity} onChange={(e) => setRange((r) => ({ ...r, granularity: e.target.value as PnlGranularity }))} className="rounded-md border border-border px-2 py-1 text-xs">
           <option value="month">By month</option>
           <option value="quarter">By quarter</option>
           <option value="year">By year</option>

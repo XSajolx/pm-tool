@@ -33,7 +33,7 @@ export function ProjectsPage() {
 
   return (
     <div className="flex h-dvh flex-1 flex-col overflow-hidden">
-      <div className="flex items-center gap-3 border-b border-border px-6 py-3">
+      <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">Projects</h1>
         <label className="ml-2 flex items-center gap-1.5 text-xs text-slate-600">
           <input

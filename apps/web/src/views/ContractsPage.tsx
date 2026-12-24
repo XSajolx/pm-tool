@@ -35,7 +35,7 @@ export function ContractsPage() {
 
   return (
     <div className="flex h-dvh flex-1 flex-col overflow-hidden">
-      <div className="flex items-center gap-3 border-b border-border px-6 py-3">
+      <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">Contracts</h1>
         <span className="text-xs text-muted-foreground">
           <span className="font-medium text-slate-700">{awaiting}</span> awaiting signature · <span className="font-medium text-slate-700">{signed}</span> signed
@@ -59,7 +59,7 @@ export function ContractsPage() {
         {isLoading ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
         ) : contracts.length ? (
-          <div className="overflow-hidden rounded-lg border border-border bg-white">
+          <div className="overflow-x-auto rounded-lg border border-border bg-white">
             <table className="w-full text-sm">
               <thead className="bg-[#fbfbfa] text-xs text-muted-foreground">
                 <tr>

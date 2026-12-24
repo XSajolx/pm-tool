@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type TimesheetBoard as Board } from "../lib/api.js";
 import { fmtHours } from "../lib/format.js";
 import { cn } from "../lib/utils.js";
+import { initialsOf } from "../lib/initials.js";
 
 const STATUS: Record<Board["people"][number]["status"], { label: string; cls: string }> = {
   not_started: { label: "Not started", cls: "bg-slate-100 text-slate-600" },
@@ -61,7 +62,7 @@ export function TimesheetBoard({ weekIso, onOpen }: { weekIso: string; onOpen: (
           </button>
         )}
       </div>
-      <div className="overflow-hidden rounded-lg border border-border bg-white">
+      <div className="overflow-x-auto rounded-lg border border-border bg-white">
         <table className="w-full text-sm">
           <thead className="bg-[#fbfbfa] text-xs text-muted-foreground">
             <tr>
@@ -81,7 +82,7 @@ export function TimesheetBoard({ weekIso, onOpen }: { weekIso: string; onOpen: (
                   <td className="px-3 py-2">
                     <button type="button" onClick={() => onOpen(p.userId)} className="flex items-center gap-2 text-left hover:underline">
                       <span className="flex h-7 w-7 items-center justify-center rounded-full bg-indigo-100 text-[10px] font-semibold text-indigo-700">
-                        {p.name.split(" ").map((x) => x[0]).slice(0, 2).join("").toUpperCase()}
+                        {initialsOf(p.name)}
                       </span>
                       <span>
                         <span className="block text-slate-800">{p.name}</span>

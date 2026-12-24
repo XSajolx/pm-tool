@@ -38,7 +38,7 @@ export function ExpenseCategorySettings({ canEdit }: { canEdit: boolean }) {
       {isLoading ? (
         <p className="mt-4 text-sm text-muted-foreground">Loading…</p>
       ) : (
-        <div className="mt-4 overflow-hidden rounded-lg border border-border bg-white">
+        <div className="mt-4 overflow-x-auto rounded-lg border border-border bg-white">
           <table className="w-full text-sm">
             <thead className="bg-[#fbfbfa] text-xs text-muted-foreground">
               <tr>

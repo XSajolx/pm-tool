@@ -26,6 +26,7 @@ import type { Priority } from "../lib/api.js";
 import { localToday } from "../lib/format.js";
 import { dialogProps } from "../lib/dialog.js";
 import { useEscape } from "../lib/useEscape.js";
+import { initialsOf } from "../lib/initials.js";
 
 /**
  * Workspace settings. Sections are added as the roadmap lands; each one is a
@@ -1310,7 +1311,7 @@ function PeopleSettings({ canEdit }: { canEdit: boolean }) {
       {canEdit && <InviteForm />}
       {canEdit && <PendingInvitations />}
 
-      <div className="mt-6 overflow-hidden rounded-lg border border-border bg-white">
+      <div className="mt-6 overflow-x-auto rounded-lg border border-border bg-white">
         <table className="w-full text-sm">
           <thead className="bg-[#fbfbfa] text-xs text-muted-foreground">
             <tr>
@@ -1325,7 +1326,7 @@ function PeopleSettings({ canEdit }: { canEdit: boolean }) {
                 <td className="px-3 py-2">
                   <div className="flex items-center gap-2.5">
                     <span className="flex h-7 w-7 items-center justify-center rounded-full bg-indigo-100 text-[10px] font-semibold text-indigo-700">
-                      {m.name.split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase()}
+                      {initialsOf(m.name)}
                     </span>
                     <div className="min-w-0">
                       <p className="truncate text-slate-800">

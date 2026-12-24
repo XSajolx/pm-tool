@@ -11,7 +11,9 @@ const BUCKET_COLOR: Record<string, string> = { profit: "#1baf7a", owner_pay: "#2
 export function FinanceDashboard() {
   const { role } = useAuth();
   const admin = role === "owner" || role === "admin";
-  const { data } = useQuery({ queryKey: ["finance-dashboard"], queryFn: api.getFinanceDashboard, enabled: admin });
+  const { data, isLoading } = useQuery({ queryKey: ["finance-dashboard"], queryFn: api.getFinanceDashboard, enabled: admin });
+  // Hold the section's space while it loads, so the panels below don't jump down.
+  if (admin && isLoading) return <section className="mt-6 min-h-[680px] lg:min-h-[290px]" aria-busy="true" />;
   if (!admin || !data) return null;
   const c = data.currency;
   return (

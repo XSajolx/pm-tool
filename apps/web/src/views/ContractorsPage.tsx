@@ -39,7 +39,7 @@ export function ContractorsPage() {
         {isLoading ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
         ) : rows.length ? (
-          <div className="overflow-hidden rounded-lg border border-border bg-white">
+          <div className="overflow-x-auto rounded-lg border border-border bg-white">
             <table className="w-full text-sm">
               <thead className="bg-[#fbfbfa] text-xs text-muted-foreground">
                 <tr>

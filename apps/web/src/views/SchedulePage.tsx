@@ -207,7 +207,7 @@ export function SchedulePage() {
               <CrmField label="Tax rate (%)"><input type="number" min="0" max="100" step="0.01" value={taxRate} onChange={(e) => touch(setTaxRate)(e.target.value)} className={input} /></CrmField>
             </div>
 
-            <div className="overflow-hidden rounded-lg border border-border bg-white">
+            <div className="overflow-x-auto rounded-lg border border-border bg-white">
               <table className="w-full text-sm">
                 <thead className="bg-[#fbfbfa] text-xs text-muted-foreground">
                   <tr>

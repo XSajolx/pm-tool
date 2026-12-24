@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, type SearchHit } from "../lib/api.js";
 import { cn } from "../lib/utils.js";
 import { dialogProps } from "../lib/dialog.js";
+import { createPortal } from "react-dom";
 
 /**
  * Row 123: one box for everything. Ctrl/⌘+K opens it anywhere; results are
@@ -14,6 +15,7 @@ const ICON: Record<string, string> = { task: "☐", project: "▣", document: "�
 export function useGlobalSearchShortcut(open: () => void) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return; // another copy of the sidebar already answered
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         open();
@@ -53,13 +55,16 @@ export function GlobalSearch({ onClose }: { onClose: () => void }) {
     if (e.key === "ArrowDown") { e.preventDefault(); setCursor((c) => Math.min(flat.length - 1, c + 1)); }
     else if (e.key === "ArrowUp") { e.preventDefault(); setCursor((c) => Math.max(0, c - 1)); }
     else if (e.key === "Enter" && flat[cursor]) { e.preventDefault(); go(flat[cursor]!); }
-    else if (e.key === "Escape") onClose();
   };
 
   let index = -1;
-  return (
+  // Rendered in <body>: the sidebar that opens this is hidden on narrow windows and would hide it too.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/40 px-4 pt-[12vh]" onClick={onClose} data-testid="global-search">
-      <div {...dialogProps} aria-label="Find anything" className="w-full max-w-2xl overflow-hidden rounded-xl border border-border bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+      <div {...dialogProps} aria-label="Find anything" onKeyDown={(e) => {
+        // Only this dialog closes: without the stop, a form open underneath would close too and lose its text.
+        if (e.key === "Escape") { e.stopPropagation(); onClose(); }
+      }} className="w-full max-w-2xl overflow-hidden rounded-xl border border-border bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-2 border-b border-border px-4">
           <span className="text-slate-400">⌕</span>
           <input
@@ -111,6 +116,7 @@ export function GlobalSearch({ onClose }: { onClose: () => void }) {
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -79,13 +79,13 @@ export function ProjectPage() {
 
   return (
     <div className="flex h-dvh flex-1 flex-col overflow-hidden">
-      <div className="flex items-center gap-3 border-b border-border px-6 py-3">
+      <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <Link to="/projects" className="text-sm text-muted-foreground hover:text-slate-700">
           Projects
         </Link>
         <span className="text-muted-foreground">/</span>
-        <span className="h-3 w-3 rounded-full" style={{ background: project.color }} />
-        <h1 className="text-sm font-semibold text-slate-800">{project.name}</h1>
+        <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: project.color }} />
+        <h1 className="min-w-0 text-sm font-semibold text-slate-800">{project.name}</h1>
         <FollowButton entityType="project" entityId={project.id} compact />
         <MuteButton entityType="project" entityId={project.id} compact />
         {project.company ? (
@@ -106,9 +106,10 @@ export function ProjectPage() {
           </span>
         )}
 
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-2 max-md:ml-0">
           {canManage ? (
             <select
+              aria-label="Project status"
               value={project.status}
               onChange={(e) => setStatus.mutate(e.target.value as ProjectStatus)}
               className={cn("rounded-full border px-2.5 py-1 text-xs font-medium", status.cls)}

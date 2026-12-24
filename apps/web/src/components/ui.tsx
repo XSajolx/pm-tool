@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { Member, Priority } from "../lib/api.js";
 import { cn } from "../lib/utils.js";
+import { initialsOf } from "../lib/initials.js";
 
 /** Row 107: the palette an admin can pick from. Literal class names so Tailwind keeps them. */
 export const PRIORITY_PALETTE: Record<string, { color: string; text: string; swatch: string }> = {
@@ -46,12 +47,7 @@ export function applyPriorityConfig(cfg: PriorityConfig | null | undefined) {
 }
 
 export function Avatar({ user, size = 22 }: { user: Member; size?: number }) {
-  const initials = user.name
-    .split(" ")
-    .map((p) => p[0])
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
+  const initials = initialsOf(user.name);
   return (
     <span
       className="inline-flex shrink-0 items-center justify-center rounded-full border border-white bg-indigo-100 font-medium text-indigo-700"

@@ -47,7 +47,7 @@ export function InvoicesPage() {
 
   return (
     <div className="flex h-dvh flex-1 flex-col overflow-hidden">
-      <div className="flex items-center gap-3 border-b border-border px-6 py-3">
+      <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">Invoices</h1>
         <Link to="/finance/recurring" className="text-xs text-muted-foreground hover:text-indigo-700">
           ↻ {scheduleTotals?.active ?? 0} recurring active{scheduleTotals?.nextRunAt ? ` · next ${fmtShortDate(scheduleTotals.nextRunAt)}` : ""}
@@ -83,7 +83,7 @@ export function InvoicesPage() {
         {isLoading ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
         ) : invoices.length ? (
-          <div className="overflow-hidden rounded-lg border border-border bg-white">
+          <div className="overflow-x-auto rounded-lg border border-border bg-white">
             <table className="w-full text-sm">
               <thead className="bg-[#fbfbfa] text-xs text-muted-foreground">
                 <tr>

@@ -5,16 +5,21 @@
  */
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
-const open: { panel: HTMLElement; opener: HTMLElement | null }[] = [];
+/** Open panels, topmost last. `last` is the field last focused inside, where focus returns when a dialog above it closes. */
+const open: { panel: HTMLElement; opener: HTMLElement | null; last?: HTMLElement }[] = [];
+const topPanel = () => [...open].reverse().find((o) => o.panel.getClientRects().length > 0);
 /** The last focused element outside any dialog. `autoFocus` runs before the ref below, so the opener is tracked here. */
 let lastOutside: HTMLElement | null = null;
 document.addEventListener("focusin", (e) => {
   const t = e.target as HTMLElement;
-  if (!t.closest('[role="dialog"]')) lastOutside = t;
+  const panel = t.closest('[role="dialog"]');
+  if (!panel) return void (lastOutside = t);
+  const entry = open.find((o) => o.panel === panel);
+  if (entry) entry.last = t;
 });
 
 document.addEventListener("keydown", (e) => {
-  const panel = open[open.length - 1]?.panel;
+  const panel = topPanel()?.panel;
   if (e.key !== "Tab" || !panel) return;
   const items = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null);
   const first = items[0];
@@ -31,10 +36,13 @@ document.addEventListener("keydown", (e) => {
 /** Must stay one stable function: React calls it once with the node and once with null. */
 function dialogRef(panel: HTMLElement | null) {
   if (panel) {
-    open.push({ panel, opener: lastOutside });
+    const below = topPanel();
+    const entry: (typeof open)[number] = { panel, opener: below ? (below.last ?? below.panel) : lastOutside };
+    open.push(entry);
     const heading = panel.querySelector("h1,h2,h3")?.textContent?.trim();
     if (heading && !panel.hasAttribute("aria-label")) panel.setAttribute("aria-label", heading);
     if (!panel.contains(document.activeElement)) panel.focus({ preventScroll: true });
+    entry.last = document.activeElement as HTMLElement; // autoFocus has already run
     return;
   }
   // Drop every panel React has removed. Only hand focus back if closing the dialog left it nowhere.

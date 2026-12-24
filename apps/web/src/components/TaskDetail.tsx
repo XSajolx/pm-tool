@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useRef, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { api, type Member, type Priority, type Status } from "../lib/api.js";
@@ -60,12 +60,22 @@ export function TaskDetail({ taskId, listId, spaceId, statuses, members, onClose
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  useEffect(() => {
+  // Before paint, so the title box opens at its final height.
+  useLayoutEffect(() => {
     if (task) {
       setTitle(task.title);
       setDescription(task.description ?? "");
     }
   }, [task]);
+
+  // The whole title stays readable: the box grows with the text.
+  const titleRef = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = titleRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [title, task]);
 
   const save = useMutation({
     mutationFn: (patch: Parameters<typeof api.updateTask>[1]) => api.updateTask(taskId, patch),
@@ -107,7 +117,7 @@ export function TaskDetail({ taskId, listId, spaceId, statuses, members, onClose
               Delete
             </button>
           )}
-          <button onClick={onClose} className="rounded p-1 text-slate-400 hover:bg-muted">
+          <button onClick={onClose} aria-label="Close task" className="rounded p-1 text-slate-400 hover:bg-muted">
             <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none">
               <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2" />
             </svg>
@@ -121,18 +131,20 @@ export function TaskDetail({ taskId, listId, spaceId, statuses, members, onClose
             {/* Title */}
             <div className="px-5 pb-2 pt-4">
               <textarea
+                ref={titleRef}
+                aria-label="Task title"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 onBlur={() => title !== task.title && save.mutate({ title })}
                 rows={1}
-                className="w-full resize-none text-lg font-semibold text-slate-900 outline-none"
+                className="w-full resize-none overflow-hidden text-lg font-semibold text-slate-900 outline-none"
               />
             </div>
 
             {/* Field grid */}
             <div className="space-y-3 px-5 py-3">
               <Field label="Status">
-                <select
+                <select aria-label="Task status"
                   value={task.statusId ?? ""}
                   onChange={(e) => save.mutate({ statusId: e.target.value })}
                   className="rounded-md border border-border bg-white px-2 py-1 text-sm outline-none focus:ring-2 focus:ring-indigo-500/30"
@@ -146,7 +158,7 @@ export function TaskDetail({ taskId, listId, spaceId, statuses, members, onClose
               </Field>
 
               <Field label="Priority">
-                <select
+                <select aria-label="Task priority"
                   value={task.priority ?? ""}
                   onChange={(e) => save.mutate({ priority: e.target.value as Priority })}
                   className="rounded-md border border-border bg-white px-2 py-1 text-sm outline-none focus:ring-2 focus:ring-indigo-500/30"
@@ -161,14 +173,14 @@ export function TaskDetail({ taskId, listId, spaceId, statuses, members, onClose
               </Field>
 
               <Field label="Start date">
-                <DateInput
+                <DateInput label="Start date"
                   value={task.startDate}
                   onChange={(iso) => save.mutate({ startDate: iso })}
                 />
               </Field>
 
               <Field label="Due date">
-                <DateInput
+                <DateInput label="Due date"
                   value={task.dueDate}
                   onChange={(iso) => save.mutate({ dueDate: iso })}
                 />
@@ -230,7 +242,7 @@ export function TaskDetail({ taskId, listId, spaceId, statuses, members, onClose
                     );
                     if (!unassigned.length) return null;
                     return (
-                      <select
+                      <select aria-label="Add an assignee"
                         value=""
                         onChange={(e) => e.target.value && addAssignee.mutate(e.target.value)}
                         className="rounded-full border border-dashed border-border px-2 py-0.5 text-xs text-slate-500 outline-none"
@@ -299,11 +311,12 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 /** Date picker that can also clear the value (sends null). Dates are stored as UTC midnight. */
-function DateInput({ value, onChange }: { value: string | null; onChange: (iso: string | null) => void }) {
+function DateInput({ label, value, onChange }: { label: string; value: string | null; onChange: (iso: string | null) => void }) {
   return (
     <div className="flex items-center gap-1.5">
       <input
         type="date"
+        aria-label={label}
         value={value ? value.slice(0, 10) : ""}
         onChange={(e) => onChange(e.target.value ? new Date(e.target.value + "T00:00:00Z").toISOString() : null)}
         className="rounded-md border border-border bg-white px-2 py-1 text-sm outline-none focus:ring-2 focus:ring-indigo-500/30"
@@ -404,7 +417,7 @@ function RepeatField({
   if (isSubtask) return <span className="text-xs text-muted-foreground">Subtasks follow their parent</span>;
   return (
     <div className="flex items-center gap-1.5">
-      <select
+      <select aria-label="Repeat"
         value={recurrence ?? ""}
         onChange={(e) => onChange((e.target.value || null) as "daily" | "weekly" | "monthly" | null, interval)}
         className="rounded-md border border-border bg-white px-2 py-1 text-sm outline-none focus:ring-2 focus:ring-indigo-500/30"

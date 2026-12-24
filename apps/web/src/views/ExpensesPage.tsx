@@ -61,7 +61,7 @@ export function ExpensesPage() {
       <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">{admin ? "Expenses" : "My expenses"}</h1>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search vendor or note…" className="w-56 rounded-md border border-border px-2.5 py-1 text-xs outline-none focus:border-indigo-500" />
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-2 max-md:ml-0">
           <Link to="/expense" className="rounded-md border border-border px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-muted md:hidden">📷 Quick entry</Link>
           {admin && <button onClick={() => setPanel(panel === "rules" ? null : "rules")} className={cn("rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted", panel === "rules" ? "bg-indigo-50 text-indigo-700" : "text-slate-700")}>Rules</button>}
           {admin && <button onClick={() => setPanel(panel === "imports" ? null : "imports")} className={cn("rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted", panel === "imports" ? "bg-indigo-50 text-indigo-700" : "text-slate-700")}>Imports</button>}
@@ -95,7 +95,7 @@ export function ExpensesPage() {
         {isLoading ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
         ) : expenses.length ? (
-          <div className="overflow-hidden rounded-lg border border-border bg-white">
+          <div className="overflow-x-auto rounded-lg border border-border bg-white">
             <table className="w-full text-sm">
               <thead className="bg-[#fbfbfa] text-xs text-muted-foreground">
                 <tr>
@@ -149,6 +149,7 @@ export function ExpensesPage() {
                       </td>
                       <td className="px-3 py-1.5">
                         <select
+                          aria-label={`Category for ${e.vendor}`}
                           value={e.category ?? ""}
                           onChange={(ev) => {
                             const category = ev.target.value || null;
@@ -162,13 +163,13 @@ export function ExpensesPage() {
                         </select>
                       </td>
                       <td className="px-3 py-1.5">
-                        <select value={e.projectId ?? ""} onChange={(ev) => update.mutate({ id: e.id, body: { projectId: ev.target.value || null } })} disabled={locked} className="w-40 rounded border border-border px-1.5 py-1 text-xs disabled:opacity-60">
+                        <select aria-label={`Project for ${e.vendor}`} value={e.projectId ?? ""} onChange={(ev) => update.mutate({ id: e.id, body: { projectId: ev.target.value || null } })} disabled={locked} className="w-40 rounded border border-border px-1.5 py-1 text-xs disabled:opacity-60">
                           <option value="">—</option>
                           {projects.filter((p) => p.kind !== "internal").map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                         </select>
                       </td>
-                      <td className="px-3 py-1.5 text-center"><input type="checkbox" checked={e.billable} disabled={locked || approved} onChange={(ev) => update.mutate({ id: e.id, body: { billable: ev.target.checked } })} /></td>
-                      <td className="px-3 py-1.5 text-center"><input type="checkbox" checked={e.personal} disabled={locked || approved} onChange={(ev) => update.mutate({ id: e.id, body: { personal: ev.target.checked } })} /></td>
+                      <td className="px-3 py-1.5 text-center"><input type="checkbox" aria-label={`Bill ${e.vendor} to the client`} checked={e.billable} disabled={locked || approved} onChange={(ev) => update.mutate({ id: e.id, body: { billable: ev.target.checked } })} /></td>
+                      <td className="px-3 py-1.5 text-center"><input type="checkbox" aria-label={`${e.vendor} is personal`} checked={e.personal} disabled={locked || approved} onChange={(ev) => update.mutate({ id: e.id, body: { personal: ev.target.checked } })} /></td>
                       <td className={cn("px-3 py-1.5 text-right tabular-nums", e.kind === "refund" ? "text-emerald-700" : "text-slate-800")}>{e.kind === "refund" ? "+" : ""}{fmtMoney(e.amount, e.currency)}</td>
                       <td className="whitespace-nowrap px-2 text-center text-[11px]">
                         {e.approvalStatus === "pending" && admin && (

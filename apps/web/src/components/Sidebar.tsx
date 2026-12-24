@@ -13,6 +13,7 @@ import { useDismiss } from "../lib/useDismiss.js";
 import { applyPriorityConfig } from "./ui.js";
 import { applyBranding } from "../lib/brand.js";
 import { roleLabel } from "../lib/roles.js";
+import { initialsOf } from "../lib/initials.js";
 
 export function Sidebar() {
   const { data: spaces = [] } = useQuery({ queryKey: ["spaces"], queryFn: api.getSpaces });
@@ -89,12 +90,7 @@ export function Sidebar() {
   const [inviteDialog, setInviteDialog] = useState(false);
 
   const activeOrg = memberships.find((m) => m.organizationId === activeOrgId)?.organization;
-  const initials = (user?.name ?? "?")
-    .split(" ")
-    .map((p) => p[0])
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
+  const initials = initialsOf(user?.name);
 
   return (
     <aside className="flex h-dvh w-60 shrink-0 flex-col overflow-hidden border-r border-border bg-[#fbfbfa]">

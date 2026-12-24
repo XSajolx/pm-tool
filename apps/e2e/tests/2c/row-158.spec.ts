@@ -399,8 +399,8 @@ test("TC-158-08 Countersign completes the contract, stores PDF and notifies", as
   expect(afterText).toContain("/s/ Kim Min-jun");
   expect(afterText).toContain("/s/ Sadiqul Sakif");
   expect(afterText).toContain("countersigned: Sadiqul Sakif signed for the company (typed)");
-  // the PDF writer keeps to Latin-1: the event text's em dash prints as "?" (T13)
-  expect(afterText).toContain("completed: All parties signed ? contract executed");
+  // the em dash is written at its WinAnsi code (0x97)
+  expect(afterText).toMatch(/completed: All parties signed [\x97\u2014] contract executed/);
   expect(afterText).toContain("Audit trail");
   expect(afterText, "no unsigned line is left").not.toContain("(not yet signed)");
   expect(afterText).toContain("Executed ");

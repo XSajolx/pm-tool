@@ -47,7 +47,7 @@ export function ResourcingPage() {
         <span className="text-xs text-muted-foreground">Planned hours per stage vs hours available, {weeks} weeks</span>
         {overCount > 0 && <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-medium text-red-700" data-testid="over-count">{overCount} over-allocated week{overCount === 1 ? "" : "s"}</span>}
         <div className="ml-auto flex flex-wrap items-center gap-1">
-          <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className="rounded-md border border-border bg-white px-2 py-1 text-xs" title="Planned vs logged for one project (row 149)">
+          <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className="w-44 max-w-full rounded-md border border-border bg-white px-2 py-1 text-xs" title="Planned vs logged for one project (row 149)">
             <option value="">All projects</option>
             {board?.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
@@ -71,7 +71,7 @@ export function ResourcingPage() {
           <PlanVsLogged projectId={projectId} from={fromIso} weeks={weeks} />
         ) : (
           <>
-            <div className="inline-block min-w-full overflow-hidden rounded-lg border border-border bg-white">
+            <div className="inline-block min-w-full overflow-x-auto rounded-lg border border-border bg-white">
               <table className="w-full border-collapse text-sm">
                 <thead>
                   <tr className="bg-[#fbfbfa] text-xs text-muted-foreground">
@@ -300,7 +300,7 @@ function PlanVsLogged({ projectId, from, weeks }: { projectId: string; from: str
           ))}
         </span>
       </div>
-      <div className="inline-block min-w-full overflow-hidden rounded-lg border border-border bg-white">
+      <div className="inline-block min-w-full overflow-x-auto rounded-lg border border-border bg-white">
         <table className="w-full border-collapse text-xs">
           <thead>
             <tr className="bg-[#fbfbfa] text-muted-foreground">

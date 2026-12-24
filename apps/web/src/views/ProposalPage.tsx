@@ -50,7 +50,7 @@ export function ProposalPage() {
 
   return (
     <div className="flex h-dvh flex-1 flex-col overflow-hidden">
-      <div className="flex items-center gap-3 border-b border-border px-6 py-3">
+      <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <Link to="/crm/proposals" className="text-sm text-muted-foreground hover:text-slate-700">Proposals</Link>
         <span className="text-muted-foreground">/</span>
         <span className="text-xs font-medium text-indigo-600">{p.number}</span>

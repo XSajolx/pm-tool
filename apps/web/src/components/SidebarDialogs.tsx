@@ -6,6 +6,7 @@ import { api } from "../lib/api.js";
 import { cn } from "../lib/utils.js";
 import { useEscape } from "../lib/useEscape.js";
 import { dialogProps } from "../lib/dialog.js";
+import { initialsOf } from "../lib/initials.js";
 
 const COLORS = ["#6366f1", "#0ea5e9", "#22c55e", "#f59e0b", "#ef4444", "#a855f7", "#14b8a6"];
 const input =
@@ -114,7 +115,7 @@ export function InviteDialog({ onClose }: { onClose: () => void }) {
         {members.map((m) => (
           <li key={m.id} className="flex items-center gap-3 px-3 py-2">
             <span className="flex h-7 w-7 items-center justify-center rounded-full bg-indigo-100 text-[10px] font-semibold text-indigo-700">
-              {m.name.split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase()}
+              {initialsOf(m.name)}
             </span>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm text-slate-800">

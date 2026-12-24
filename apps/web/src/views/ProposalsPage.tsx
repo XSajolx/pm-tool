@@ -22,7 +22,7 @@ export function ProposalsPage() {
   const { data: proposals = [], isLoading } = useQuery({ queryKey: ["proposals"], queryFn: () => api.getProposals() });
   return (
     <div className="flex h-dvh flex-1 flex-col overflow-hidden">
-      <div className="flex items-center gap-3 border-b border-border px-6 py-3">
+      <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">Proposals</h1>
         <Link to="/settings" className="ml-auto text-xs text-muted-foreground hover:text-indigo-700" title="Edit proposal templates in Settings">
           ⚙ Templates
@@ -35,7 +35,7 @@ export function ProposalsPage() {
         {isLoading ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
         ) : proposals.length ? (
-          <div className="overflow-hidden rounded-lg border border-border bg-white">
+          <div className="overflow-x-auto rounded-lg border border-border bg-white">
             <table className="w-full text-sm">
               <thead className="bg-[#fbfbfa] text-xs text-muted-foreground">
                 <tr>

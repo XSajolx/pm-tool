@@ -1,3 +1,4 @@
+import { pdfText } from "../../common/winansi.js";
 /**
  * Row 156: the invoice as a PDF. Same dependency-free writer as the proposal
  * PDF, but laid out as a document with columns: brand band, bill-to block,
@@ -29,13 +30,7 @@ const PAGE_H = 841.89;
 const M = 50;
 const LINE = 14;
 
-function esc(s: string) {
-  return s
-    .replace(/[^\x20-\x7E\xA0-\xFF]/g, "?")
-    .replace(/\\/g, "\\\\")
-    .replace(/\(/g, "\\(")
-    .replace(/\)/g, "\\)");
-}
+const esc = pdfText;
 
 /** Rough Helvetica advance: ~0.52em per glyph. Good enough to right-align a number column. */
 function width(s: string, size: number) {

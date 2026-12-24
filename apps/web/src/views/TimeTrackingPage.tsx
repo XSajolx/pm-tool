@@ -40,7 +40,7 @@ export function TimeTrackingPage() {
 
   return (
     <div className="flex h-dvh flex-1 flex-col overflow-hidden">
-      <div className="flex items-center gap-3 border-b border-border px-6 py-3">
+      <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">Time Tracking</h1>
         <span className="text-xs text-muted-foreground">Last {DAYS_BACK} days</span>
         <span className="ml-auto text-sm tabular-nums text-slate-700">
@@ -183,7 +183,7 @@ function ManualEntryForm() {
 
   return (
     <form onSubmit={submit} className="flex flex-wrap items-center gap-2 border-b border-border bg-[#fbfbfa] px-6 py-2.5">
-      <select
+      <select aria-label="Project"
         value={projectId}
         onChange={(e) => {
           setProjectId(e.target.value);

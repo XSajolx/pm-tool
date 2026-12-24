@@ -20,6 +20,7 @@ import { cn } from "../lib/utils.js";
 import { QuietHoursForm } from "../components/QuietHoursForm.js";
 import { useToggleMute } from "../components/MuteButton.js";
 import { useToggleFollow } from "../components/FollowButton.js";
+import { initialsOf } from "../lib/initials.js";
 
 type Section = "inbox" | "replies" | "assigned" | "mytasks";
 type RowFilter = "all" | "unread" | "important";
@@ -95,10 +96,10 @@ export function HomePage() {
   });
 
   return (
-    <div className="flex h-dvh flex-1 overflow-hidden bg-white">
-      {/* Sub-navigation */}
-      <nav className="flex w-56 shrink-0 flex-col border-r border-border bg-[#fbfbfa] px-2 py-3">
-        <p className="mb-2 px-2 text-sm font-semibold text-slate-800">Home</p>
+    <div className="flex h-dvh min-w-0 flex-1 overflow-hidden bg-white max-md:flex-col max-md:[&>div]:min-h-0">
+      {/* Sub-navigation: a column on desktop, a scrolling strip on phones. */}
+      <nav className="flex w-56 shrink-0 flex-col border-r border-border bg-[#fbfbfa] px-2 py-3 max-md:w-full max-md:flex-row max-md:gap-1 max-md:overflow-x-auto max-md:border-b max-md:border-r-0 max-md:py-2">
+        <p className="mb-2 px-2 max-md:hidden text-sm font-semibold text-slate-800">Home</p>
         <SubNavItem
           active={section === "inbox"}
           onClick={() => setSection("inbox")}
@@ -127,12 +128,14 @@ export function HomePage() {
           icon={<path d="M9 11l3 3L22 4M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />}
         />
 
-        <p className="mb-1 mt-4 px-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+        <p className="mb-1 mt-4 px-2 max-md:hidden text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
           More
         </p>
-        <MoreLink to="/chat" label="Chat activity" />
-        <MoreLink to="/chat" label="All channels" />
-        <MoreLink to="/" label="All spaces" />
+        <div className="max-md:hidden">
+          <MoreLink to="/chat" label="Chat activity" />
+          <MoreLink to="/chat" label="All channels" />
+          <MoreLink to="/" label="All spaces" />
+        </div>
       </nav>
 
       {/* Section */}
@@ -170,7 +173,7 @@ function InboxSection() {
 
   return (
     <div className="flex min-w-0 flex-1 flex-col">
-      <div className="flex border-b border-border px-4">
+      <div className="flex border-b border-border px-4 max-md:overflow-x-auto max-md:[&>button]:shrink-0">
         {TABS.map((t) => (
           <button
             key={t.key}
@@ -285,6 +288,7 @@ function NotificationList({
     <>
       <div className="flex items-center gap-2 border-b border-border px-6 py-2">
         <select
+          aria-label="Show"
           value={filter}
           onChange={(e) => setFilter(e.target.value as RowFilter)}
           className="rounded-md border border-border bg-white px-2 py-1 text-xs text-slate-700"
@@ -429,12 +433,7 @@ function NotificationRow({
   onRestore: () => void;
 }) {
   const unread = !n.readAt && !parked;
-  const initials = (n.triggeredBy?.name ?? "?")
-    .split(" ")
-    .map((p) => p[0])
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
+  const initials = initialsOf(n.triggeredBy?.name);
 
   return (
     <li
@@ -1055,7 +1054,7 @@ function SubNavItem({
     <button
       onClick={onClick}
       className={cn(
-        "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-sm transition",
+        "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-sm transition max-md:w-auto max-md:shrink-0 max-md:whitespace-nowrap",
         active
           ? "bg-indigo-50 font-medium text-indigo-700"
           : "text-slate-600 hover:bg-muted",

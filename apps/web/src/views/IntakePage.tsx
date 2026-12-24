@@ -85,7 +85,7 @@ export function IntakePage() {
 
   return (
     <div className="flex h-dvh flex-1 flex-col bg-white">
-      <header className="flex items-center gap-3 border-b border-border px-6 py-3">
+      <header className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">Intake</h1>
         <span className="text-xs text-muted-foreground">
           Suggestions and feedback waiting to be triaged

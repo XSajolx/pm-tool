@@ -119,7 +119,8 @@ function Protected() {
         {menuOpen && (
           <div className="fixed inset-0 z-40 md:hidden">
             <div className="absolute inset-0 bg-black/30" onClick={() => setMenuOpen(false)} />
-            <div className="absolute inset-y-0 left-0 shadow-xl" onClick={() => setMenuOpen(false)}>
+            {/* Following a link closes the drawer; its menus and dialogs need it to stay. */}
+            <div className="absolute inset-y-0 left-0 shadow-xl" onClick={(e) => (e.target as Element).closest("a") && setMenuOpen(false)}>
               <Sidebar />
             </div>
           </div>
@@ -196,6 +197,19 @@ function Splash() {
 /** While a page's chunk loads. Hidden for the first moment (index.css) so fast loads don't flash text. */
 function PagePending() {
   return <div className="page-pending flex min-h-0 flex-1 items-center justify-center text-sm text-muted-foreground">Loading…</div>;
+}
+
+/** A page that could not load (usually a dropped connection while its chunk downloads) or that crashed. */
+function PageError() {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+      <p className="text-sm font-semibold text-slate-800">This page didn't load</p>
+      <p className="max-w-sm text-sm text-muted-foreground">Check your connection, then reload. Anything you already saved is safe.</p>
+      <button type="button" onClick={() => window.location.reload()} className="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700">
+        Reload
+      </button>
+    </div>
+  );
 }
 
 const rootRoute = createRootRoute({ component: Protected, notFoundComponent: () => <NotFound /> });
@@ -386,6 +400,7 @@ const router = createRouter({
   // Hovering or focusing a link fetches its page chunk, so the click itself feels instant.
   defaultPreload: "intent",
   defaultPendingComponent: PagePending,
+  defaultErrorComponent: PageError,
 });
 
 declare module "@tanstack/react-router" {

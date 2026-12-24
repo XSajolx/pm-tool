@@ -184,7 +184,7 @@ export function WorkspacePage() {
       </div>
 
       {/* Toolbar */}
-      <div className="flex items-center gap-1 border-b border-border px-4 py-1.5">
+      <div className="flex flex-wrap items-center gap-1 border-b border-border px-4 py-1.5">
         {VIEWS.map((v) => (
           <button
             key={v.key}
@@ -219,7 +219,7 @@ export function WorkspacePage() {
           }}
         />
 
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 max-md:ml-0 max-md:justify-start">
           <SaveTemplateButton listId={listId} listName={ctx?.listName ?? "List"} disabled={!tasks.length} />
           {view === "list" && (
             <FilterSelect label="Group" value={groupBy} onChange={(v) => setGroupBy(v as GroupBy)} options={GROUP_OPTIONS} neutral="status" />
@@ -412,7 +412,7 @@ function FilterSelect({
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="bg-transparent text-sm outline-none"
+        className="max-w-[10rem] bg-transparent text-sm outline-none"
       >
         {options.map((o) => (
           <option key={o.value} value={o.value}>

@@ -7,6 +7,7 @@ import { CrmField, input } from "./CompaniesPage.js";
 import { cn } from "../lib/utils.js";
 import { dialogProps } from "../lib/dialog.js";
 import { useEscape } from "../lib/useEscape.js";
+import { initialsOf } from "../lib/initials.js";
 
 /** Upcoming meetings for the next 30 days, grouped by day. */
 export function MeetingsPage() {
@@ -29,7 +30,7 @@ export function MeetingsPage() {
 
   return (
     <div className="flex h-dvh flex-1 flex-col overflow-hidden">
-      <div className="flex items-center gap-3 border-b border-border px-6 py-3">
+      <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">Meetings</h1>
         <span className="text-xs text-muted-foreground">Next 30 days</span>
         <label className="ml-3 flex items-center gap-1.5 text-xs text-slate-600">
@@ -65,7 +66,7 @@ export function MeetingsPage() {
                         <div className="mt-1.5 flex -space-x-1.5">
                           {m.attendees.map((a) => (
                             <span key={a.id} title={a.name} className="flex h-6 w-6 items-center justify-center rounded-full border border-white bg-indigo-100 text-[10px] font-semibold text-indigo-700">
-                              {a.name.split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase()}
+                              {initialsOf(a.name)}
                             </span>
                           ))}
                         </div>
