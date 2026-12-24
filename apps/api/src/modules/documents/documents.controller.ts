@@ -78,7 +78,7 @@ export class DocumentsController {
 
   @Post(":id/star")
   toggleStar(@Auth() auth: AuthContext, @Param("id") id: string) {
-    return this.documents.toggleStar(auth.orgId, auth.userId, id);
+    return this.documents.toggleStar(auth.orgId, { userId: auth.userId, role: auth.role }, id);
   }
 
   /** Row 70: this doc is replaced by a newer one from a date; the old one stays readable. */
@@ -149,13 +149,13 @@ export class DocumentsController {
   @Roles("owner", "admin", "member")
   @UsePipes(new ZodValidationPipe(linkSchema))
   addLink(@Auth() auth: AuthContext, @Param("id") id: string, @Body() dto: z.infer<typeof linkSchema>) {
-    return this.documents.addLink(auth.orgId, auth.userId, id, dto.entityType as DocLinkEntity, dto.entityId);
+    return this.documents.addLink(auth.orgId, { userId: auth.userId, role: auth.role }, id, dto.entityType as DocLinkEntity, dto.entityId);
   }
 
   @Delete(":id/links/:linkId")
   @Roles("owner", "admin", "member")
   removeLink(@Auth() auth: AuthContext, @Param("id") id: string, @Param("linkId") linkId: string) {
-    return this.documents.removeLink(auth.orgId, id, linkId);
+    return this.documents.removeLink(auth.orgId, { userId: auth.userId, role: auth.role }, id, linkId);
   }
 
   @Get(":id")
@@ -176,14 +176,14 @@ export class DocumentsController {
   @Post(":id/duplicate")
   @Roles("owner", "admin", "member")
   duplicate(@Auth() auth: AuthContext, @Param("id") id: string) {
-    return this.documents.duplicate(auth.orgId, auth.userId, id);
+    return this.documents.duplicate(auth.orgId, { userId: auth.userId, role: auth.role }, id);
   }
 
   @Patch(":id")
   @Roles("owner", "admin", "member")
   @UsePipes(new ZodValidationPipe(schema.partial()))
   update(@Auth() auth: AuthContext, @Param("id") id: string, @Body() dto: Partial<z.infer<typeof schema>>) {
-    return this.documents.update(auth.orgId, auth.userId, id, dto);
+    return this.documents.update(auth.orgId, { userId: auth.userId, role: auth.role }, id, dto);
   }
 
   @Delete(":id")

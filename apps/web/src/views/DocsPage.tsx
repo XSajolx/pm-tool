@@ -3,7 +3,7 @@ import { FollowButton } from "../components/FollowButton.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type Doc, type DocSettings, type DocSummary } from "../lib/api.js";
+import { api, errorMessage, type Doc, type DocSettings, type DocSummary } from "../lib/api.js";
 import { useAuth } from "../lib/auth.js";
 import { useEscape } from "../lib/useEscape.js";
 import { relativeTime } from "../components/TaskCollaboration.js";
@@ -127,8 +127,10 @@ export function DocsPage() {
       navigate({ to: "/docs/$docId", params: { docId: doc.id } });
     },
   });
-  const duplicate = useMutation({ mutationFn: (id: string) => api.duplicateDocument(id), onSuccess: invalidate });
-  const remove = useMutation({ mutationFn: (id: string) => api.deleteDocument(id), onSuccess: invalidate });
+  // Row 5: a refused card action (e.g. a non-author deleting) must say so, not fail silently.
+  const [actionError, setActionError] = useState<string | null>(null);
+  const duplicate = useMutation({ mutationFn: (id: string) => api.duplicateDocument(id), onSuccess: () => { setActionError(null); void invalidate(); }, onError: (e) => setActionError(`Couldn't duplicate: ${errorMessage(e)}`) });
+  const remove = useMutation({ mutationFn: (id: string) => api.deleteDocument(id), onSuccess: () => { setActionError(null); void invalidate(); }, onError: (e) => setActionError(`Couldn't delete: ${errorMessage(e)}`) });
 
   const searching = Boolean(debounced);
 
@@ -188,6 +190,14 @@ export function DocsPage() {
         </div>
 
         <div className="flex-1 overflow-y-auto p-6">
+          {actionError && (
+            <div role="alert" className="mb-3 flex items-center gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+              <span className="flex-1">{actionError}</span>
+              <button type="button" onClick={() => setActionError(null)} className="text-red-500 hover:text-red-700" aria-label="Dismiss">
+                ✕
+              </button>
+            </div>
+          )}
           {isLoading ? (
             <p className="text-sm text-muted-foreground">Loading…</p>
           ) : docs.length ? (
@@ -347,14 +357,18 @@ export function DocPage() {
     qc.invalidateQueries({ queryKey: ["document", docId] });
     qc.invalidateQueries({ queryKey: ["documents"] });
   };
+  // Rows 8/10: a refused save (e.g. a guest's 403) must be visible, not silently dropped.
+  const [saveError, setSaveError] = useState<string | null>(null);
   const save = useMutation({
     mutationFn: (patch: Parameters<typeof api.updateDocument>[1]) => api.updateDocument(docId, patch),
     onSuccess: (updated) => {
       // Content saves are frequent; avoid refetching the editor's own doc (it would
       // reset the editor). Patch the cache instead and refresh the list only.
+      setSaveError(null);
       qc.setQueryData(["document", docId], updated);
       qc.invalidateQueries({ queryKey: ["documents"] });
     },
+    onError: (e) => setSaveError(`Couldn't save your changes: ${errorMessage(e)}`),
   });
   const remove = useMutation({
     mutationFn: () => api.deleteDocument(docId),
@@ -535,12 +549,29 @@ export function DocPage() {
                 ))}
               </p>
             )}
+            {doc.clientDecision && (
+              <div
+                className={`mt-3 rounded-md border px-3 py-2 text-xs ${doc.clientDecision === "approved" ? "border-green-200 bg-green-50 text-green-800" : "border-amber-200 bg-amber-50 text-amber-900"}`}
+                data-testid="doc-client-decision"
+              >
+                <span className="font-medium">{doc.clientDecision === "approved" ? "✓ Client approved" : "Client requested changes"}</span>
+                {doc.clientDecidedBy ? ` · ${doc.clientDecidedBy}` : ""}
+                {doc.clientDecidedAt ? ` · ${relativeTime(doc.clientDecidedAt)}` : ""}
+                {doc.clientDecisionNote && <p className="mt-1 whitespace-pre-wrap">{doc.clientDecisionNote}</p>}
+              </div>
+            )}
+            {saveError && (
+              <div role="alert" className="mt-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700" data-testid="doc-save-error">
+                {saveError}
+              </div>
+            )}
             {remoteChange && (
               <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900" data-testid="doc-remote-change">
                 <span><strong>{remoteChange.byName}</strong> saved this doc {relativeTime(remoteChange.updatedAt)} while you were editing. Your next save will overwrite theirs.</span>
                 <button
                   type="button"
                   onClick={async () => {
+                    window.dispatchEvent(new CustomEvent("pm-doc-discard-edits", { detail: { docId: doc.id } }));
                     const fresh = await api.getDocument(doc.id);
                     qc.setQueryData(["document", doc.id], fresh);
                     setRemoteChange(null);
@@ -568,6 +599,8 @@ export function DocPage() {
                 onDirtyChange={(d) => { setDirty(d); dirtyRef.current = d; if (!d) setRemoteChange((c) => c); }}
                 onSave={(patch) => save.mutate(patch)}
                 onComment={(sel) => { setPendingComment(sel); setCommentsOpen(true); }}
+                guest={role === "guest"}
+                holdSave={Boolean(remoteChange)}
               />
             </div>
 
@@ -598,7 +631,15 @@ export function DocPage() {
         <DocHistoryPanel
           docId={doc.id}
           onClose={() => setHistoryOpen(false)}
-          onRestored={() => { qc.invalidateQueries({ queryKey: ["document", doc.id] }); setEditorKey((k) => k + 1); }}
+          onRestored={async () => {
+            // Row 21: remount the editor only once the restored doc is in the cache; bumping the key in the
+            // same tick as the invalidate remounted it from the stale cached copy.
+            try {
+              qc.setQueryData(["document", doc.id], await api.getDocument(doc.id));
+            } finally {
+              setEditorKey((k) => k + 1);
+            }
+          }}
         />
       )}
       {commentsOpen && (

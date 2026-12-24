@@ -1,5 +1,5 @@
 import { BadRequestException, Inject, Injectable } from "@nestjs/common";
-import { and, eq, gte, inArray, isNull, lt, sql, ne } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import { DRIZZLE } from "../../db/drizzle.module.js";
 import type { DB } from "../../db/index.js";
 import { companies, expenses, invoicePayments, invoices, projects } from "../../db/schema.js";
@@ -19,7 +19,8 @@ export interface PnlQuery {
  *
  * Cash basis (default, what Bonsai shows): income = payments received, dated by
  * the payment. Accrual: income = invoices issued (not draft/void), dated by the
- * issue date. Expenses are the ledger minus personal rows; refunds subtract.
+ * issue date. Expenses are approved, non-personal ledger rows; refunds subtract.
+ * Pending claims count once approved, rejected ones never (rows 133, 161).
  */
 @Injectable()
 export class ReportsService {
@@ -51,8 +52,8 @@ export class ReportsService {
     const spend = await this.db
       .select({ date: expenses.date, amount: expenses.amount, kind: expenses.kind, category: expenses.category, projectId: expenses.projectId, vendor: expenses.vendor })
       .from(expenses)
-      // Row 133: rejected expenses never count.
-      .where(and(eq(expenses.organizationId, orgId), isNull(expenses.archivedAt), eq(expenses.personal, false), ne(expenses.approvalStatus, "rejected"), gte(expenses.date, from), lt(expenses.date, to)));
+      // Rows 133/161: only approved expenses count; a pending claim is not yet a cost, a rejected one never is.
+      .where(and(eq(expenses.organizationId, orgId), isNull(expenses.archivedAt), eq(expenses.personal, false), eq(expenses.approvalStatus, "approved"), gte(expenses.date, from), lt(expenses.date, to)));
 
     // ---- buckets
     const keys = bucketKeys(from, to, granularity);

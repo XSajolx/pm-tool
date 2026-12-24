@@ -194,7 +194,8 @@ export function Sidebar() {
         <NavLink to="/overview" label="Overview" icon={chartIcon} />
       </nav>
 
-      {/* CRM */}
+      {/* CRM - staff only (row 51): guests don't get the section */}
+      {role !== "guest" && (<>
       <p className="px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
         CRM
       </p>
@@ -207,6 +208,7 @@ export function Sidebar() {
         <NavLink to="/crm/estimates" label="Estimates" icon={estimateIcon} />
         <NavLink to="/crm/meetings" label="Meetings" icon={meetingIcon} />
       </nav>
+      </>)}
 
       {/* Finance (row 156+) */}
       <p className="px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
@@ -237,7 +239,8 @@ export function Sidebar() {
 
       <nav className="px-2 pt-2">
         <NavLink to="/settings" label="Settings" icon={gearIcon} />
-        <NavLink to="/trash" label="Trash" icon={gearIcon} />
+        {/* Row 125: the Trash API is owner/admin/member only; guests don't see it. */}
+        {role && role !== "guest" && <NavLink to="/trash" label="Trash" icon={gearIcon} />}
       </nav>
 
       {/* Spaces */}

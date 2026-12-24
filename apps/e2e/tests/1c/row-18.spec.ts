@@ -51,6 +51,7 @@ test("TC-18-02 Global search lists docs with icon, title, project and snippet; E
   const page = await as("sajol");
   await page.goto("/projects");
   await expect(page.getByTestId("global-search")).toHaveCount(0); // control: the palette is closed
+  await expect(page.getByTitle("Search everything (Ctrl+K)")).toBeVisible(); // the app shell (which owns the Ctrl/⌘+K listener) has mounted
   await page.keyboard.press("ControlOrMeta+K");
   const box = page.getByTestId("global-search").getByLabel("Search");
   await expect(box).toBeVisible();

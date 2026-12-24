@@ -46,6 +46,27 @@ test("TC-8-01 Insert a checklist from the slash menu and from the \"[ ] \" short
   expect(nodesOf(saved.content, "taskItem").map((i) => textOf(i))).toEqual(["", "Ship it", "Done item"]);
 });
 
+test("Regression (TC-8-01 flake): a key pressed right after picking a slash item is not swallowed by the closed menu", async ({ as, api }) => {
+  const sajol = await api("sajol");
+  const doc = await makeDoc(sajol, `Checklist insert ${Date.now()}`, docOf(emptyPara(), emptyPara(), emptyPara()));
+  const page = await as("sajol");
+  const ed = await openDoc(page, doc.id);
+  await ed.click();
+  await docStart(page);
+
+  // Enter picks "Checklist"; ArrowDown arrives before React re-renders (as in the run-1 failure, ~85 ms apart)
+  await page.keyboard.type("/check");
+  const swallowed = await page.evaluate(() => {
+    const el = document.querySelector(".doc-prose[contenteditable]")!;
+    const fire = (key: string) => { const e = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }); el.dispatchEvent(e); return e.defaultPrevented; };
+    fire("Enter");
+    return fire("ArrowDown"); // same task: React has not re-rendered yet
+  });
+  await expect(ed.locator("li[data-checked]")).toHaveCount(1);
+  expect(swallowed, "ArrowDown right after picking a slash item is left to the editor").toBe(false);
+});
+
+
 test("TC-8-02 Enter creates items; Enter on an empty item exits the list", async ({ as, api }) => {
   const sajol = await api("sajol");
   const doc = await makeDoc(sajol, `Checklist enter ${Date.now()}`, docOf(taskList({ text: "First item" })));

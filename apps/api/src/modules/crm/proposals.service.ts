@@ -175,6 +175,15 @@ export class ProposalsService {
     if (dto.currency !== undefined) patch.currency = dto.currency;
     if (dto.total !== undefined) patch.total = Math.max(0, dto.total);
     if (dto.validUntil !== undefined) patch.validUntil = dto.validUntil ? new Date(dto.validUntil) : null;
+    // Row 56: links must stay inside this organisation.
+    if (dto.companyId) {
+      const c = await this.db.query.companies.findFirst({ where: and(eq(companies.id, dto.companyId), eq(companies.organizationId, orgId)), columns: { id: true } });
+      if (!c) throw new BadRequestException("Company not found in this organization");
+    }
+    if (dto.contactId) {
+      const c = await this.db.query.contacts.findFirst({ where: and(eq(contacts.id, dto.contactId), eq(contacts.organizationId, orgId)), columns: { id: true } });
+      if (!c) throw new BadRequestException("Contact not found in this organization");
+    }
     if (dto.companyId !== undefined) patch.companyId = dto.companyId;
     if (dto.contactId !== undefined) patch.contactId = dto.contactId;
     await this.db.update(proposals).set(patch).where(eq(proposals.id, id));
@@ -349,10 +358,14 @@ export class ProposalsService {
     if (rc.version.version !== rc.proposal.currentVersion) throw new BadRequestException("A newer version of this proposal has been sent — please use the latest link");
     if (rc.version.validUntil && rc.version.validUntil < new Date()) throw new BadRequestException("This proposal has expired — ask for a refreshed version");
     const now = new Date();
-    await this.db
+    // Row 59: claim the acceptance atomically - a double-click's second request
+    // finds acceptedAt already set and writes no second note / notification.
+    const claimed = await this.db
       .update(proposalRecipients)
       .set({ acceptedAt: now, declinedAt: null, declineReason: null, signerName, signerTitle: input.signerTitle?.trim() || null, signatureIp: meta.ip ?? null, signatureUserAgent: meta.userAgent?.slice(0, 500) ?? null })
-      .where(eq(proposalRecipients.id, rc.id));
+      .where(and(eq(proposalRecipients.id, rc.id), isNull(proposalRecipients.acceptedAt)))
+      .returning({ id: proposalRecipients.id });
+    if (!claimed.length) return this.view(token);
     await this.db.update(proposals).set({ status: "accepted", acceptedAt: now, declinedAt: null, updatedAt: now }).where(eq(proposals.id, rc.proposalId));
     if (rc.proposal.dealId) {
       const won = (await this.dealsService.stages(rc.proposal.organizationId)).find((s) => s.kind === "won");

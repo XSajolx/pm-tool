@@ -72,10 +72,12 @@ test("TC-75-02 Reject with a note via Enter key; requester receives the note", a
   const ws = await workspace(baseline.orgA.id, "Reject Co", "Sajol");
   const rafi = await ws.add("member", "Rafi");
   const p = await project(ws, "Riverside", [{ acct: rafi.acct }]);
-  const today = new Date();
-  const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  // Today's calendar day where the test runs (the workspace's zone is the host's, Asia/Dhaka), and the week of now:
+  // weeks follow the workspace's timezone, so both are the same week at any hour, Monday mornings included.
+  const now = new Date();
+  const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   await json(await rafi.api.put("time/timesheet", { data: { projectId: p.id, date: day, hours: 4 } }), "log 4 h today"); // precondition: the week has hours to send
-  const week = new Date().toISOString();
+  const week = now.toISOString();
   const sub = await json<{ id: string }>(await rafi.api.post("time/timesheet/submit", { data: { week, approverId: ws.owner.id } }), "submit week");
   const card = (await rowsOf(ws.ownerApi, "approvals")).find((n) => n.entityId === sub.id)!;
   expect(card.data!.approval).toMatchObject({ kind: "timesheet", status: "pending" });

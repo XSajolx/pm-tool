@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api.js";
-import { fmtClock, fmtDuration } from "../lib/format.js";
+import { fmtClock, fmtDuration, localToday } from "../lib/format.js";
 import { cn } from "../lib/utils.js";
 
 const HOUR_CHIPS = [0.25, 0.5, 1, 2, 4, 8];
@@ -63,9 +63,7 @@ export function QuickLogPage() {
   };
   const log = useMutation({
     mutationFn: () => {
-      const start = new Date();
-      start.setHours(9, 0, 0, 0);
-      return api.createTimeEntry({ projectId, description: note.trim() || undefined, startedAt: start.toISOString(), durationSeconds: Math.round((hours ?? 0) * 3600) });
+      return api.createTimeEntry({ projectId, description: note.trim() || undefined, date: localToday(), durationSeconds: Math.round((hours ?? 0) * 3600) });
     },
     onSuccess: () => {
       refresh();
@@ -84,7 +82,7 @@ export function QuickLogPage() {
   });
   const stop = useMutation({ mutationFn: api.stopTimer, onSuccess: () => { refresh(); flash("Timer stopped - entry saved ✓"); } });
 
-  const todayLogged = recent.filter((e) => e.startedAt.slice(0, 10) === new Date().toISOString().slice(0, 10)).reduce((a, e) => a + e.durationSeconds, 0);
+  const todayLogged = recent.filter((e) => e.startedAt.slice(0, 10) === localToday()).reduce((a, e) => a + e.durationSeconds, 0);
   const chip = "flex min-h-[44px] items-center justify-center rounded-xl border px-3 text-sm font-medium transition active:scale-[0.98]";
 
   return (

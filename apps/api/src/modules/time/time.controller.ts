@@ -20,12 +20,16 @@ const startSchema = z.object({
   billable: z.boolean().optional(),
 });
 
-const manualSchema = startSchema.extend({
-  projectId: z.string().uuid(),
-  startedAt: z.string().datetime(),
-  endedAt: z.string().datetime().optional(),
-  durationSeconds: z.number().int().positive().optional(),
-});
+const manualSchema = startSchema
+  .extend({
+    projectId: z.string().uuid(),
+    startedAt: z.string().datetime().optional(),
+    /** Instead of `startedAt`: a calendar day (YYYY-MM-DD); stored at that day's anchor, like a timesheet cell. */
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    endedAt: z.string().datetime().optional(),
+    durationSeconds: z.number().int().positive().optional(),
+  })
+  .refine((d) => Boolean(d.startedAt) !== Boolean(d.date), { message: "Send either startedAt or date", path: ["startedAt"] });
 
 const updateSchema = z.object({
   description: z.string().max(2000).optional(),
@@ -54,7 +58,7 @@ const codePatchSchema = z.object({ name: z.string().min(1).max(64).optional(), c
 const submitSchema = z.object({ week: z.string().min(8), approverId: z.string().uuid().optional() });
 const decisionSchema = z.object({ approve: z.boolean(), note: z.string().max(2000).optional() });
 /** Row 110 */
-const calendarSchema = z.object({ standardWeeklyHours: z.number().int().min(0).max(168).optional(), workingDays: z.array(z.number().int().min(0).max(6)).optional() });
+const calendarSchema = z.object({ standardWeeklyHours: z.number().int().min(0).max(168).optional(), workingDays: z.array(z.number().int().min(0).max(6)).optional(), timezone: z.string().min(1).max(64).optional() });
 const holidaySchema = z.object({ date: z.string().min(8), name: z.string().trim().min(1).max(120), kind: z.enum(["holiday", "closure"]).optional() });
 const memberCalendarSchema = z.object({
   weeklyCapacityHours: z.number().int().min(0).max(168).optional(),
@@ -185,7 +189,7 @@ export class TimeController {
   @Roles(...WRITERS)
   @UsePipes(new ZodValidationPipe(startSchema))
   start(@Auth() auth: AuthContext, @Body() dto: z.infer<typeof startSchema>) {
-    return this.time.start(auth.orgId, auth.userId, dto);
+    return this.time.start(auth.orgId, this.actor(auth), dto);
   }
 
   @Post("stop")
@@ -217,7 +221,7 @@ export class TimeController {
   @Roles(...WRITERS)
   @UsePipes(new ZodValidationPipe(manualSchema))
   createManual(@Auth() auth: AuthContext, @Body() dto: z.infer<typeof manualSchema>) {
-    return this.time.createManual(auth.orgId, auth.userId, dto);
+    return this.time.createManual(auth.orgId, this.actor(auth), dto);
   }
 
   @Patch("entries/:id")
@@ -361,6 +365,6 @@ export class TimeController {
 
   @Get("summary/:projectId")
   summary(@Auth() auth: AuthContext, @Param("projectId") projectId: string) {
-    return this.time.projectSummary(auth.orgId, projectId);
+    return this.time.projectSummary(auth.orgId, this.actor(auth), projectId);
   }
 }

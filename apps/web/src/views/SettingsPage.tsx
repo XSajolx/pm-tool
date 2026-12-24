@@ -23,6 +23,7 @@ import { InvoicingSettings } from "../components/InvoicingSettings.js";
 import { RateCardSettings } from "../components/RateCardSettings.js";
 import { AutomationSettings } from "../components/AutomationSettings.js";
 import type { Priority } from "../lib/api.js";
+import { localToday } from "../lib/format.js";
 
 /**
  * Workspace settings. Sections are added as the roadmap lands; each one is a
@@ -1199,13 +1200,19 @@ function TimesheetReminderSettings({ canEdit }: { canEdit: boolean }) {
  * ------------------------------------------------------------------ */
 function OffboardPanel({ member, candidates, onClose, onDone }: { member: { id: string; name: string }; candidates: { id: string; name: string }[]; onClose: () => void; onDone: () => void }) {
   const { data: work } = useQuery({ queryKey: ["open-work", member.id], queryFn: () => api.getOpenWork(member.id) });
-  const [endDate, setEndDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [endDate, setEndDate] = useState(() => localToday()); // the admin's calendar day, not UTC's
   const [reassignTo, setReassignTo] = useState("");
+  const today = localToday();
   const go = useMutation({
-    mutationFn: () => api.deactivateMember(member.id, { endDate: endDate ? new Date(`${endDate}T23:59:59`).toISOString() : null, reassignToUserId: reassignTo || null }),
+    // A future last day ends access at the end of that day; today or earlier ends it right now, as the hint says:
+    // send the start of that day so the API (endDate <= now) deactivates at once whatever the clock skew.
+    mutationFn: () =>
+      api.deactivateMember(member.id, {
+        endDate: endDate ? new Date(`${endDate}T${endDate > today ? "23:59:59" : "00:00:00"}`).toISOString() : null,
+        reassignToUserId: reassignTo || null,
+      }),
     onSuccess: onDone,
   });
-  const today = new Date().toISOString().slice(0, 10);
   return (
     <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm">
       <p className="font-medium text-amber-900">Deactivate {member.name}</p>

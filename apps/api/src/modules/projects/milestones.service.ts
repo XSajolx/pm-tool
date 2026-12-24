@@ -268,8 +268,19 @@ export class MilestonesService {
     return { id, deleted: true };
   }
 
-  activityFor(orgId: string, id: string) {
+  async activityFor(orgId: string, id: string) {
+    await this.projectIdOf(orgId, id);
     return this.activity.listFor(orgId, "milestone", id);
+  }
+
+  /** The project a milestone belongs to (for project-role checks); "Milestone not found" outside the organisation. */
+  async projectIdOf(orgId: string, id: string) {
+    const row = await this.db.query.milestones.findFirst({
+      where: and(eq(milestones.id, id), eq(milestones.organizationId, orgId)),
+      columns: { projectId: true },
+    });
+    if (!row) throw new NotFoundException("Milestone not found");
+    return row.projectId;
   }
 
   private async assertProject(orgId: string, projectId: string) {

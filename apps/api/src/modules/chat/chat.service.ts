@@ -2,7 +2,7 @@ import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundEx
 import { and, asc, count, desc, eq, exists, gt, gte, ilike, inArray, isNull, lt, max, ne, or, sql } from "drizzle-orm";
 import { DRIZZLE } from "../../db/drizzle.module.js";
 import type { DB } from "../../db/index.js";
-import { attachments, channelBookmarks, channels, channelMembers, memberships, messages, notificationPreferences, notifications, projects, tasks } from "../../db/schema.js";
+import { attachments, channelBookmarks, channels, channelMembers, memberships, messages, notificationPreferences, notifications, organizations, projects, tasks } from "../../db/schema.js";
 import type { Role } from "../auth/auth.types.js";
 import { ActivityService } from "../activity/activity.service.js";
 import { FilesService } from "../files/files.service.js";
@@ -93,6 +93,10 @@ export class ChatService {
     return Boolean(m);
   }
 
+  /**
+   * Membership is checked before the org: another organisation's channel answers 403
+   * "Not a member of this channel" everywhere (rows 39/40/44/46/50, decided 2026-12-21).
+   */
   private async assertMember(channelId: string, userId: string) {
     const m = await this.db.query.channelMembers.findFirst({
       where: and(eq(channelMembers.channelId, channelId), eq(channelMembers.userId, userId)),
@@ -121,14 +125,15 @@ export class ChatService {
 
   /** Row 42: "I've seen everything up to now" — the same mark every device reads. */
   async markRead(orgId: string, channelId: string, userId: string) {
-    const lastReadAt = new Date();
+    // The database's clock, not the API's: messages.created_at comes from now() in the database, and the two clocks
+    // drift by milliseconds, so a message posted right after this could otherwise sort before the mark and count as read.
     const [row] = await this.db
       .update(channelMembers)
-      .set({ lastReadAt })
+      .set({ lastReadAt: sql`now()` })
       .where(and(eq(channelMembers.channelId, channelId), eq(channelMembers.userId, userId), eq(channelMembers.organizationId, orgId)))
-      .returning({ channelId: channelMembers.channelId });
+      .returning({ channelId: channelMembers.channelId, lastReadAt: channelMembers.lastReadAt });
     if (!row) throw new ForbiddenException("Not a member of this channel");
-    return { channelId, lastReadAt };
+    return { channelId, lastReadAt: row.lastReadAt };
   }
 
   /** Row 47: tasks created from these messages, keyed by message id. */
@@ -525,13 +530,16 @@ export class ChatService {
       .from(notificationPreferences)
       .where(and(eq(notificationPreferences.organizationId, orgId), inArray(notificationPreferences.userId, ids)));
     const muted = new Set(prefs.filter((p) => !p.mention).map((p) => p.userId));
+    // Row 73: the "chat" in-app switch (personal matrix <- workspace default <- on) gates "all messages" rows.
+    const org = await this.db.query.organizations.findFirst({ where: eq(organizations.id, orgId), columns: { notificationDefaults: true } });
+    const chatInApp = (id: string) => prefs.find((p) => p.userId === id)?.channels?.chat?.inApp ?? org?.notificationDefaults?.chat?.inApp ?? true;
     const actor = members.find((m) => m.id === actorId);
     const where = ch.type === "dm" ? "a direct message" : `#${ch.name}`;
     const excerpt = msg.body.length > 140 ? `${msg.body.slice(0, 137)}…` : msg.body;
 
     const values = ids
       // The global "mention" preference gates mentions; "all messages" is an explicit per-channel opt-in.
-      .filter((id) => receivers.get(id) === "all" || !muted.has(id))
+      .filter((id) => (receivers.get(id) === "all" ? chatInApp(id) : !muted.has(id)))
       .map((receiverId) => {
         const how = receivers.get(receiverId)!;
         const name = actor?.name ?? "Someone";
@@ -554,6 +562,9 @@ export class ChatService {
 
   /** Any org member can join a public named channel. Private and project channels are invite-only. */
   async join(orgId: string, channelId: string, userId: string) {
+    // Row 39: another organisation's channel is a 403, like every other chat call; an unknown id stays 404.
+    const elsewhere = await this.db.query.channels.findFirst({ where: eq(channels.id, channelId), columns: { organizationId: true } });
+    if (elsewhere && elsewhere.organizationId !== orgId) throw new ForbiddenException("Not a member of this channel");
     const ch = await this.channel(orgId, channelId);
     if (ch.type !== "channel") throw new ForbiddenException("Channel not found");
     if (ch.projectId) throw new ForbiddenException("Join the project team to get into its channel");

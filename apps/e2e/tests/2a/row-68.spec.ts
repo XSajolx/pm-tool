@@ -5,7 +5,6 @@ import {
   MESSAGE_403_ROLE,
   auditOf,
   ctxFor,
-  fresh,
   inboxOf,
   json,
   makeProject,
@@ -198,17 +197,19 @@ test("TC-68-09 Role gates on templates and apply", async ({ browser, baseline, c
   await m.ctx.close();
 });
 
-test("TC-68-10 Kit cannot be applied to another organisation's project", async ({ api, baseline, browser, finding }) => {
+test("TC-68-10 Kit cannot be applied to another organisation's project", async ({ api, baseline, browser, finding, caseDrift }) => {
   finding("POST /doc-templates/apply/<Org B project> as an Org A admin answers 201 and inserts the kit's four documents with organization_id = Org A and project_id = the Org B project (a cross-tenant write; Org B's own list does not show them because it is filtered by organisation). Same defect as TC-20-08. Responsible: apps/api/src/modules/documents/doc-templates.service.ts applyKit() (never checks that projectId belongs to orgId) and doc-templates.controller.ts apply() (role check only).");
   const sajol = await api("sajol");
-  const bAcct = await fresh(baseline.orgB.id, "admin");
-  const bAdmin = await ctxFor(bAcct, baseline.orgB.id);
+  caseDrift("Org B is a throwaway organisation (its owner is the Org B admin): the shared baseline Org B collects doc templates other cases add (TC-20-08's 'B-only'), which would change the size of P_B's own starter kit. The cross-org apply is made by Sajol from the baseline Org A, as the case states.");
+  const orgB = await workspace(baseline.orgA.id, "Kit Tenant B");
+  const bAcct = orgB.owner;
+  const bAdmin = orgB.ownerApi;
   const tag = Date.now().toString(36);
   const PB = await makeProject(bAdmin, `Org B project ${tag}`);
   // READ: the case names stored state (documents rows whose project_id is P_B). No API lists documents across organisations, and the rows an Org A actor wrongly writes carry organization_id = Org A, so Org B's own document list never shows them
   const rowsOf = () => withSql((sql) => sql<{ organization_id: string; title: string }[]>`select organization_id, title from documents where project_id = ${PB.id} order by title`);
   const before = await rowsOf();
-  expect(before.every((r) => r.organization_id === baseline.orgB.id)).toBe(true);
+  expect(before.every((r) => r.organization_id === orgB.orgId)).toBe(true);
   expect(before, "Org B's own kit docs are there").toHaveLength(4);
   // control: the same call on an own-org project is accepted
   const own = await mkProject(sajol, `Org A project ${tag}`);
@@ -223,7 +224,7 @@ test("TC-68-10 Kit cannot be applied to another organisation's project", async (
   const status = res.status();
   // 2: Org B's view, and the rows
   const after = await rowsOf();
-  const foreign = after.filter((r) => r.organization_id !== baseline.orgB.id);
+  const foreign = after.filter((r) => r.organization_id !== orgB.orgId);
   test.info().annotations.push({ type: "t13-note", description: `POST apply/<Org B project> answered ${status}; documents with project_id = P_B: ${before.length} before, ${after.length} after; written under Org A: ${foreign.length} (${foreign.map((r) => r.title).join(", ")})` });
   const { page, ctx } = await signedIn(browser, bAcct);
   await page.goto(`/projects/${PB.id}`);

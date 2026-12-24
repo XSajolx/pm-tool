@@ -103,9 +103,8 @@ test("TC-153-02 Multi-action rule: assign, move, create follow-up task", async (
   expect((await ruleOf(sajol.api, rule.id)).runs).toBe(1);
 });
 
-test("TC-153-03 No rule chains: automated changes never fire other rules", async ({ baseline, caseDrift, finding }) => {
-  caseDrift(`${DRIFT_PERSONS} Rules are created AFTER the two tasks so that task creation does not fire rule C. 'B never runs' cannot be told apart from 'B never fires at all' in this build (see the finding), so the non-vacuous chain check is rule D: A's move to Done writes a 'completed' row that D (task completed) WOULD match if chains were allowed. The case's 'activity_log.rule_id' is read as the rule shown on the task's activity rows.`);
-  finding("A manual move into a done-category status does not fire a 'A task moves to a status' rule: ActivityService/TasksService record that change as action 'completed' (tasks.service.ts verb), and AutomationsService.triggerOf maps 'completed' only to task_completed, so rule B (task_status_changed 'Done') never runs for a person's move to Done. The case expects 'a manual move to Done by a person still fires B'. The status trigger itself works (rule A fires on a manual move to In Review).");
+test("TC-153-03 No rule chains: automated changes never fire other rules", async ({ baseline, caseDrift }) => {
+  caseDrift(`${DRIFT_PERSONS} Rules are created AFTER the two tasks so that task creation does not fire rule C. The chain checks are rule B and rule D on A's automated move to Done (A's 'completed' row is one both WOULD match if chains were allowed). The case's 'activity_log.rule_id' is read as the rule shown on the task's activity rows.`);
   const { ws, sajol, rafi, p } = await riverside(baseline.orgA.id, "Auto Chain Co");
   const inReview = await statusIdOf(ws.ownerApi, p.spaceId, "In Review");
   const done = await statusIdOf(ws.ownerApi, p.spaceId, "Done");
@@ -145,8 +144,9 @@ test("TC-153-03 No rule chains: automated changes never fire other rules", async
   // C did not run for D's created task
   expect((await ruleOf(sajol.api, c.id)).runLog, "C did not run for D's task").toHaveLength(0);
   expect(await adminNotices()).not.toContain("C fired");
-  // runs exist only for A and D
-  expect([(await ruleOf(sajol.api, a.id)).runs, (await ruleOf(sajol.api, b.id)).runs, (await ruleOf(sajol.api, c.id)).runs, (await ruleOf(sajol.api, d.id)).runs]).toEqual([1, 0, 0, 1]);
+  // runs: A once (step 1), D once (step 2), C never; B only for step 2's own person-made move to Done, never for A's automated move (case reworded 2026-12-21: a person's move to Done fires status rules)
+  expect([(await ruleOf(sajol.api, a.id)).runs, (await ruleOf(sajol.api, b.id)).runs, (await ruleOf(sajol.api, c.id)).runs, (await ruleOf(sajol.api, d.id)).runs]).toEqual([1, 1, 0, 1]);
+  expect((await ruleOf(sajol.api, b.id)).runLog.map((r) => r.entityId), "B ran only for the task a person completed, not for A's move").toEqual([t2.id]);
   // positive control for C: a task a person creates does fire it
   await json(await rafi.api.post("tasks", { data: { listId: p.listId, title: "Made by a person" } }), "person task");
   await runsReach(sajol.api, c.id, 1);
@@ -154,12 +154,12 @@ test("TC-153-03 No rule chains: automated changes never fire other rules", async
 
   // a manual move to Done by a person still fires B (the case's positive control)
   const t3 = await makeTask(ws.ownerApi, p.listId, "Manual to done");
-  // B only listens to rule-free moves; the case says Done by a person fires it
   expect((await rafi.api.patch(`tasks/${t3.id}`, { data: { statusId: done } })).ok()).toBe(true);
   await runsReach(sajol.api, d.id, 2); // D fires for the completion (settles the request's side effects)
   await new Promise((res) => setTimeout(res, 1000));
-  expect.soft((await ruleOf(sajol.api, b.id)).runLog.length, "B fires on a person's move to Done").toBe(1);
-  expect.soft(await adminNotices(), "'B fired' reaches the admins").toContain("B fired");
+  expect((await ruleOf(sajol.api, b.id)).runLog.filter((r) => r.entityId === t3.id).length, "B fires on a person's move to Done").toBe(1);
+  expect((await ruleOf(sajol.api, b.id)).runLog.map((r) => r.entityId), "B never ran for A's automated move").not.toContain(t1.id);
+  await expect.poll(adminNotices, { message: "'B fired' reaches the admins" }).toContain("B fired");
 });
 
 test("TC-153-04 Actions run as the rule owner", async ({ browser, baseline, caseDrift }) => {

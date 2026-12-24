@@ -14,6 +14,8 @@ export interface ProjectEvent {
   text: string;
   link?: string;
   entityId?: string;
+  /** Row 77: tell project followers only; no line in the project channel (row 50's feed stays as it is). */
+  followersOnly?: boolean;
 }
 
 /**
@@ -57,6 +59,7 @@ export class ChatEventsService {
         this.logger.warn(`project event listener failed: ${(err as Error).message}`);
       }
     }
+    if (event.followersOnly) return;
     try {
       const ch = await this.chat.projectChannel(orgId, projectId);
       if (!ch || !ch.activityFeed) return;

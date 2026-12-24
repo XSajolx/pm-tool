@@ -48,7 +48,7 @@ test("TC-96-01 Three-tap log of today's hours", async ({ browser, baseline, case
   expect(res.status()).toBe(201);
   const body = (await res.json()) as { durationSeconds: number; startedAt: string; projectId: string };
   expect(body).toMatchObject({ durationSeconds: 7200, projectId: riverside.id, startedAt: `${today}T09:00:00.000Z` });
-  expect(res.request().postDataJSON()).toMatchObject({ projectId: riverside.id, durationSeconds: 7200, startedAt: `${today}T09:00:00.000Z` });
+  expect(res.request().postDataJSON()).toMatchObject({ projectId: riverside.id, durationSeconds: 7200, date: today }); // the server anchors the day
   // toast for about 2.5 s, the day total, and the reset
   const toast = page.getByText("Logged 2h today ✓");
   await expect(toast).toBeVisible();
@@ -260,10 +260,10 @@ test("TC-96-07 Touch targets and layout at 375px", { tag: "@mobile" }, async ({ 
   await json(await rafi.api.post("time/stop"), "stop timer");
 });
 
-test("TC-96-09 Week-boundary defect: UTC+12/+13 Monday morning logs into last week", async ({ browser, baseline, caseDrift, finding }) => {
-  finding("QuickLogPage logs 'today' as a LOCAL 09:00 converted to ISO (start.setHours(9,0,0,0); start.toISOString()). In Pacific/Auckland (UTC+13) at 08:00 on Mon 28 Sep 2026 that is Mon 09:00 local = Sun 27 Sep 20:00Z, so POST /time/entries is sent with startedAt 2026-09-27T20:00:00.000Z and the hour is stored on Sunday 27 Sep, in the PREVIOUS week (21-27 Sep), not on Mon 28 Sep. QuickLogPage.tsx log mutation; TimeTrackingPage anchors the day with `${date}T09:00:00.000Z` instead.");
-  caseDrift("a throwaway workspace with member 'Rafi'; the phone is Pacific/Auckland with its clock pinned to Mon 28 Sep 2026 08:00 local (= Sun 27 Sep 19:00Z). The case's 'Expected' says the entry must be on Mon 28 and to log the current behaviour as a defect, so the assertions are the correct ones (they fail and carry the finding). 'Open Timesheets on desktop' is the same Auckland browser on a desktop viewport, moved to the week of 28 Sep with the next-week arrow (the page's own 'current week' is 21-27 Sep at that instant). 'Today so far' is not asserted: the page's 14-day 'recent' window follows the real clock, which this pinned date is months away from.");
+test("TC-96-09 Week-boundary defect: UTC+12/+13 Monday morning logs into last week", async ({ browser, baseline, caseDrift }) => {
+  caseDrift("a throwaway workspace with member 'Rafi', set to the team's zone Pacific/Auckland (days and weeks follow the workspace's timezone since 2026-12-21; before, UTC decided and this hour landed in the previous week - the defect this case logged). The phone is Pacific/Auckland with its clock pinned to Mon 28 Sep 2026 08:00 local (= Sun 27 Sep 19:00Z). 'Open Timesheets on desktop' is the same Auckland browser on a desktop viewport, brought to the week of 28 Sep by its header (no assumption about where the page starts). 'Today so far' is not asserted: the page's 14-day 'recent' window follows the real clock, which this pinned date is months away from.");
   const { ws, rafi, riverside } = await team(baseline.orgA.id, "Quick Auckland Co");
+  await json(await ws.ownerApi.patch("time/calendar", { data: { timezone: "Pacific/Auckland" } }), "workspace in Auckland");
   const phone = await signedInFixed(browser, rafi.acct, { ...PHONE, pin: "2026-09-27T19:00:00.000Z", timezoneId: "Pacific/Auckland" });
   await phone.page.goto("/log");
   // 1: log 1h
@@ -275,18 +275,23 @@ test("TC-96-09 Week-boundary defect: UTC+12/+13 Monday morning logs into last we
   expect(entry.durationSeconds).toBe(3600);
   test.info().annotations.push({ type: "t13-note", description: `startedAt sent and stored: ${entry.startedAt} (the phone's calendar says Mon 28 Sep)` });
   await expect(phone.page.getByText("Logged 1h today ✓")).toBeVisible();
-  // the hour must be on Mon 28 Sep, in the week of 28 Sep
-  expect.soft(entry.startedAt.slice(0, 10), "the entry's day").toBe("2026-09-28");
+  // the hour must be on Mon 28 Sep, in the week of 28 Sep: anchored at 09:00 UTC on the phone's calendar day (22:00 Monday in Auckland)
+  expect(entry.startedAt, "anchored on Mon 28 Sep").toBe("2026-09-28T09:00:00.000Z");
   const w28 = await json<{ rows: { projectId: string; hours: number[] }[]; grandTotal: number }>(await ws.ownerApi.get(`time/timesheet?week=2026-09-28T00:00:00.000Z&userId=${rafi.acct.id}`), "week of 28 Sep");
-  expect.soft(w28.rows.find((r) => r.projectId === riverside.id)?.hours[0], "Mon 28 Sep, week of 28 Sep").toBe(1);
+  expect(w28.rows.find((r) => r.projectId === riverside.id)?.hours[0], "Mon 28 Sep, week of 28 Sep").toBe(1);
   // 2: the desktop timesheet in the same zone, week of 28 Sep
   const desk = await signedInFixed(browser, rafi.acct, { pin: "2026-09-27T19:00:00.000Z", timezoneId: "Pacific/Auckland" });
   await desk.page.getByRole("link", { name: "Timesheets" }).click();
-  await desk.page.getByRole("button", { name: "›", exact: true }).click();
-  await expect(desk.page.getByText("Sep 28 – Oct 4")).toBeVisible();
+  const header = desk.page.getByText("Sep 28 – Oct 4");
+  await expect(desk.page.getByText(/^[A-Z][a-z]{2} \d+ – [A-Z][a-z]{2} \d+$/)).toBeVisible(); // the page has a week
+  for (let i = 0; i < 3 && !(await header.isVisible()); i++) {
+    const back = !(await desk.page.getByText(/^Sep 21 – /).isVisible()) && !(await desk.page.getByText(/^Sep 14 – /).isVisible());
+    await desk.page.getByRole("button", { name: back ? "‹" : "›", exact: true }).click();
+  }
+  await expect(header).toBeVisible();
   const row = desk.page.locator("tbody").getByRole("row").filter({ hasText: "Riverside" });
-  await expect.soft(row, "a Riverside row in the week of 28 Sep").toHaveCount(1);
-  if ((await row.count()) === 1) await expect.soft(row.getByRole("spinbutton").nth(0), "Mon 28 Sep cell").toHaveValue("1");
+  await expect(row, "a Riverside row in the week of 28 Sep").toHaveCount(1);
+  await expect(row.getByRole("spinbutton").nth(0), "Mon 28 Sep cell").toHaveValue("1");
   await phone.ctx.close();
   await desk.ctx.close();
 });

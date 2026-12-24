@@ -9,7 +9,8 @@ export function DocReadOnly({ content, body, settings }: { content: Record<strin
     extensions: docExtensions(),
     content: content ?? (body ? bodyToContent(body) : undefined),
     editorProps: { attributes: { class: "doc-prose" } },
-  });
+    // Row 66: rebuild when the content changes (a synced snippet refetched on focus), not only on mount.
+  }, [content, body]);
   if (!editor) return null;
   return (
     <div className={`doc-editor doc-font-${settings?.font ?? "sans"} doc-size-${settings?.fontSize ?? "md"}`}>

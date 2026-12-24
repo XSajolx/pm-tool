@@ -38,9 +38,16 @@ export function TaskDetail({ taskId, listId, spaceId, statuses, members, onClose
   });
   const { data: task } = useQuery({ queryKey: ["task", taskId], queryFn: () => api.getTask(taskId) });
 
+  // Cancel first: if the list's first load is still in flight it was read before this change, and React Query
+  // would hand that same request back instead of starting a new one (it only cancels a refetch when data exists).
+  const refreshList = async () => {
+    await qc.cancelQueries({ queryKey: ["tasks", listId] });
+    await qc.invalidateQueries({ queryKey: ["tasks", listId] });
+  };
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ["task", taskId] });
-    qc.invalidateQueries({ queryKey: ["tasks", listId] });
+    void refreshList();
+    qc.invalidateQueries({ queryKey: ["activity", taskId] });
   };
   const addAssignee = useMutation({
     mutationFn: (userId: string) => api.addAssignee(taskId, userId),
@@ -64,7 +71,8 @@ export function TaskDetail({ taskId, listId, spaceId, statuses, members, onClose
     mutationFn: (patch: Parameters<typeof api.updateTask>[1]) => api.updateTask(taskId, patch),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["task", taskId] });
-      qc.invalidateQueries({ queryKey: ["tasks", listId] });
+      void refreshList();
+      qc.invalidateQueries({ queryKey: ["activity", taskId] }); // the Activity tab shows the change just made
     },
   });
 

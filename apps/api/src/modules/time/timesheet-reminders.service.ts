@@ -5,7 +5,8 @@ import type { DB } from "../../db/index.js";
 import { memberships, organizations, reminders, timeEntries, timesheetSubmissions } from "../../db/schema.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
 import { accessEnded } from "../auth/auth.service.js";
-import { startOfWeek } from "./time.service.js";
+import { weekOf, zonedRange } from "../../common/workspace-time.js";
+import { orgTimeZone } from "../../common/workspace-time-db.js";
 import { WorkCalendarService } from "./work-calendar.service.js";
 import { backgroundJobsEnabled, registerJob } from "../../common/jobs.js";
 
@@ -84,9 +85,11 @@ export class TimesheetRemindersService implements OnModuleInit, OnModuleDestroy 
 
   /** Who in this org is behind for the slot's target week? */
   async incomplete(orgId: string, slot: ReminderSlot, now = new Date()) {
-    const thisWeek = startOfWeek(now);
+    // The workspace's own week: on a Monday morning east of UTC, "this week" is already the new one.
+    const tz = await orgTimeZone(this.db, orgId);
+    const thisWeek = weekOf(now, tz);
     const weekStart = slot.week === "previous" ? new Date(thisWeek.getTime() - 7 * DAY_MS) : thisWeek;
-    const weekEnd = new Date(weekStart.getTime() + 7 * DAY_MS);
+    const { from: weekFrom, to: weekEnd } = zonedRange(weekStart, 7, tz);
     const members = await this.db.query.memberships.findMany({ where: eq(memberships.organizationId, orgId) });
     const active = members.filter((m) => !accessEnded(m) && m.role !== "guest");
     if (!active.length) return { weekStart, people: [] as { userId: string; hours: number; expected: number; submitted: boolean }[] };
@@ -96,7 +99,7 @@ export class TimesheetRemindersService implements OnModuleInit, OnModuleDestroy 
       this.db
         .select({ userId: timeEntries.userId, seconds: sql<number>`coalesce(sum(${timeEntries.durationSeconds}), 0)::int` })
         .from(timeEntries)
-        .where(and(eq(timeEntries.organizationId, orgId), inArray(timeEntries.userId, ids), gte(timeEntries.startedAt, weekStart), lt(timeEntries.startedAt, weekEnd), isNull(timeEntries.archivedAt)))
+        .where(and(eq(timeEntries.organizationId, orgId), inArray(timeEntries.userId, ids), gte(timeEntries.startedAt, weekFrom), lt(timeEntries.startedAt, weekEnd), isNull(timeEntries.archivedAt)))
         .groupBy(timeEntries.userId),
       this.db.query.timesheetSubmissions.findMany({ where: and(eq(timesheetSubmissions.organizationId, orgId), eq(timesheetSubmissions.weekStart, weekStart), inArray(timesheetSubmissions.userId, ids)), columns: { userId: true, status: true } }),
     ]);

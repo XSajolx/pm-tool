@@ -54,7 +54,9 @@ export const SnippetBlock = Node.create({
 function SnippetView({ node, updateAttributes, editor, getPos, deleteNode }: NodeViewProps) {
   const id = node.attrs.snippetId as string | null;
   const { data: list = [] } = useQuery({ queryKey: ["snippets"], queryFn: api.getSnippets, enabled: !id });
-  const { data: snippet, isError } = useQuery({ queryKey: ["snippet", id], queryFn: () => api.getSnippet(id!), enabled: Boolean(id), staleTime: 10_000 });
+  // Row 66: the app turns refetch-on-focus off globally; a synced snippet opts back in so an open doc
+  // picks up an edit made elsewhere once the tab is focused again (after the stale time).
+  const { data: snippet, isError } = useQuery({ queryKey: ["snippet", id], queryFn: () => api.getSnippet(id!), enabled: Boolean(id), staleTime: 10_000, refetchOnWindowFocus: true });
   const editable = editor.isEditable;
 
   const detach = () => {

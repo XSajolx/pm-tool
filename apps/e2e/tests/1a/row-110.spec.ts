@@ -2,6 +2,7 @@ import { test, expect } from "../../src/fixtures.js";
 import { WEB_URL } from "../../src/stack-env.js";
 import { openSettingsSection, uiSignIn } from "./auth-helpers.js";
 import { json, path, workspace } from "./b-helpers.js";
+import { mondayOf } from "../1b/c-helpers.js";
 
 const NOTICE = "You can view these settings. Only owners and admins can change them.";
 type Calendar = { standardWeeklyHours: number; workingDays: number[]; holidays: { id: string; date: string; name: string; kind: string }[]; members: { userId: string; weeklyCapacityHours: number; workingDays: number[] | null }[] };
@@ -16,7 +17,7 @@ test("TC-110-01 Set standard weekly hours and working days", async ({ browser, b
   const member = await ws.add("member", "Mem");
   const DAY = 86_400_000;
   const now = new Date();
-  const monday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - ((now.getUTCDay() + 6) % 7)) + 14 * DAY);
+  const monday = new Date(mondayOf(now).getTime() + 14 * DAY); // this week in the workspace's timezone, plus two
   const week = monday.toISOString().slice(0, 10);
   const sat = new Date(monday.getTime() + 5 * DAY).toISOString().slice(0, 10);
   expect((await ws.ownerApi.post("time/calendar/holidays", { data: { date: `${sat}T00:00:00.000Z`, name: "Saturday closure", kind: "closure" } })).status()).toBeLessThan(300);
@@ -66,7 +67,14 @@ test("TC-110-01 Set standard weekly hours and working days", async ({ browser, b
 });
 
 test("TC-110-02 Add a public holiday and a company closure", async ({ browser, baseline, caseDrift }) => {
-  caseDrift(ACC + ". Asserted as 2xx.");
+  // The case's 2026-12-16 / 2026-12-31 are future days off; the settings list shows only upcoming days, so the same month-days are used in the
+  // first year where Dec 16 is still ahead of the run date, and the weekday labels follow from that year.
+  const now = new Date();
+  const year = now.getTime() < Date.UTC(now.getUTCFullYear(), 11, 16) ? now.getUTCFullYear() : now.getUTCFullYear() + 1;
+  const vdDate = `${year}-12-16`;
+  const yeDate = `${year}-12-31`;
+  const dayLabel = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+  caseDrift(ACC + `. Asserted as 2xx. The case's dates 2026-12-16 / 2026-12-31 lie in the past on later runs (the list shows upcoming days off only); ${vdDate} / ${yeDate} are used, labelled "${dayLabel(vdDate)}" / "${dayLabel(yeDate)}".`);
   const ws = await workspace(baseline.orgA.id, "Holiday Co");
   const sajol = await ws.add("admin", "Sajol");
   const ctx = await browser.newContext({ baseURL: WEB_URL });
@@ -87,16 +95,16 @@ test("TC-110-02 Add a public holiday and a company closure", async ({ browser, b
     await expect(page.getByLabel("Holiday date")).toHaveValue("");
     await expect(page.getByPlaceholder("Name, e.g. Victory Day")).toHaveValue("");
   };
-  await add("2026-12-16", "Victory Day", "Public holiday");
-  await add("2026-12-31", "Year-end closure", "Company closure");
+  await add(vdDate, "Victory Day", "Public holiday");
+  await add(yeDate, "Year-end closure", "Company closure");
 
   const vd = page.locator("li").filter({ hasText: "Victory Day" });
-  await expect(vd).toContainText("Wed, Dec 16");
+  await expect(vd).toContainText(dayLabel(vdDate));
   const vdPill = vd.getByText("holiday", { exact: true });
   await expect(vdPill).toBeVisible();
   await expect(vdPill).toHaveClass(/green/);
   const ye = page.locator("li").filter({ hasText: "Year-end closure" });
-  await expect(ye).toContainText("Thu, Dec 31");
+  await expect(ye).toContainText(dayLabel(yeDate));
   const yePill = ye.getByText("closure", { exact: true });
   await expect(yePill).toBeVisible();
   await expect(yePill).toHaveClass(/amber/);
@@ -114,7 +122,7 @@ test("TC-110-04 Expected hours drop on a holiday", async ({ browser, baseline, c
   const rafi = await ws.add("member", "Rafi");
   const karim = await ws.add("member", "Karim");
   const DAY = 86_400_000;
-  const mondayNow = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate() - ((new Date().getUTCDay() + 6) % 7)));
+  const mondayNow = mondayOf(new Date()); // this week in the workspace's timezone
   const monday = new Date(mondayNow.getTime() + 14 * DAY);
   const week = monday.toISOString().slice(0, 10);
   const wed = new Date(monday.getTime() + 2 * DAY).toISOString().slice(0, 10);
@@ -133,9 +141,12 @@ test("TC-110-04 Expected hours drop on a holiday", async ({ browser, baseline, c
   await uiSignIn(page, rafi.acct.email, rafi.acct.password);
   await page.goto("/timesheets");
   const header = page.getByText(new RegExp(`^${weekLabel} – `));
+  const shown = page.getByText(/^[A-Z][a-z]{2} \d+ – [A-Z][a-z]{2} \d+$/);
+  await expect(shown).toBeVisible();
   for (let i = 0; i < 6 && !(await header.isVisible()); i++) {
+    const before = await shown.textContent();
     await page.getByRole("button", { name: "›", exact: true }).click();
-    await page.waitForResponse((r) => new URL(r.url()).pathname === "/api/time/timesheet");
+    await expect(shown).not.toHaveText(before!); // the page shows the next week before the header is read again
   }
   await expect(header).toBeVisible();
   const badge = page.getByTitle(/Logged this week vs your expected hours/);

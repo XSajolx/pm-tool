@@ -102,7 +102,7 @@ test("TC-50-02 Stage, milestone and doc events render with the right icon and te
 });
 
 test("TC-50-03 Toggle the feed off and on", async ({ browser, baseline, uid, caseDrift }) => {
-  caseDrift("a throwaway workspace (owner 'Sajol', member 'Rafi' on project 'Riverside'); the PATCH answers {channelId, activityFeed} (the case's {activityFeed:false} plus the channel id). The tasks are completed by Sajol through PATCH /tasks/:id.");
+  caseDrift("a throwaway workspace (owner 'Sajol', member 'Rafi' on project 'Riverside'); the PATCH answers {channelId, activityFeed} (the case's {activityFeed:false} plus the channel id). The tasks are completed by Sajol through PATCH /tasks/:id. Activity lines carry the task reference ('completed PM-n Second task', required by TC-24-01/TC-24-03); the case names no line text, so titles are matched with or without it.");
   test.slow();
   const tag = uid();
   const { ws, rafi, p, channelId, done } = await riverside(baseline.orgA.id, "Activity Toggle Co");
@@ -130,7 +130,7 @@ test("TC-50-03 Toggle the feed off and on", async ({ browser, baseline, uid, cas
   expect((await complete(ws.ownerApi, t1.id, done.id)).status()).toBe(200);
   await expect.poll(async () => (await json<{ id: string; completedAt: string | null }>(await ws.ownerApi.get(`tasks/${t1.id}`), "task")).completedAt).not.toBeNull();
   expect(await systemLines(ws.ownerApi, channelId)).toEqual([]);
-  await expect(s.page.getByText("completed First task")).toHaveCount(0);
+  await expect(s.page.getByText(/completed (?:[A-Z]+-\d+ )?First task/)).toHaveCount(0);
 
   // 3: Rafi ticks it on again; the next completion posts a line, the first is not back-filled
   const [on] = await Promise.all([r.page.waitForResponse(apiCall(`chat/channels/${channelId}/activity-feed`, "PATCH")), toggle(r.page).click()]);
@@ -138,10 +138,10 @@ test("TC-50-03 Toggle the feed off and on", async ({ browser, baseline, uid, cas
   await expect(toggle(r.page)).toBeChecked();
   await expect(s.page.getByText("⚡ Project activity feed on")).toBeVisible();
   expect((await complete(ws.ownerApi, t2.id, done.id)).status()).toBe(200);
-  await expect(s.page.getByRole("link", { name: "Sajol completed Second task" })).toBeVisible();
+  await expect(s.page.getByRole("link", { name: /^Sajol completed (?:[A-Z]+-\d+ )?Second task$/ })).toBeVisible();
   const lines = await systemLines(ws.ownerApi, channelId);
-  expect(lines.map((l) => l.body)).toEqual(["completed Second task"]);
-  await expect(s.page.getByText("completed First task")).toHaveCount(0);
+  expect(lines.map((l) => l.body)).toEqual([expect.stringMatching(/^completed (?:[A-Z]+-\d+ )?Second task$/)]);
+  await expect(s.page.getByText(/completed (?:[A-Z]+-\d+ )?First task/)).toHaveCount(0);
   await r.ctx.close();
   await s.ctx.close();
 });
@@ -235,7 +235,7 @@ test("TC-50-08 Chat failure never blocks the action", async ({ baseline, uid, ca
   // control: with the trigger gone the same kind of completion does post its line
   const t2 = await makeTask(ws.ownerApi, p.listId, "Fix footer");
   expect((await complete(rafi.api, t2.id, done.id)).status()).toBe(200);
-  expect((await systemLines(ws.ownerApi, channelId)).map((l) => l.body)).toEqual(["completed Fix footer"]);
+  expect((await systemLines(ws.ownerApi, channelId)).map((l) => l.body)).toEqual([expect.stringMatching(/^completed (?:[A-Z]+-\d+ )?Fix footer$/)]); // the line carries the task reference (TC-24-01/TC-24-03)
 
   // T13 (probe beyond the case): the case's own suggestion of deleting the channel row, on a second throwaway project
   const other = await project(ws, "Harbor");

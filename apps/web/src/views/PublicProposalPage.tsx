@@ -96,8 +96,9 @@ export function PublicProposalPage() {
           {name.trim() && (
             <p className="mt-3 rounded-md border border-dashed border-slate-300 bg-slate-50 px-3 py-2 font-serif text-xl italic text-slate-800">{name.trim()}</p>
           )}
-          <label className="mt-3 flex items-start gap-2 text-sm text-slate-700">
-            <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-0.5 accent-indigo-600" />
+          {/* Below sm the checkbox and its label row are 44 px tap targets. */}
+          <label className="mt-3 flex min-h-[44px] items-center gap-2 text-sm text-slate-700 sm:min-h-0 sm:items-start">
+            <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="h-[44px] w-[44px] shrink-0 accent-indigo-600 sm:mt-0.5 sm:h-auto sm:w-auto" />
             I have read this proposal and agree to its scope, timeline and terms.
           </label>
           {error && <p className="mt-2 text-xs text-red-600">{error}</p>}

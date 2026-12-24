@@ -151,6 +151,8 @@ export class FilesService {
       mimeType: r.mimeType,
       sizeBytes: r.sizeBytes,
       taskId: r.taskId,
+      documentId: r.documentId,
+      expenseId: r.expenseId,
       channelId: r.channelId,
       messageId: r.messageId,
       createdAt: r.createdAt,

@@ -88,7 +88,9 @@ async function request<T>(path: string, init?: RequestInit, retry = true): Promi
 
   if (!res.ok) throw new ApiError(res.status, `API ${res.status}: ${await res.text()}`);
   if (res.status === 204) return undefined as T;
-  return res.json() as Promise<T>;
+  // Nest answers a handler's `null` (e.g. GET /time/running with no timer) as 200 with an empty body; that is null, not a parse error.
+  const body = await res.text();
+  return (body ? JSON.parse(body) : null) as T;
 }
 
 /** Unauthenticated calls for client-facing pages (proposal links). The token in the URL is the credential. */
@@ -292,6 +294,11 @@ export interface Doc {
   sharedAt: string | null;
   /** Row 119 */
   clientVisible: boolean;
+  /** Row 121: the client's decision from the portal. */
+  clientDecision?: "approved" | "changes_requested" | null;
+  clientDecidedAt?: string | null;
+  clientDecidedBy?: string | null;
+  clientDecisionNote?: string | null;
   /** Row 63: sign-off. */
   reviewStatus: DocReviewStatus;
   approverId: string | null;
@@ -1372,6 +1379,8 @@ export type EmploymentType = "full_time" | "part_time" | "contractor";
 export interface WorkCalendar {
   standardWeeklyHours: number;
   workingDays: number[];
+  /** IANA zone that decides days and weeks in time tracking. */
+  timezone: string;
   holidays: { id: string; date: string; name: string; kind: "holiday" | "closure" }[];
   members: { userId: string; name: string; avatarUrl: string | null; role: string; weeklyCapacityHours: number; workingDays: number[] | null; employmentType: EmploymentType }[];
 }
@@ -2564,7 +2573,8 @@ export const api = {
   createOrganization: (name: string) =>
     request<{ id: string; name: string; slug: string; role: Membership["role"] }>(
       `/auth/organizations`,
-      { method: "POST", body: JSON.stringify({ name }) },
+      // The new workspace's days and weeks follow the creator's timezone (changeable under Working hours).
+      { method: "POST", body: JSON.stringify({ name, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }) },
     ),
 
   getSpaces: () => request<SpaceTree[]>(`/spaces`),
@@ -2985,10 +2995,9 @@ export const api = {
     stageId?: string;
     description?: string;
     billable?: boolean;
-    startedAt: string;
     durationSeconds?: number;
     endedAt?: string;
-  }) => request<TimeEntry>(`/time/entries`, { method: "POST", body: JSON.stringify(body) }),
+  } & ({ startedAt: string; date?: never } | { /** YYYY-MM-DD: the server anchors it like a timesheet cell. */ date: string; startedAt?: never })) => request<TimeEntry>(`/time/entries`, { method: "POST", body: JSON.stringify(body) }),
   updateTimeEntry: (
     id: string,
     body: { description?: string; billable?: boolean; durationSeconds?: number; taskId?: string | null },
@@ -3151,7 +3160,7 @@ export const api = {
   checkEmailService: () => request<IntegrationHealth>(`/integrations/email/check`, { method: "POST" }),
   /** Row 110 */
   getWorkCalendar: () => request<WorkCalendar>(`/time/calendar`),
-  updateWorkCalendar: (body: { standardWeeklyHours?: number; workingDays?: number[] }) => request<WorkCalendar>(`/time/calendar`, { method: "PATCH", body: JSON.stringify(body) }),
+  updateWorkCalendar: (body: { standardWeeklyHours?: number; workingDays?: number[]; timezone?: string }) => request<WorkCalendar>(`/time/calendar`, { method: "PATCH", body: JSON.stringify(body) }),
   addHoliday: (body: { date: string; name: string; kind?: "holiday" | "closure" }) => request<WorkCalendar>(`/time/calendar/holidays`, { method: "POST", body: JSON.stringify(body) }),
   removeHoliday: (id: string) => request<WorkCalendar>(`/time/calendar/holidays/${id}`, { method: "DELETE" }),
   updateMemberCalendar: (userId: string, body: { weeklyCapacityHours?: number; workingDays?: number[] | null; employmentType?: EmploymentType }) =>

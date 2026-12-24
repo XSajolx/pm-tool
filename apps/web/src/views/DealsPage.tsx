@@ -84,8 +84,10 @@ export function DealsPage() {
     if (!column) return;
     const position = (column.deals.reduce((m, d) => Math.max(m, d.position), 0) ?? 0) + 1;
 
-    // Optimistic: move the card now, let the server confirm.
-    qc.setQueryData(["deal-board"], (old: typeof columns | undefined) =>
+    // Optimistic: move the card now, let the server confirm. Write the entry the
+    // board renders (keyed by staleDays) and stop a refetch from undoing it.
+    void qc.cancelQueries({ queryKey: ["deal-board"] });
+    qc.setQueryData(["deal-board", staleDays], (old: typeof columns | undefined) =>
       old?.map((c) => ({
         ...c,
         deals: c.stage.id === stageId

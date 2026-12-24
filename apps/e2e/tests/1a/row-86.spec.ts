@@ -88,7 +88,10 @@ test("TC-86-02 Scheduled last day keeps access until end of that day", async ({ 
   const ws = await workspace(baseline.orgA.id, "Schedule Co");
   const sajol = await ws.add("admin", "Sajol");
   const rafi = await ws.add("member", "Rafi");
-  const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+  // tomorrow on the local calendar (the date input and the app's "today" are local days; a UTC date is still yesterday between 00:00 and the UTC offset)
+  const t = new Date();
+  t.setDate(t.getDate() + 1);
+  const tomorrow = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
 
   const ctx = await browser.newContext({ baseURL: WEB_URL });
   const page = await ctx.newPage();

@@ -1,10 +1,12 @@
 import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException, type OnModuleInit } from "@nestjs/common";
-import { and, desc, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, lte } from "drizzle-orm";
 import { DRIZZLE } from "../../db/drizzle.module.js";
 import type { DB } from "../../db/index.js";
 import { leaveRequests, memberships, projects, timeEntries, users } from "../../db/schema.js";
 import { NotificationsService, pendingApproval } from "../notifications/notifications.service.js";
 import { TimeCodesService } from "./time-codes.service.js";
+import { dayAnchor, zonedStart } from "../../common/workspace-time.js";
+import { orgTimeZone } from "../../common/workspace-time-db.js";
 import type { Actor } from "./time.service.js";
 
 const DAY_MS = 86_400_000;
@@ -138,8 +140,9 @@ export class LeaveService implements OnModuleInit {
   private async writePtoEntries(orgId: string, row: typeof leaveRequests.$inferSelect) {
     const projectId = await this.ptoProjectId(orgId);
     const seconds = Math.round(row.hoursPerDay * 3600);
+    const tz = await orgTimeZone(this.db, orgId);
     for (const day of weekdaysBetween(row.startDate, row.endDate)) {
-      const startedAt = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), 9));
+      const startedAt = dayAnchor(day, tz); // 09:00 UTC that day (09:00 local far west of UTC)
       await this.db.insert(timeEntries).values({
         organizationId: orgId,
         userId: row.userId,
@@ -156,9 +159,14 @@ export class LeaveService implements OnModuleInit {
 
   private async removePtoEntries(orgId: string, row: typeof leaveRequests.$inferSelect) {
     const projectId = await this.ptoProjectId(orgId);
+    const tz = await orgTimeZone(this.db, orgId);
+    // Entries written before the workspace timezone existed sit at 09:00 UTC; the window covers both.
+    // [from, to): at UTC-9 the next day's anchor is exactly `to`, and it isn't part of this leave.
+    const from = new Date(Math.min(zonedStart(row.startDate, tz).getTime(), row.startDate.getTime()));
+    const to = new Date(Math.max(zonedStart(new Date(row.endDate.getTime() + DAY_MS), tz).getTime(), row.endDate.getTime() + DAY_MS));
     await this.db
       .delete(timeEntries)
-      .where(and(eq(timeEntries.organizationId, orgId), eq(timeEntries.userId, row.userId), eq(timeEntries.projectId, projectId), eq(timeEntries.source, "leave"), gte(timeEntries.startedAt, row.startDate), lte(timeEntries.startedAt, new Date(row.endDate.getTime() + DAY_MS))));
+      .where(and(eq(timeEntries.organizationId, orgId), eq(timeEntries.userId, row.userId), eq(timeEntries.projectId, projectId), eq(timeEntries.source, "leave"), gte(timeEntries.startedAt, from), lt(timeEntries.startedAt, to)));
   }
 
   /** Approved (and pending) leave per person in a window - for the team calendar. */

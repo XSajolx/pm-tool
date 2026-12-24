@@ -2,34 +2,14 @@ import { BadRequestException, Inject, Injectable, NotFoundException } from "@nes
 import { and, asc, eq } from "drizzle-orm";
 import { DRIZZLE } from "../../db/drizzle.module.js";
 import type { DB } from "../../db/index.js";
-import { linkedFiles } from "../../db/schema.js";
+import { companies, contacts, documents, linkedFiles, projects, tasks } from "../../db/schema.js";
 import { IntegrationsService } from "../integrations/integrations.service.js";
+import { parseFileUrl, type Parsed, type Provider } from "./parse-file-url.js";
+
+export { parseFileUrl };
 
 export type LinkedEntity = "task" | "document" | "project" | "contact" | "company";
 export const LINKED_ENTITIES: LinkedEntity[] = ["task", "document", "project", "contact", "company"];
-type Provider = "google_drive" | "dropbox" | "link";
-
-interface Parsed { provider: Provider; externalId: string | null; url: string }
-
-/** Recognise Drive / Dropbox links; anything else is kept as a plain link. */
-export function parseFileUrl(raw: string): Parsed {
-  let u: URL;
-  try {
-    u = new URL(raw.trim());
-  } catch {
-    throw new BadRequestException("That doesn't look like a link");
-  }
-  const host = u.hostname.toLowerCase();
-  if (host === "drive.google.com" || host === "docs.google.com") {
-    const m = u.pathname.match(/\/(?:file|document|spreadsheets|presentation|forms|drawings)\/d\/([^/]+)/) ?? u.pathname.match(/\/folders\/([^/?]+)/);
-    const id = m?.[1] ?? u.searchParams.get("id");
-    return { provider: "google_drive", externalId: id, url: u.toString() };
-  }
-  if (host.endsWith("dropbox.com") || host.endsWith("dropboxusercontent.com")) {
-    return { provider: "dropbox", externalId: null, url: u.toString() };
-  }
-  return { provider: "link", externalId: null, url: u.toString() };
-}
 
 /**
  * Row 124: link a file from Drive / Dropbox to a record. If the provider is
@@ -50,6 +30,13 @@ export class LinkedFilesService {
       orderBy: [asc(linkedFiles.createdAt)],
     });
     return rows.map((f) => this.shape(f));
+  }
+
+  /** 404 unless the record a link is attached to belongs to this organisation. */
+  async assertEntityInOrg(orgId: string, entityType: LinkedEntity, entityId: string) {
+    const table = { task: tasks, document: documents, project: projects, contact: contacts, company: companies }[entityType];
+    const [row] = await this.db.select({ id: table.id }).from(table).where(and(eq(table.id, entityId), eq(table.organizationId, orgId))).limit(1);
+    if (!row) throw new NotFoundException(`${entityType[0]!.toUpperCase()}${entityType.slice(1)} not found`);
   }
 
   async add(orgId: string, userId: string, dto: { entityType: LinkedEntity; entityId: string; url: string; name?: string | null }) {

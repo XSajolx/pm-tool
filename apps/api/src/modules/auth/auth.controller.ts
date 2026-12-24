@@ -7,7 +7,7 @@ import { MfaService } from "./mfa.service.js";
 import { AllowUnverifiedMfa, Auth, NoOrg, Public, Roles } from "./auth.decorators.js";
 import type { AuthContext } from "./auth.types.js";
 
-const createOrgSchema = z.object({ name: z.string().min(1).max(255) });
+const createOrgSchema = z.object({ name: z.string().min(1).max(255), timezone: z.string().min(1).max(64).optional() });
 /** Row 79 */
 const signInSchema = z.object({ email: z.string().email().max(320), password: z.string().min(1).max(200) });
 /** Row 80 */
@@ -146,6 +146,6 @@ export class AuthController {
   @NoOrg()
   @UsePipes(new ZodValidationPipe(createOrgSchema))
   createOrganization(@Auth() auth: AuthContext, @Body() dto: CreateOrgDto) {
-    return this.auth.createOrganization(auth.userId, dto.name);
+    return this.auth.createOrganization(auth.userId, dto.name, dto.timezone);
   }
 }

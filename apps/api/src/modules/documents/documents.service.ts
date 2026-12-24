@@ -2,18 +2,21 @@ import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundEx
 import { and, desc, eq, ilike, inArray, isNull, or, gt } from "drizzle-orm";
 import { DRIZZLE } from "../../db/drizzle.module.js";
 import type { DB } from "../../db/index.js";
-import { companies, deals, documentAccess, documentLinks, documentStars, documentVisits, documents, projectMembers, projects, tasks, users, type DocumentSettings } from "../../db/schema.js";
+import { companies, deals, documentAccess, documentLinks, documentStars, documentVisits, documents, memberships, projectMembers, projects, tasks, users, type DocumentSettings } from "../../db/schema.js";
 import type { Role } from "../auth/auth.types.js";
 import { ChatEventsService } from "../chat/chat-events.service.js";
+import { ChatGateway } from "../chat/chat.gateway.js";
+import { accessEnded } from "../auth/auth.service.js";
 import { ActivityService } from "../activity/activity.service.js";
 import { DocVersionsService } from "./doc-versions.service.js";
 import { NotificationsService, pendingApproval } from "../notifications/notifications.service.js";
 import { notifications } from "../../db/schema.js";
 import { randomBytes } from "node:crypto";
-import { expandSnippets, mentionedUserIds, snippetIds, stripInternal, textOf, toLines, type PmNode } from "./doc-content.js";
+import { expandSnippets, mentionedUserIds, newlyMentioned, snippetIds, stripInternal, textOf, toLines, type PmNode } from "./doc-content.js";
 import { renderDocPdf } from "../crm/pdf.js";
 import { organizations } from "../../db/schema.js";
 import { SnippetsService } from "./snippets.service.js";
+import { likeContains } from "../../common/like.js";
 
 export type DocLinkEntity = "project" | "task" | "company" | "deal";
 
@@ -46,6 +49,7 @@ export class DocumentsService {
     private readonly snippets: SnippetsService,
     private readonly activity: ActivityService,
     private readonly versions: DocVersionsService,
+    private readonly gateway: ChatGateway,
   ) {}
 
   /** Row 65 + 66: what leaves the team — internal blocks gone, snippets expanded. */
@@ -83,7 +87,8 @@ export class DocumentsService {
         isNull(documents.archivedAt),
         ...(opts.projectId ? [eq(documents.projectId, opts.projectId)] : []),
         ...(scope ? [scope] : []),
-        ...(q ? [or(ilike(documents.title, `%${q}%`), ilike(documents.body, `%${q}%`))] : []),
+        // Row 123: the query is literal text - % and _ are not wildcards.
+        ...(q ? [or(ilike(documents.title, likeContains(q)), ilike(documents.body, likeContains(q)))] : []),
       ),
       with: { project: true, updatedBy: true, accessList: true, approver: { columns: { id: true, name: true } } },
       orderBy: desc(documents.updatedAt),
@@ -196,8 +201,10 @@ export class DocumentsService {
     return this.get(orgId, row!.id);
   }
 
-  async update(orgId: string, userId: string, id: string, dto: DocumentWrite) {
-    const current = await this.get(orgId, id);
+  async update(orgId: string, actor: Viewer, id: string, dto: DocumentWrite) {
+    const userId = actor.userId;
+    // Row 62: writing needs the same access as reading.
+    const current = await this.get(orgId, id, actor);
     if (dto.parentId) {
       if (dto.parentId === id) throw new BadRequestException("A document cannot be its own parent");
       await this.assertNotDescendant(orgId, id, dto.parentId);
@@ -228,9 +235,8 @@ export class DocumentsService {
     }
     // Row 15: anyone newly @-mentioned gets an inbox item (once per mention, not per keystroke).
     if (dto.content !== undefined) {
-      const before = mentionedUserIds(current.content as PmNode | null);
-      const after = mentionedUserIds(dto.content as PmNode | null);
-      const fresh = [...after].filter((uid) => !before.has(uid) && uid !== userId);
+      const members = await this.orgMemberIds(orgId, [...mentionedUserIds(dto.content as PmNode | null)]);
+      const fresh = newlyMentioned(current.content as PmNode | null, dto.content as PmNode | null, userId, members);
       if (fresh.length) {
         const [actor] = await this.db.select({ name: users.name }).from(users).where(eq(users.id, userId));
         for (const receiverId of fresh) {
@@ -284,13 +290,17 @@ export class DocumentsService {
       .onConflictDoUpdate({ target: [documentVisits.documentId, documentVisits.userId], set: { lastOpenedAt: new Date() } });
   }
 
-  async toggleStar(orgId: string, userId: string, documentId: string) {
-    const existing = await this.db.query.documentStars.findFirst({ where: and(eq(documentStars.documentId, documentId), eq(documentStars.userId, userId)) });
+  async toggleStar(orgId: string, viewer: Viewer, documentId: string) {
+    // Stars are scoped by organisation: a doc outside the caller's org is "not found" either way;
+    // one the caller can't open (row 62) is refused like any other read.
+    await this.get(orgId, documentId, viewer);
+    const userId = viewer.userId;
+    const mine = and(eq(documentStars.organizationId, orgId), eq(documentStars.documentId, documentId), eq(documentStars.userId, userId));
+    const existing = await this.db.query.documentStars.findFirst({ where: mine });
     if (existing) {
-      await this.db.delete(documentStars).where(and(eq(documentStars.documentId, documentId), eq(documentStars.userId, userId)));
+      await this.db.delete(documentStars).where(mine);
       return { documentId, starred: false };
     }
-    await this.get(orgId, documentId);
     await this.db.insert(documentStars).values({ organizationId: orgId, userId, documentId }).onConflictDoNothing();
     return { documentId, starred: true };
   }
@@ -396,6 +406,8 @@ export class DocumentsService {
   /** Ask a named approver to sign the doc off; they get an inbox item. */
   async requestReview(orgId: string, actor: Viewer, id: string, approverId: string, note?: string) {
     const doc = await this.get(orgId, id, actor);
+    // An approver outside the workspace would get the doc's title in their notification.
+    if (!(await this.orgMemberIds(orgId, [approverId])).has(approverId)) throw new NotFoundException("User not found");
     const patch = { reviewStatus: "in_review" as const, approverId, reviewRequestedById: actor.userId, reviewRequestedAt: new Date(), approvedAt: null, reviewNote: note?.trim() || null, updatedAt: new Date() };
     await this.db.update(documents).set(patch).where(eq(documents.id, id));
     await this.notifications.notifyDirect({
@@ -416,6 +428,13 @@ export class DocumentsService {
 
   /** Row 75: inbox cards decide doc reviews through here. */
   onModuleInit() {
+    // Row 23: a doc's live room is open only to people who can open the doc.
+    this.gateway.registerDocAccess((userId, docId) => this.canOpen(userId, docId));
+    // Row 77: following a doc fans its activity out to you - only for docs you can open.
+    this.notifications.registerDocAccess(async (orgId, viewer, docId) => {
+      await this.get(orgId, docId, { userId: viewer.userId, role: viewer.role as Viewer["role"] });
+      return true;
+    });
     this.notifications.registerApproval("doc_review", (d) =>
       this.decideReview(d.orgId, { userId: d.userId, role: d.role as Viewer["role"] }, d.entityId, d.approve, d.note),
     );
@@ -454,6 +473,31 @@ export class DocumentsService {
       await this.chatEvents.postProjectEvent(orgId, doc.projectId, actor.userId, { type: "doc_shared", text: `approved the doc “${doc.title}”`, link: `/docs/${id}`, entityId: id });
     }
     return this.get(orgId, id);
+  }
+
+  /**
+   * Can this user open the doc, as an active member of the doc's own organisation?
+   * An id with no doc behind it is allowed: its room has nothing to see (doc ids are server-made UUIDs),
+   * and clients use a join on a random id as an auth round-trip (row 23, TC-23-07).
+   */
+  async canOpen(userId: string, docId: string) {
+    const doc = await this.db.query.documents.findFirst({ where: eq(documents.id, docId), columns: { organizationId: true } });
+    if (!doc) return true;
+    const m = await this.db.query.memberships.findFirst({ where: and(eq(memberships.organizationId, doc.organizationId), eq(memberships.userId, userId)) });
+    if (!m || accessEnded(m)) return false;
+    try {
+      await this.get(doc.organizationId, docId, { userId, role: m.role });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Which of `userIds` belong to the organisation. */
+  private async orgMemberIds(orgId: string, userIds: string[]) {
+    if (!userIds.length) return new Set<string>();
+    const rows = await this.db.query.memberships.findMany({ where: and(eq(memberships.organizationId, orgId), inArray(memberships.userId, userIds)), columns: { userId: true } });
+    return new Set(rows.map((r) => r.userId));
   }
 
   /* ---------------- Row 62: permissions ---------------- */
@@ -526,8 +570,9 @@ export class DocumentsService {
     return d?.title ?? "Deal";
   }
 
-  async addLink(orgId: string, userId: string, docId: string, entityType: DocLinkEntity, entityId: string) {
-    await this.get(orgId, docId);
+  async addLink(orgId: string, actor: Viewer, docId: string, entityType: DocLinkEntity, entityId: string) {
+    const userId = actor.userId;
+    await this.get(orgId, docId, actor);
     const label = await this.entityLabel(orgId, entityType, entityId);
     // A label equal to the generic word means the lookup found nothing in this org.
     if (["Project", "Task", "Client", "Deal"].includes(label)) throw new BadRequestException("That record isn't in this workspace");
@@ -538,15 +583,16 @@ export class DocumentsService {
     return this.get(orgId, docId);
   }
 
-  async removeLink(orgId: string, docId: string, linkId: string) {
+  async removeLink(orgId: string, actor: Viewer, docId: string, linkId: string) {
+    await this.get(orgId, docId, actor);
     await this.db.delete(documentLinks).where(and(eq(documentLinks.id, linkId), eq(documentLinks.documentId, docId), eq(documentLinks.organizationId, orgId)));
     return this.get(orgId, docId);
   }
 
   /** Copy of a doc (content, settings, project, parent) titled "<title> (copy)". */
-  async duplicate(orgId: string, userId: string, id: string) {
-    const src = await this.get(orgId, id);
-    return this.create(orgId, userId, {
+  async duplicate(orgId: string, actor: Viewer, id: string) {
+    const src = await this.get(orgId, id, actor);
+    return this.create(orgId, actor.userId, {
       title: `${src.title} (copy)`,
       body: src.body,
       content: src.content,
@@ -560,7 +606,7 @@ export class DocumentsService {
 
   /** Creator or admin can archive. Subpages move up to the archived doc's parent. */
   async archive(orgId: string, actor: { userId: string; role: Role }, id: string) {
-    const doc = await this.get(orgId, id);
+    const doc = await this.get(orgId, id, actor);
     const isAdmin = actor.role === "owner" || actor.role === "admin";
     if (doc.createdBy?.id !== actor.userId && !isAdmin) {
       throw new ForbiddenException("Only the author or an admin can delete this document");

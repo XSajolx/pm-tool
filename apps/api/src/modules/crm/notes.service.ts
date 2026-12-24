@@ -2,7 +2,7 @@ import { ForbiddenException, Inject, Injectable, NotFoundException } from "@nest
 import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
 import { DRIZZLE } from "../../db/drizzle.module.js";
 import type { DB } from "../../db/index.js";
-import { contacts, crmNotes, deals } from "../../db/schema.js";
+import { companies, contacts, crmNotes, deals } from "../../db/schema.js";
 import type { Role } from "../auth/auth.types.js";
 
 export type NoteEntity = "company" | "contact" | "deal";
@@ -45,6 +45,19 @@ export class NotesService {
       orderBy: [desc(crmNotes.pinned), desc(crmNotes.occurredAt), desc(crmNotes.createdAt)],
     });
     return rows.map((r) => ({ ...shape(r), about: r.entityId !== entityId ? (about.get(r.entityId) ?? null) : null }));
+  }
+
+  /** 404 unless the entity a note is logged against lives in this organisation. */
+  async assertEntity(orgId: string, entityType: NoteEntity, entityId: string) {
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(entityId);
+    const found = !uuid
+      ? null
+      : entityType === "company"
+        ? await this.db.query.companies.findFirst({ where: and(eq(companies.id, entityId), eq(companies.organizationId, orgId)), columns: { id: true } })
+        : entityType === "contact"
+          ? await this.db.query.contacts.findFirst({ where: and(eq(contacts.id, entityId), eq(contacts.organizationId, orgId)), columns: { id: true } })
+          : await this.db.query.deals.findFirst({ where: and(eq(deals.id, entityId), eq(deals.organizationId, orgId)), columns: { id: true } });
+    if (!found) throw new NotFoundException(`${entityType === "company" ? "Company" : entityType === "contact" ? "Contact" : "Deal"} not found`);
   }
 
   async create(orgId: string, userId: string, entityType: NoteEntity, entityId: string, dto: NoteWrite) {

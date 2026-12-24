@@ -24,13 +24,16 @@ export class NotesController {
   @Post(":entityType/:entityId")
   @Roles("owner", "admin", "member")
   @UsePipes(new ZodValidationPipe(bodySchema))
-  create(
+  async create(
     @Auth() auth: AuthContext,
     @Param("entityType") entityType: string,
     @Param("entityId") entityId: string,
     @Body() dto: z.infer<typeof bodySchema>,
   ) {
-    return this.notes.create(auth.orgId, auth.userId, entitySchema.parse(entityType) as NoteEntity, entityId, dto);
+    const type = entitySchema.parse(entityType) as NoteEntity;
+    // Row 54: the company / contact / deal must be this organisation's.
+    await this.notes.assertEntity(auth.orgId, type, entityId);
+    return this.notes.create(auth.orgId, auth.userId, type, entityId, dto);
   }
 
   @Patch(":id")

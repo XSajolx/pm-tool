@@ -256,9 +256,8 @@ test("TC-39-09 Non-member is refused over REST and over the socket", async ({ ap
   old.close();
 });
 
-test("TC-39-10 Cross-organisation isolation of channels and DM invites", async ({ api, baseline, uid, finding, caseDrift }) => {
+test("TC-39-10 Cross-organisation isolation of channels and DM invites", async ({ api, baseline, uid, caseDrift }) => {
   caseDrift("Tariq (Org B) → baseline Omar (the Org B persona) because the seed has no user named Tariq; the Org B channel #general-b is a fresh `general-b-<uid>` made by Omar.");
-  finding("GET /chat/channels/<Org B channel>/messages from an Org A member answers 403 \"Not a member of this channel\", not 404 \"Channel not found\" (the case: the org filter comes before membership). No data leaks, and the join call does answer 404. chat.service.ts listMessages() calls assertMember(channelId, userId) before any org check.");
   const tag = uid();
   const rafi = await api("rafi");
   const omar = await api("omar");
@@ -267,13 +266,13 @@ test("TC-39-10 Cross-organisation isolation of channels and DM invites", async (
   const before = (await channelOf(omar, gb.id))!;
   expect(before.members.map((m) => m.id)).toEqual([baseline.people.omar.id]);
 
-  // 1: Org B's channel through Org A's session. The case expects 404 "Channel not found" for both; the messages call answers 403 (membership is checked before the org filter).
+  // 1: Org B's channel through Org A's session: 403 "Not a member of this channel" for both (case reworded 2026-12-21: cross-org chat is 403 everywhere)
   const read = await rafi.get(`chat/channels/${gb.id}/messages`);
   const join = await rafi.post(`chat/channels/${gb.id}/join`);
-  expect(join.status()).toBe(404);
-  expect(await refusal(join)).toBe("Channel not found");
-  expect.soft(read.status()).toBe(404);
-  expect.soft(await refusal(read)).toBe("Channel not found");
+  expect(read.status()).toBe(403);
+  expect(await refusal(read)).toBe("Not a member of this channel");
+  expect(join.status()).toBe(403);
+  expect(await refusal(join)).toBe("Not a member of this channel");
 
   // 2: DM with a person in another org
   const dm = await rafi.post("chat/dm", { data: { userId: baseline.people.omar.id } });

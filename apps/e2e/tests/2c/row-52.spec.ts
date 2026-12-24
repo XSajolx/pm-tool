@@ -44,9 +44,8 @@ test("TC-52-01 Create a primary contact under a company", async ({ browser, base
   await ctx.close();
 });
 
-test("TC-52-02 Only one primary contact per company (server demotes the previous one)", async ({ browser, baseline, uid, caseDrift, finding }) => {
-  finding("Opened from the company page, 'Edit contact' does not know the contact's company: the Company select shows 'No company' and the 'Primary contact for this company' checkbox is not rendered (it only shows when a company is selected), so Ms. Lee cannot be made primary from the UI as step 2 says. CompanyPage passes the raw company.contacts row (companyId only) to ContactDialog, which reads contact.company?.id. Saving that dialog would also send companyId: null.");
-  caseDrift("company 'Dotbox' → 'Dotbox <uid>'. Because the checkbox is missing (finding), the server rule itself is exercised with PATCH /crm/contacts/<lee> {isPrimary: true} (a T13 probe, not the case's UI step) and the Contacts tab and the API are then read as the case says in steps 3 and 4.");
+test("TC-52-02 Only one primary contact per company (server demotes the previous one)", async ({ browser, baseline, uid, caseDrift }) => {
+  caseDrift("company 'Dotbox' → 'Dotbox <uid>'. If the Primary checkbox were missing (the soft check fails the case), the server rule is still exercised with PATCH /crm/contacts/<lee> {isPrimary: true} (a T13 probe) so steps 3 and 4 are read.");
   const tag = uid();
   const { ws, sajol } = await crm(baseline.orgA.id, "CRM Primary Co", { sajol: true });
   const dotbox = await mkCompany(ws.ownerApi, `Dotbox ${tag}`);
@@ -63,7 +62,7 @@ test("TC-52-02 Only one primary contact per company (server demotes the previous
   await expect(dialog.getByLabel("First name")).toHaveValue("Ms.");
   const primary = dialog.getByLabel("Primary contact for this company");
   await expect.soft(primary, "the Primary checkbox is offered for a contact that belongs to Dotbox").toBeVisible();
-  test.info().annotations.push({ type: "note", description: `T13: the dialog's Company select shows "${await dialog.getByLabel("Company").evaluate((el) => (el as HTMLSelectElement).selectedOptions[0]?.textContent)}" for a contact of Dotbox` });
+  test.info().annotations.push({ type: "note", description: `T13: the dialog's Company select shows "${await dialog.getByRole("combobox", { name: "Company", exact: true }).evaluate((el) => (el as HTMLSelectElement).selectedOptions[0]?.textContent)}" for a contact of Dotbox` });
   if (await primary.isVisible()) {
     await primary.check();
     const [res] = await Promise.all([page.waitForResponse(apiCall(`crm/contacts/${lee.id}`, "PATCH")), dialog.getByRole("button", { name: "Save" }).click()]);

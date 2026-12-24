@@ -33,6 +33,7 @@ test("TC-97-01 Board shows derived statuses, counts and sorting", async ({ brows
   await fillWeek(t.ws.ownerApi, t.riverside.id, WEEK, 8);
   await decide(t.ws.ownerApi, (await submitWeek(t.ws.ownerApi, WEEK)).id, true); // Sakif: 40h approved (his own week: he is the only manager)
   const ann = await t.ws.add("member", "Ann");
+  await json(await t.ws.ownerApi.post(`projects/${t.riverside.id}/members`, { data: { userIds: [ann.acct.id] } }), "Ann on Riverside"); // members log time only on their projects (TC-84-04)
   await fillWeek(ann.api, t.riverside.id, WEEK, 8, 1);
   await json(await t.ws.ownerApi.post(`members/${ann.acct.id}/deactivate`, { data: {} }), "deactivate Ann");
   await t.ws.add("guest", "Nadia");

@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import { BubbleMenu, EditorContent, useEditor, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
+import Code from "@tiptap/extension-code";
 import Underline from "@tiptap/extension-underline";
 import Highlight from "@tiptap/extension-highlight";
 import Link from "@tiptap/extension-link";
@@ -42,12 +43,20 @@ export interface DocEditorProps {
   onDirtyChange?: (dirty: boolean) => void;
   /** Row 16: the selection toolbar's "Comment" - the page opens its composer with this quote. */
   onComment?: (sel: { from: number; to: number; quote: string }) => void;
+  /** Rows 10/64: a workspace guest. The API refuses their writes, so the editor does not offer the
+   *  actions that only write (task / snippet from a selection, table structure). */
+  guest?: boolean;
+  /** Row 23: a teammate saved while we had unsaved edits. Hold autosave (timer and blur) until the
+   *  person picks "Keep mine" (hold released: the edit is saved) or "Load their version" (discarded). */
+  holdSave?: boolean;
 }
 
 /** The block set a doc can contain — shared with read-only renderers (share page, row 65). */
 export function docExtensions(opts: { placeholder?: boolean } = {}) {
   return [
-    StarterKit.configure({ codeBlock: false, heading: { levels: [1, 2, 3] } }),
+    StarterKit.configure({ codeBlock: false, code: false, heading: { levels: [1, 2, 3] } }),
+    // Row 4: stock inline code excludes every other mark, so <> stripped B/I/U/S and blocked H. Let them stack.
+    Code.extend({ excludes: "" }),
     CodeBlockWithCopy,
     Underline,
     Highlight,
@@ -109,14 +118,23 @@ export function bodyToContent(body: string): Record<string, unknown> {
 
 const SAVE_DELAY_MS = 800;
 
-export function DocEditor({ docId, title, content, body, settings, onSave, onDirtyChange, onComment }: DocEditorProps) {
+export function DocEditor({ docId, title, content, body, settings, onSave, onDirtyChange, onComment, guest = false, holdSave = false }: DocEditorProps) {
   const [slash, setSlash] = useState<SlashState | null>(null);
   const [taskFrom, setTaskFrom] = useState<string | null>(null);
   const slashRef = useRef<SlashState | null>(null);
   // Row 15: "@" mentions - same state machine as "/" blocks.
   const [mention, setMention] = useState<MentionState | null>(null);
   const mentionRef = useRef<MentionState | null>(null);
-  mentionRef.current = mention;
+  // The key handler reads these refs, so they change with the state, not at the next render: a key
+  // pressed before React re-renders (Enter then ArrowDown) must not see a menu that is already closed.
+  const setSlashNow = (next: SlashState | null) => {
+    slashRef.current = next;
+    setSlash(next);
+  };
+  const setMentionNow = (next: MentionState | null) => {
+    mentionRef.current = next;
+    setMention(next);
+  };
   const mentionItems = useMentionItems(mention?.query ?? "");
   const mentionItemsRef = useRef(mentionItems);
   mentionItemsRef.current = mentionItems;
@@ -154,28 +172,39 @@ export function DocEditor({ docId, title, content, body, settings, onSave, onDir
         ed.commands.setTextSelection(Math.min(from, ed.state.doc.content.size));
       } catch { /* selection out of range after a big change */ }
     };
+    // Row 23: "Load their version" - drop the pending edit so nothing (blur, unmount) saves it.
+    const onDiscard = (e: Event) => {
+      if ((e as CustomEvent<{ docId: string }>).detail?.docId !== docId) return;
+      if (saveTimer.current) window.clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+      dirtyRef.current = false;
+    };
     window.addEventListener("pm-doc-remote-content", onRemote);
+    window.addEventListener("pm-doc-discard-edits", onDiscard);
     window.addEventListener("pm-doc-comment-mark", onMark);
     window.addEventListener("pm-doc-comment-unmark", onUnmark);
     document.addEventListener("click", onClick);
     return () => {
       window.removeEventListener("pm-doc-pick-file", onPick);
       window.removeEventListener("pm-doc-remote-content", onRemote);
+      window.removeEventListener("pm-doc-discard-edits", onDiscard);
       window.removeEventListener("pm-doc-comment-mark", onMark);
       window.removeEventListener("pm-doc-comment-unmark", onUnmark);
       document.removeEventListener("click", onClick);
     };
   }, []);
-  slashRef.current = slash;
   const saveTimer = useRef<number | null>(null);
   const dirtyRef = useRef(false);
   const onSaveRef = useRef(onSave);
   onSaveRef.current = onSave;
+  const holdRef = useRef(holdSave);
+  holdRef.current = holdSave;
 
-  const flush = (editor: Editor) => {
+  /** `force`: the editor is going away (unmount), so save even while held - unless the edit was discarded. */
+  const flush = (editor: Editor, force = false) => {
     if (saveTimer.current) window.clearTimeout(saveTimer.current);
     saveTimer.current = null;
-    if (!dirtyRef.current) return;
+    if (!dirtyRef.current || (holdRef.current && !force)) return;
     dirtyRef.current = false;
     onDirtyChange?.(false);
     onSaveRef.current({ content: editor.getJSON() as Record<string, unknown>, body: editor.getText({ blockSeparator: "\n" }) });
@@ -210,17 +239,17 @@ export function DocEditor({ docId, title, content, body, settings, onSave, onDir
             const items = mentionItemsRef.current;
             if (event.key === "ArrowDown" || event.key === "ArrowUp") {
               event.preventDefault();
-              if (items.length) setMention({ ...m, index: (m.index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length });
+              if (items.length) setMentionNow({ ...m, index: (m.index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length });
               return true;
             }
             if ((event.key === "Enter" || event.key === "Tab") && items[m.index]) {
               event.preventDefault();
               insertMention(editorRef.current!, m, items[m.index]!);
-              setMention(null);
+              setMentionNow(null);
               return true;
             }
             if (event.key === "Escape") {
-              setMention(null);
+              setMentionNow(null);
               return true;
             }
           }
@@ -231,7 +260,7 @@ export function DocEditor({ docId, title, content, body, settings, onSave, onDir
             event.preventDefault();
             if (!items.length) return true;
             const delta = event.key === "ArrowDown" ? 1 : -1;
-            setSlash({ ...state, index: (state.index + delta + items.length) % items.length });
+            setSlashNow({ ...state, index: (state.index + delta + items.length) % items.length });
             return true;
           }
           if (event.key === "Enter" || event.key === "Tab") {
@@ -239,11 +268,11 @@ export function DocEditor({ docId, title, content, body, settings, onSave, onDir
             if (!item) return false;
             event.preventDefault();
             runSlashItem(editorRef.current!, state, item);
-            setSlash(null);
+            setSlashNow(null);
             return true;
           }
           if (event.key === "Escape") {
-            setSlash(null);
+            setSlashNow(null);
             return true;
           }
           return false;
@@ -254,12 +283,12 @@ export function DocEditor({ docId, title, content, body, settings, onSave, onDir
         onDirtyChange?.(true);
         if (saveTimer.current) window.clearTimeout(saveTimer.current);
         saveTimer.current = window.setTimeout(() => flush(editor), SAVE_DELAY_MS);
-        setSlash((prev) => readSlashState(editor, prev));
-        setMention((prev) => readMentionState(editor, prev, mentionItemsRef.current.length));
+        setSlashNow(readSlashState(editor, slashRef.current));
+        setMentionNow(readMentionState(editor, mentionRef.current, mentionItemsRef.current.length));
       },
       onSelectionUpdate: ({ editor }) => {
-        setSlash((prev) => readSlashState(editor, prev));
-        setMention((prev) => readMentionState(editor, prev, mentionItemsRef.current.length));
+        setSlashNow(readSlashState(editor, slashRef.current));
+        setMentionNow(readMentionState(editor, mentionRef.current, mentionItemsRef.current.length));
       },
       onBlur: ({ editor }) => {
         // Save immediately on blur so nothing is lost when the user navigates away.
@@ -274,10 +303,16 @@ export function DocEditor({ docId, title, content, body, settings, onSave, onDir
   // Flush pending edits when the editor unmounts (route change, doc switch).
   useEffect(() => {
     return () => {
-      if (editorRef.current) flush(editorRef.current);
+      if (editorRef.current) flush(editorRef.current, true);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docId]);
+
+  // Row 23: "Keep mine" releases the hold - save the edit that was waiting.
+  useEffect(() => {
+    if (!holdSave && editorRef.current && dirtyRef.current) flush(editorRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [holdSave]);
 
   if (!editor) return null;
 
@@ -293,7 +328,7 @@ export function DocEditor({ docId, title, content, body, settings, onSave, onDir
             const { from, to } = editor.state.selection;
             onComment({ from, to, quote: editor.state.doc.textBetween(from, to, "\n").trim().slice(0, 500) });
           } : undefined}
-          onSaveSnippet={async () => {
+          onSaveSnippet={guest ? undefined : async () => {
             const name = window.prompt("Name this snippet (e.g. Payment terms)");
             if (!name?.trim()) return;
             const { from, to } = editor.state.selection;
@@ -303,30 +338,23 @@ export function DocEditor({ docId, title, content, body, settings, onSave, onDir
             const snippet = await api.createSnippet({ name: name.trim(), content: { type: "doc", content: blocks }, body });
             editor.chain().focus().deleteRange({ from, to }).insertContentAt(from, { type: "snippetBlock", attrs: { snippetId: snippet.id } }).run();
           }}
-          onMakeTask={() => {
+          onMakeTask={guest ? undefined : () => {
             const { from, to } = editor.state.selection;
             const text = editor.state.doc.textBetween(from, to, "\n").trim();
             if (text) setTaskFrom(text);
           }}
         />
       </BubbleMenu>
-      {taskFrom && (
-        <QuickAdd
-          open
-          onClose={() => setTaskFrom(null)}
-          initialText={taskFrom.split("\n")[0]!.slice(0, 140)}
-          docSource={{ docId, title: title ?? "Untitled", selection: taskFrom }}
-          onCreated={() => setTaskFrom(null)}
-        />
+      {!guest && (
+        <BubbleMenu
+          editor={editor}
+          pluginKey="tableMenu"
+          tippyOptions={{ duration: 100, placement: "top-start", maxWidth: "none" }}
+          shouldShow={({ editor }) => editor.isActive("table")}
+        >
+          <TableToolbar editor={editor} />
+        </BubbleMenu>
       )}
-      <BubbleMenu
-        editor={editor}
-        pluginKey="tableMenu"
-        tippyOptions={{ duration: 100, placement: "top-start", maxWidth: "none" }}
-        shouldShow={({ editor }) => editor.isActive("table")}
-      >
-        <TableToolbar editor={editor} />
-      </BubbleMenu>
       <EditorContent editor={editor} />
       {/* Row 13: the slash menu's Image / File items open this picker */}
       <input
@@ -344,21 +372,32 @@ export function DocEditor({ docId, title, content, body, settings, onSave, onDir
         <MentionMenu
           state={mention}
           items={mentionItems}
-          onHover={(index) => setMention({ ...mention, index })}
+          onHover={(index) => setMentionNow({ ...mention, index })}
           onPick={(item) => {
             insertMention(editor, mention, item);
-            setMention(null);
+            setMentionNow(null);
           }}
         />
       )}
       {slash && (
         <SlashMenu
           state={slash}
-          onHover={(index) => setSlash({ ...slash, index })}
+          onHover={(index) => setSlashNow({ ...slash, index })}
           onPick={(item) => {
             runSlashItem(editor, slash, item);
-            setSlash(null);
+            setSlashNow(null);
           }}
+        />
+      )}
+      {/* Row 64: kept last. The BubbleMenus' elements are moved out of this div by tippy, so React must
+          never insert a node "before" one of them (that threw insertBefore and crashed the page). */}
+      {taskFrom && (
+        <QuickAdd
+          open
+          onClose={() => setTaskFrom(null)}
+          initialText={taskFrom.split("\n")[0]!.slice(0, 140)}
+          docSource={{ docId, title: title ?? "Untitled", selection: taskFrom }}
+          onCreated={() => setTaskFrom(null)}
         />
       )}
     </div>
@@ -369,6 +408,12 @@ export function DocEditor({ docId, title, content, body, settings, onSave, onDir
  * Floating toolbar shown on text selection
  * ------------------------------------------------------------------ */
 const TEXT_COLORS = ["#0f172a", "#dc2626", "#ea580c", "#ca8a04", "#16a34a", "#2563eb", "#7c3aed", "#db2777"];
+
+/** A bare address ("dotbox.kr/brief") becomes https://…; anything with a scheme, or a relative / anchor link, is left as typed. */
+function withDefaultProtocol(href: string) {
+  if (!href || /^[a-z][a-z0-9+.-]*:/i.test(href) || /^[/#?]/.test(href)) return href;
+  return `https://${href}`;
+}
 
 function SelectionToolbar({ editor, onMakeTask, onSaveSnippet, onComment }: { editor: Editor; onMakeTask?: () => void; onSaveSnippet?: () => void; onComment?: () => void }) {
   const [linkOpen, setLinkOpen] = useState(false);
@@ -382,8 +427,10 @@ function SelectionToolbar({ editor, onMakeTask, onSaveSnippet, onComment }: { ed
         ? "h3"
         : "p";
 
-  const applyLink = () => {
-    const href = linkValue.trim();
+  // Row 4: "dotbox.kr/brief" gets https:// (setLink refuses a scheme-less host/path); the value is
+  // passed in so Remove does not re-apply the stale input value.
+  const applyLink = (value = linkValue) => {
+    const href = withDefaultProtocol(value.trim());
     if (href) editor.chain().focus().extendMarkRange("link").setLink({ href }).run();
     else editor.chain().focus().extendMarkRange("link").unsetLink().run();
     setLinkOpen(false);
@@ -407,7 +454,7 @@ function SelectionToolbar({ editor, onMakeTask, onSaveSnippet, onComment }: { ed
           className="w-56 rounded border border-border px-2 py-1 text-xs outline-none focus:border-indigo-400"
         />
         <button type="button" className="bubble-btn" onMouseDown={(e) => { e.preventDefault(); applyLink(); }}>Apply</button>
-        <button type="button" className="bubble-btn" onMouseDown={(e) => { e.preventDefault(); setLinkValue(""); applyLink(); }}>Remove</button>
+        <button type="button" className="bubble-btn" onMouseDown={(e) => { e.preventDefault(); setLinkValue(""); applyLink(""); }}>Remove</button>
       </div>
     );
   }

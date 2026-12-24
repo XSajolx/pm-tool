@@ -118,6 +118,14 @@ export function describe(e: ProjectActivityEntry, data: ProjectActivity): string
         case "deleted": return "removed the stage";
         default: return e.changes.length ? `${diffs()} on the stage` : `${e.action.replace(/_/g, " ")} the stage`;
       }
+    case "invitation": {
+      // Row 120: guest portal links for this project.
+      const email = e.changes.find((c) => c.field === "email");
+      const who = String(email?.to ?? email?.from ?? "a guest");
+      if (e.action === "guest_invited") return `invited ${who} to the client portal`;
+      if (e.action === "guest_revoked") return `revoked client portal access for ${who}`;
+      return `${e.action.replace(/_/g, " ")} (${who})`;
+    }
     default: {
       if (e.action === "project_created") return "created the project";
       if (c0?.field === "member") return c0.to ? `added ${user(c0.to)} to the team` : `removed ${user(c0.from)} from the team`;

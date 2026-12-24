@@ -114,7 +114,7 @@ test("TC-128-04 Task panel fits the screen and all fields are reachable", MOBILE
   await size(page, 375, 667);
   await page.goto(`/l/${p.listId}`);
   // the row is one button; at 375 px the title text itself has no visible width in the list (observation in the report), so the row is tapped
-  await page.getByRole("button", { name: /^Select task Mobile task/ }).tap();
+  await page.getByRole("button", { name: /^Select task (?:[A-Z]+-\d+ )?Mobile task/ }).tap();
   const panel = page.getByTestId("task-panel");
   await expect(panel).toBeVisible();
   const pb = (await panel.boundingBox())!;

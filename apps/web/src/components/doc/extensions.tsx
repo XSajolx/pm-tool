@@ -135,8 +135,27 @@ export const Callout = Node.create({
 /* ------------------------------------------------------------------ *
  * Toggle list — a summary line plus collapsible block content.
  * ------------------------------------------------------------------ */
-function ToggleView({ node, updateAttributes }: NodeViewProps) {
+function ToggleView({ node, updateAttributes, editor, getPos }: NodeViewProps) {
   const open = node.attrs.open as boolean;
+  // Row 9: collapsing with the caret inside the content would leave it in hidden text, where the next
+  // Enter (even right after clicking the summary, before the selection catches up) edits unseen content.
+  // Collapse and park the caret at the end of the summary instead.
+  const collapse = () => {
+    const pos = typeof getPos === "function" ? getPos() : undefined;
+    if (typeof pos !== "number") return updateAttributes({ open: false });
+    editor
+      .chain()
+      .command(({ tr }) => {
+        const toggle = tr.doc.nodeAt(pos);
+        if (!toggle) return false;
+        tr.setNodeMarkup(pos, undefined, { ...toggle.attrs, open: false });
+        const summaryEnd = pos + toggle.child(0).nodeSize; // inside the summary, after its last character
+        const { from } = tr.selection;
+        if (from > summaryEnd + 1 && from < pos + toggle.nodeSize) tr.setSelection(TextSelection.create(tr.doc, summaryEnd));
+        return true;
+      })
+      .run();
+  };
   return (
     <NodeViewWrapper className={`toggle ${open ? "toggle-open" : "toggle-closed"}`} data-type="toggle">
       <button
@@ -146,7 +165,8 @@ function ToggleView({ node, updateAttributes }: NodeViewProps) {
         aria-label={open ? "Collapse" : "Expand"}
         onMouseDown={(e) => {
           e.preventDefault();
-          updateAttributes({ open: !open });
+          if (open) collapse();
+          else updateAttributes({ open: true });
         }}
       >
         <svg viewBox="0 0 20 20" width="14" height="14" fill="currentColor">

@@ -148,7 +148,8 @@ test("TC-27-05 Calendar reschedule and unschedule by drag", async ({ browser, ba
   await page.getByRole("button", { name: "List", exact: true }).click();
   const rowOf = (t: string) => page.getByRole("button").filter({ hasText: t }).first();
   await expect(rowOf(undated).getByText(dueLabel(monthDay(18)), { exact: true })).toBeVisible();
-  await expect(rowOf(dated).getByText("—", { exact: true }).first()).toBeVisible();
+  // the Due cell (the span holding the date input): the row's status <select> also has a hidden "—" option, so the row-wide first "—" is not the Due cell
+  await expect(rowOf(dated).locator("span:has(> input[type=date])").getByText("—", { exact: true })).toBeVisible();
   await ctx.close();
   const rows = await tasksOfList(ws.ownerApi, p.listId);
   expect(rows.find((t) => t.id === t143.id)!.dueDate).toBeNull();

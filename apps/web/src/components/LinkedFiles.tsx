@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type LinkedEntity, type LinkedFile } from "../lib/api.js";
 import { cn } from "../lib/utils.js";
+import { useAuth } from "../lib/auth.js";
 
 /**
  * Row 124: files that live in Drive / Dropbox, linked here - name, provider,
@@ -14,7 +15,10 @@ const PROVIDER: Record<LinkedFile["provider"], { label: string; icon: string }> 
   link: { label: "Link", icon: "🔗" },
 };
 
-export function LinkedFiles({ entityType, entityId, canEdit = true, compact }: { entityType: LinkedEntity; entityId: string; canEdit?: boolean; compact?: boolean }) {
+export function LinkedFiles({ entityType, entityId, canEdit: canEditProp = true, compact }: { entityType: LinkedEntity; entityId: string; canEdit?: boolean; compact?: boolean }) {
+  // The add / refresh / unlink routes are owner/admin/member only: a guest reads.
+  const { role } = useAuth();
+  const canEdit = canEditProp && !!role && role !== "guest";
   const qc = useQueryClient();
   const key = ["linked-files", entityType, entityId];
   const { data: files = [] } = useQuery({ queryKey: key, queryFn: () => api.getLinkedFiles(entityType, entityId) });
@@ -44,7 +48,12 @@ export function LinkedFiles({ entityType, entityId, canEdit = true, compact }: {
             return (
               <li key={f.id} className="flex items-center gap-2 py-1.5 text-sm">
                 {f.iconUrl ? <img src={f.iconUrl} alt="" className="h-4 w-4" /> : <span className="w-4 text-center text-xs" title={p.label}>{p.icon}</span>}
-                <a href={f.url} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate text-slate-800 hover:text-indigo-700 hover:underline" title={f.url}>{f.name}</a>
+                {/* Only web links are clickable: a stored javascript:/data: URL would run in our origin. */}
+                {/^https?:\/\//i.test(f.url) ? (
+                  <a href={f.url} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate text-slate-800 hover:text-indigo-700 hover:underline" title={f.url}>{f.name}</a>
+                ) : (
+                  <span className="min-w-0 flex-1 truncate text-slate-800" title={f.url}>{f.name}</span>
+                )}
                 <span className="hidden text-[11px] text-muted-foreground sm:inline">
                   {p.label}
                   {f.lastModifiedAt ? ` · modified ${new Date(f.lastModifiedAt).toLocaleDateString()}` : ""}

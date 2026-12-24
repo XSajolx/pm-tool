@@ -16,7 +16,8 @@ async function search(api: APIRequestContext, q: string): Promise<Result> {
   return json<Result>(res, `search ${q}`);
 }
 const types = (r: Result) => r.groups.map((g) => g.type);
-const titles = (r: Result, type: string) => r.groups.find((g) => g.type === type)?.items.map((i) => i.title) ?? [];
+/** Task hits are labelled with the task reference ("PM-2 Harbour pier", TC-24-01); the cases name bare titles, so the reference is dropped before comparing. */
+const titles = (r: Result, type: string) => r.groups.find((g) => g.type === type)?.items.map((i) => (type === "task" ? i.title.replace(/^[A-Z]+-\d+ /, "") : i.title)) ?? [];
 /** Poll the API until the predicate holds (the search reads live tables; this only absorbs write-then-read latency). */
 const until = async (api: APIRequestContext, q: string, ok: (r: Result) => boolean) => {
   await expect.poll(async () => ok(await search(api, q)), { timeout: 15_000 }).toBe(true);
@@ -82,7 +83,8 @@ test("TC-123-01 Search returns grouped results and navigates on Enter", async ({
   await ctx.close();
 });
 
-test("TC-123-04 Member sees no tasks, comments or projects from projects they are not on", async ({ browser, baseline }) => {
+test("TC-123-04 Member sees no tasks, comments or projects from projects they are not on", async ({ browser, baseline, caseDrift }) => {
+  caseDrift("task hits are labelled \"PM-n <title>\" (the task reference TC-24-01 requires); the case names bare titles, so the reference prefix is dropped before titles are compared.");
   const ws = await workspace(baseline.orgA.id, "Search Vis Co");
   const rafi = await ws.add("member", "Rafi");
   const sajol = await ws.add("admin", "Sajol");
@@ -181,7 +183,7 @@ test("TC-123-07 Search never returns another organisation's records", async ({ b
 
 test("TC-123-09 Wildcard and injection characters are treated literally", async ({ baseline, finding, caseDrift }) => {
   finding("The Docs group treats % and _ as wildcards: searching \"0%\" returns a document without a literal \"0%\" and \"a_b\" returns the document \"aXb notes\" (SearchService.searchDocs -> DocumentsService.list builds `%${q}%` from the raw query without escaping % and _). Tasks, Contacts, Companies, Chat and Comments escape correctly; no 500s, tables intact.");
-  caseDrift("search needs at least 2 characters (GlobalSearch UI and SearchService both return nothing for 1), so the single-character queries of the case are adapted keeping the intent: \"%\" -> \"0%\" (must match only the literal \"100% done\") and \"\\\" -> \"0\\\" (a backslash after a character); the lone \"%\" and \"\\\" are asserted to answer 200 with no groups.");
+  caseDrift("search needs at least 2 characters (GlobalSearch UI and SearchService both return nothing for 1), so the single-character queries of the case are adapted keeping the intent: \"%\" -> \"0%\" (must match only the literal \"100% done\") and \"\\\" -> \"0\\\" (a backslash after a character); the lone \"%\" and \"\\\" are asserted to answer 200 with no groups. Also: task hits are labelled \"PM-n <title>\" (the task reference TC-24-01 requires); the case names bare titles, so the reference prefix is dropped before titles are compared.");
   const ws = await workspace(baseline.orgA.id, "Search Inj Co");
   const p = await project(ws, "Riverside");
   for (let i = 0; i < 12; i++) await makeTask(ws.ownerApi, p.listId, `Unrelated ${i}`);

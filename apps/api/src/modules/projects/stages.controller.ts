@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, UsePipes } from "@nestjs/common";
+import { Body, Controller, Delete, Get, NotFoundException, Param, Patch, Post, Put, Query, UsePipes } from "@nestjs/common";
 import { z } from "zod";
 import { ZodValidationPipe } from "../../common/zod-validation.pipe.js";
 import { StagesService } from "./stages.service.js";
@@ -37,6 +37,17 @@ export class StagesController {
     private readonly budgets: StageBudgetsService,
   ) {}
 
+  /** Row 85: stages are lead work - admins and the project's leads only. */
+  private async assertCanManageStage(auth: AuthContext, id: string) {
+    const projectId = await this.stages.projectIdOf(auth.orgId, id);
+    try {
+      await this.access.assertCanManage(auth.orgId, auth, projectId);
+    } catch (e) {
+      if (e instanceof NotFoundException) throw new NotFoundException("Stage not found");
+      throw e;
+    }
+  }
+
   /** Rows 150-152: budget vs burn per stage. Cost figures are admin-only. */
   @Get("projects/:projectId/stages/burn")
   async burn(@Auth() auth: AuthContext, @Param("projectId") projectId: string) {
@@ -66,28 +77,32 @@ export class StagesController {
   @Post("projects/:projectId/stages")
   @Roles("owner", "admin", "member")
   @UsePipes(new ZodValidationPipe(nameSchema))
-  create(@Auth() auth: AuthContext, @Param("projectId") projectId: string, @Body() dto: z.infer<typeof nameSchema>) {
+  async create(@Auth() auth: AuthContext, @Param("projectId") projectId: string, @Body() dto: z.infer<typeof nameSchema>) {
+    await this.access.assertCanManage(auth.orgId, auth, projectId);
     return this.stages.create(auth.orgId, auth.userId, projectId, dto.name);
   }
 
   @Put("projects/:projectId/stages/order")
   @Roles("owner", "admin", "member")
   @UsePipes(new ZodValidationPipe(orderSchema))
-  reorder(@Auth() auth: AuthContext, @Param("projectId") projectId: string, @Body() dto: z.infer<typeof orderSchema>) {
+  async reorder(@Auth() auth: AuthContext, @Param("projectId") projectId: string, @Body() dto: z.infer<typeof orderSchema>) {
+    await this.access.assertCanManage(auth.orgId, auth, projectId);
     return this.stages.reorder(auth.orgId, projectId, dto.ids);
   }
 
   @Post("projects/:projectId/stages/apply-template")
   @Roles("owner", "admin", "member")
   @UsePipes(new ZodValidationPipe(applySchema))
-  applyTemplate(@Auth() auth: AuthContext, @Param("projectId") projectId: string, @Body() dto: z.infer<typeof applySchema>) {
+  async applyTemplate(@Auth() auth: AuthContext, @Param("projectId") projectId: string, @Body() dto: z.infer<typeof applySchema>) {
+    await this.access.assertCanManage(auth.orgId, auth, projectId);
     return this.stages.applyTemplate(auth.orgId, auth.userId, projectId, dto.templateId);
   }
 
   @Patch("stages/:id")
   @Roles("owner", "admin", "member")
   @UsePipes(new ZodValidationPipe(stagePatchSchema))
-  update(@Auth() auth: AuthContext, @Param("id") id: string, @Body() dto: z.infer<typeof stagePatchSchema>) {
+  async update(@Auth() auth: AuthContext, @Param("id") id: string, @Body() dto: z.infer<typeof stagePatchSchema>) {
+    await this.assertCanManageStage(auth, id);
     return this.stages.update(auth.orgId, auth.userId, id, dto);
   }
 
@@ -95,7 +110,8 @@ export class StagesController {
   @Patch("stages/:id/progress")
   @Roles("owner", "admin", "member")
   @UsePipes(new ZodValidationPipe(progressSchema))
-  setProgress(@Auth() auth: AuthContext, @Param("id") id: string, @Body() dto: z.infer<typeof progressSchema>) {
+  async setProgress(@Auth() auth: AuthContext, @Param("id") id: string, @Body() dto: z.infer<typeof progressSchema>) {
+    await this.assertCanManageStage(auth, id);
     return this.stages.setProgress(auth.orgId, auth.userId, id, dto.pct, dto.note);
   }
 

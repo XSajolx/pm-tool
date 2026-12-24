@@ -156,6 +156,15 @@ export class AutomationsService implements OnModuleInit, OnModuleDestroy {
 
   /* ---------------- the engine ---------------- */
 
+  /** "A task moves to a status" for a task row whose changes carry a new statusId. */
+  private async statusChangeTrigger(row: ActivityRow): Promise<{ type: AutomationTriggerType; toName: string | null } | null> {
+    const changes = (row.changes as { fields?: { field: string; from: unknown; to: unknown }[] } | null)?.fields ?? [];
+    const st = changes.find((c) => c.field === "statusId");
+    if (!st?.to) return null;
+    const s = await this.db.query.statuses.findFirst({ where: eq(statuses.id, String(st.to)), columns: { name: true } });
+    return { type: "task_status_changed", toName: s?.name ?? null };
+  }
+
   /** Map an activity row to a trigger type (+ the "to" name for the matchers), or null when nothing fires. */
   private async triggerOf(row: ActivityRow): Promise<{ type: AutomationTriggerType; toName: string | null } | null> {
     const changes = (row.changes as { fields?: { field: string; from: unknown; to: unknown }[] } | null)?.fields ?? [];
@@ -163,11 +172,7 @@ export class AutomationsService implements OnModuleInit, OnModuleDestroy {
       case "task": {
         if (row.action === "created") return { type: "task_created", toName: null };
         if (row.action === "completed") return { type: "task_completed", toName: null };
-        const st = changes.find((c) => c.field === "statusId");
-        if ((row.action === "status_changed" || row.action === "updated") && st?.to) {
-          const s = await this.db.query.statuses.findFirst({ where: eq(statuses.id, String(st.to)), columns: { name: true } });
-          return { type: "task_status_changed", toName: s?.name ?? null };
-        }
+        if (row.action === "status_changed" || row.action === "updated") return this.statusChangeTrigger(row);
         return null;
       }
       case "expense":
@@ -199,13 +204,25 @@ export class AutomationsService implements OnModuleInit, OnModuleDestroy {
 
   async onActivity(row: ActivityRow) {
     try {
-      const fired = await this.triggerOf(row);
-      if (!fired) return;
+      const first = await this.triggerOf(row);
+      if (!first) return;
+      const triggers = [first];
+      // A move into a done-category status is recorded as "completed", but it is
+      // still a status change: "moves to a status" rules fire on it too.
+      if (row.entityType === "task" && row.action === "completed") {
+        const moved = await this.statusChangeTrigger(row);
+        if (moved) triggers.push(moved);
+      }
       const rules = await this.db.query.automationRules.findMany({ where: and(eq(automationRules.organizationId, row.organizationId), eq(automationRules.enabled, true)) });
-      const candidates = rules.filter((r) => r.trigger.type === fired.type && (!r.trigger.toName || (fired.toName ?? "").toLowerCase() === r.trigger.toName.toLowerCase()));
+      const matches = (r: (typeof rules)[number], fired: (typeof triggers)[number]) =>
+        r.trigger.type === fired.type && (!r.trigger.toName || (fired.toName ?? "").toLowerCase() === r.trigger.toName.toLowerCase());
+      const candidates = rules.flatMap((rule) => {
+        const fired = triggers.find((t) => matches(rule, t));
+        return fired ? [{ rule, fired }] : [];
+      });
       if (!candidates.length) return;
       const ctx = await this.context(row);
-      for (const rule of candidates) {
+      for (const { rule, fired } of candidates) {
         if (rule.projectId && rule.projectId !== ctx.projectId) continue;
         await this.run(rule, ctx, fired);
       }
