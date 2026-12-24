@@ -357,7 +357,7 @@ export class AutomationsService implements OnModuleInit, OnModuleDestroy {
   async testRun(orgId: string, id: string, target: { entityType: string; entityId: string }) {
     const rule = await this.db.query.automationRules.findFirst({ where: and(eq(automationRules.id, id), eq(automationRules.organizationId, orgId)) });
     if (!rule) throw new NotFoundException("Rule not found");
-    const ctx = await this.context({ organizationId: orgId, entityType: target.entityType, entityId: target.entityId, actorId: null, action: "test", changes: null, id: "", ruleId: null, createdAt: new Date() });
+    const ctx = await this.context({ organizationId: orgId, entityType: target.entityType, entityId: target.entityId, actorId: null, action: "test", changes: null, id: "", ruleId: null, integrationTokenId: null, requestId: null, createdAt: new Date() });
     await this.run(rule, ctx, { type: rule.trigger.type, toName: rule.trigger.toName ?? null });
     return this.get(orgId, id);
   }
