@@ -22,6 +22,23 @@ export function fmtHours(hours: number) {
   return `${rounded}h`;
 }
 
+/** Adds up within a currency, never across: "$100.00 + €20.00". */
+export function fmtMoneySum(parts: { amount: number; currency?: string }[]) {
+  const by = new Map<string, number>();
+  for (const p of parts) by.set(p.currency ?? "USD", (by.get(p.currency ?? "USD") ?? 0) + p.amount);
+  const shown = [...by].filter(([, n]) => Math.abs(n) >= 0.005);
+  return shown.length ? shown.map(([c, n]) => fmtMoney(n, c)).join(" + ") : fmtMoney(0, parts[0]?.currency);
+}
+
+/** A deal's value, and its probability-weighted value, for per-currency sums. */
+export const worth = (d: { value: number; currency: string }) => ({ amount: d.value, currency: d.currency });
+export const weightedWorth = (d: { value: number; probability: number; currency: string }) => ({ amount: (d.value * d.probability) / 100, currency: d.currency });
+
+/** One amount out of a totals object, with what the same total holds in other currencies. */
+export function fmtTotal<K extends string>(t: ({ currency?: string; others?: ({ currency: string } & Partial<Record<K, number>>)[] } & Record<K, number>) | undefined | null, key: K) {
+  return fmtMoneySum([{ amount: t?.[key] ?? 0, currency: t?.currency }, ...(t?.others ?? []).map((o) => ({ amount: (o[key] as number | undefined) ?? 0, currency: o.currency }))]);
+}
+
 export function fmtMoney(amount: number, currency = "USD") {
   try {
     return new Intl.NumberFormat(undefined, { style: "currency", currency }).format(amount);

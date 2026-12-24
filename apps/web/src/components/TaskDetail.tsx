@@ -60,13 +60,15 @@ export function TaskDetail({ taskId, listId, spaceId, statuses, members, onClose
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  // The task is read again when a change to it is saved: text typed in the meantime must survive that.
+  const typing = useRef({ taskId, title: false, description: false });
   // Before paint, so the title box opens at its final height.
   useLayoutEffect(() => {
-    if (task) {
-      setTitle(task.title);
-      setDescription(task.description ?? "");
-    }
-  }, [task]);
+    if (typing.current.taskId !== taskId) typing.current = { taskId, title: false, description: false };
+    if (!task) return;
+    if (!typing.current.title) setTitle(task.title);
+    if (!typing.current.description) setDescription(task.description ?? "");
+  }, [task, taskId]);
 
   // The whole title stays readable: the box grows with the text.
   const titleRef = useRef<HTMLTextAreaElement>(null);
@@ -134,8 +136,8 @@ export function TaskDetail({ taskId, listId, spaceId, statuses, members, onClose
                 ref={titleRef}
                 aria-label="Task title"
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                onBlur={() => title !== task.title && save.mutate({ title })}
+                onChange={(e) => { typing.current.title = true; setTitle(e.target.value); }}
+                onBlur={() => { typing.current.title = false; if (title !== task.title) save.mutate({ title }); }}
                 rows={1}
                 className="w-full resize-none overflow-hidden text-lg font-semibold text-slate-900 outline-none"
               />
@@ -277,8 +279,8 @@ export function TaskDetail({ taskId, listId, spaceId, statuses, members, onClose
               </p>
               <textarea
                 value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                onBlur={() => description !== (task.description ?? "") && save.mutate({ description })}
+                onChange={(e) => { typing.current.description = true; setDescription(e.target.value); }}
+                onBlur={() => { typing.current.description = false; if (description !== (task.description ?? "")) save.mutate({ description }); }}
                 placeholder="Add a description…"
                 rows={4}
                 className="w-full resize-none rounded-md border border-border p-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500/30"
@@ -358,8 +360,12 @@ export function LoggedVsEstimate({ loggedSeconds, estimateMinutes, compact }: { 
 /** Estimate typed as "2h", "90m", "1h 30m" or "1.5"; stored as whole minutes. */
 export function EstimateInput({ minutes, onChange }: { minutes: number | null; onChange: (m: number | null) => void }) {
   const [text, setText] = useState(formatMinutes(minutes));
-  useEffect(() => setText(formatMinutes(minutes)), [minutes]);
+  const typing = useRef(false); // an earlier save finishing must not wipe what is being typed now
+  useEffect(() => {
+    if (!typing.current) setText(formatMinutes(minutes));
+  }, [minutes]);
   const commit = () => {
+    typing.current = false;
     const parsed = parseEstimate(text);
     if (parsed === undefined) {
       setText(formatMinutes(minutes));
@@ -370,7 +376,10 @@ export function EstimateInput({ minutes, onChange }: { minutes: number | null; o
   return (
     <input
       value={text}
-      onChange={(e) => setText(e.target.value)}
+      onChange={(e) => {
+        typing.current = true;
+        setText(e.target.value);
+      }}
       onBlur={commit}
       onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
       placeholder="e.g. 2h 30m"

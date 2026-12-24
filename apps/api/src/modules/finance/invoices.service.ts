@@ -7,6 +7,7 @@ import { activityLog, companies, contacts, deals, estimateItems, estimates, expe
 import { ActivityService } from "../activity/activity.service.js";
 import { NotificationsService, pendingApproval } from "../notifications/notifications.service.js";
 import { renderInvoicePdf } from "./invoice-pdf.js";
+import { mainCurrency, splitMoney } from "./currency.js";
 import { ProfitFirstService } from "./profit-first.service.js";
 import { stripeConfigured } from "./stripe.config.js";
 
@@ -249,24 +250,25 @@ export class InvoicesService implements OnModuleInit {
     const now = new Date();
     const since = new Date(now.getTime() - 30 * 86_400_000);
     const open = await this.db
-      .select({ total: invoices.total, paid: invoices.amountPaid, due: invoices.dueDate })
+      .select({ total: invoices.total, paid: invoices.amountPaid, due: invoices.dueDate, currency: invoices.currency })
       .from(invoices)
       .where(and(eq(invoices.organizationId, orgId), isNull(invoices.archivedAt), inArray(invoices.status, OPEN)));
-    let outstanding = 0;
-    let overdue = 0;
-    let overdueCount = 0;
-    for (const r of open) {
-      const bal = Math.max(0, r.total - r.paid);
-      outstanding += bal;
-      if (r.due && r.due < now) {
-        overdue += bal;
-        overdueCount++;
-      }
-    }
-    const [paid] = await this.db
-      .select({ n: sql<number>`coalesce(sum(${invoicePayments.amount}), 0)::float` })
+    const late = (r: (typeof open)[number]) => Boolean(r.due && r.due < now);
+    const paid = await this.db
+      .select({ currency: invoices.currency, n: sql<number>`coalesce(sum(${invoicePayments.amount}), 0)::float` })
       .from(invoicePayments)
-      .where(and(eq(invoicePayments.organizationId, orgId), gte(invoicePayments.paidAt, since)));
+      .innerJoin(invoices, eq(invoices.id, invoicePayments.invoiceId))
+      .where(and(eq(invoicePayments.organizationId, orgId), gte(invoicePayments.paidAt, since)))
+      .groupBy(invoices.currency);
+    const currency = await mainCurrency(this.db, orgId);
+    const money = splitMoney(
+      [
+        ...open.map((r) => ({ currency: r.currency, outstanding: Math.max(0, r.total - r.paid), overdue: late(r) ? Math.max(0, r.total - r.paid) : 0 })),
+        ...paid.map((p) => ({ currency: p.currency, paidLast30: p.n })),
+      ],
+      ["outstanding", "overdue", "paidLast30"],
+      currency,
+    );
     const [drafts] = await this.db
       .select({ n: sql<number>`count(*)::int` })
       .from(invoices)
@@ -275,7 +277,7 @@ export class InvoicesService implements OnModuleInit {
       .select({ n: sql<number>`count(*)::int` })
       .from(invoices)
       .where(and(eq(invoices.organizationId, orgId), isNull(invoices.archivedAt), eq(invoices.status, "review")));
-    return { outstanding: round2(outstanding), overdue: round2(overdue), overdueCount, paidLast30: round2(paid?.n ?? 0), drafts: drafts?.n ?? 0, inReview: review?.n ?? 0, openCount: open.length };
+    return { currency, ...money.main, others: money.others, overdueCount: open.filter(late).length, drafts: drafts?.n ?? 0, inReview: review?.n ?? 0, openCount: open.length };
   }
 
   async get(orgId: string, id: string) {
@@ -507,10 +509,15 @@ export class InvoicesService implements OnModuleInit {
    * replayed webhook and the return-page confirm cannot both count.
    */
   async recordPayment(orgId: string, userId: string | null, id: string, dto: PaymentDto) {
+    return (await this.takePayment(orgId, userId, id, dto)).invoice;
+  }
+
+  /** `recorded` is false when this provider payment was already on the invoice, so the caller doesn't announce it twice. */
+  async takePayment(orgId: string, userId: string | null, id: string, dto: PaymentDto) {
     let inv = await this.get(orgId, id);
     if (dto.providerRef) {
       const dup = await this.db.query.invoicePayments.findFirst({ where: eq(invoicePayments.providerRef, dto.providerRef), columns: { id: true } });
-      if (dup) return inv;
+      if (dup) return { invoice: inv, recorded: false };
     }
     // Money taken online while the invoice was being revised belongs to the version that replaced it, even before that is issued.
     const online = Boolean(dto.provider);
@@ -526,6 +533,8 @@ export class InvoicesService implements OnModuleInit {
     const paymentId = await this.db.transaction(async (tx) => {
       // Lock the invoice, then check the balance: a double click or two people at once cannot both be accepted.
       const [cur] = await tx.select({ total: invoices.total, amountPaid: invoices.amountPaid }).from(invoices).where(eq(invoices.id, id)).for("update");
+      // The webhook and the return page can arrive together: look again now that the other one has finished.
+      if (dto.providerRef && (await tx.query.invoicePayments.findFirst({ where: eq(invoicePayments.providerRef, dto.providerRef), columns: { id: true } }))) return null;
       const balance = round2(cur!.total - cur!.amountPaid);
       if (amount > balance + EPS) throw new BadRequestException(`That is more than the balance due (${inv.currency} ${balance.toFixed(2)})`);
       const [p] = await tx
@@ -546,10 +555,11 @@ export class InvoicesService implements OnModuleInit {
       await this.syncPaid(tx, id);
       return p!.id;
     });
+    if (!paymentId) return { invoice: await this.get(orgId, id), recorded: false };
     // Row 162: income is split into the Profit First buckets the moment it lands.
     await this.profitFirst.allocatePayment(orgId, userId, { id: paymentId, invoiceId: id, amount, paidAt });
     await this.activity.record({ orgId, actorId: userId, entityType: "invoice", entityId: id, action: dto.provider ? "paid_online" : "payment_recorded", changes: [{ field: "amountPaid", from: inv.amountPaid, to: round2(inv.amountPaid + amount) }] });
-    return this.get(orgId, id);
+    return { invoice: await this.get(orgId, id), recorded: true };
   }
 
   async removePayment(orgId: string, userId: string, id: string, paymentId: string) {

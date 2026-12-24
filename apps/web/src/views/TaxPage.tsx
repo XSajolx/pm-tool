@@ -36,6 +36,7 @@ export function TaxPage() {
 
   if (!admin) return <div className="flex flex-1 items-center justify-center p-8 text-sm text-muted-foreground">Tax estimates are for owners and admins.</div>;
 
+  const money = (n: number) => fmtMoney(n, data?.currency);
   return (
     <div className="flex h-dvh flex-1 flex-col overflow-hidden">
       <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
@@ -54,22 +55,25 @@ export function TaxPage() {
           <p className="text-sm text-muted-foreground">Crunching…</p>
         ) : (
           <div className="mx-auto max-w-6xl space-y-5">
+            {data.otherCurrencies?.length > 0 && (
+              <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">This estimate covers {data.currency} only. Income and expenses in {data.otherCurrencies.join(", ")} are not included.</p>
+            )}
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <Tile label={`Net profit ${year}`} value={fmtMoney(data.ytd.net)} hint={`income ${fmtMoney(data.ytd.income)} − expenses ${fmtMoney(data.ytd.expenses)}`} />
-              <Tile label="Estimated tax" value={fmtMoney(data.ytd.estimate)} hint={`≈ ${data.ytd.effectiveRatePct}% of taxable`} />
-              <Tile label="Paid so far" value={fmtMoney(data.ytd.paid)} tone="text-emerald-700" />
-              <Tile label="Still to pay" value={fmtMoney(data.ytd.remaining)} tone={data.ytd.remaining > 0 ? "text-amber-700" : "text-emerald-700"} hint={data.taxBucketBalance != null ? `Profit First tax bucket holds ${fmtMoney(data.taxBucketBalance)}` : undefined} />
+              <Tile label={`Net profit ${year}`} value={money(data.ytd.net)} hint={`income ${money(data.ytd.income)} − expenses ${money(data.ytd.expenses)}`} />
+              <Tile label="Estimated tax" value={money(data.ytd.estimate)} hint={`≈ ${data.ytd.effectiveRatePct}% of taxable`} />
+              <Tile label="Paid so far" value={money(data.ytd.paid)} tone="text-emerald-700" />
+              <Tile label="Still to pay" value={money(data.ytd.remaining)} tone={data.ytd.remaining > 0 ? "text-amber-700" : "text-emerald-700"} hint={data.taxBucketBalance != null ? `Profit First tax bucket holds ${money(data.taxBucketBalance)}` : undefined} />
             </div>
 
             {data.nextDue && (
               <div className={cn("flex flex-wrap items-center gap-3 rounded-lg border px-4 py-3 text-sm", data.nextDue.status === "overdue" ? "border-red-200 bg-red-50 text-red-800" : "border-amber-200 bg-amber-50 text-amber-800")}>
                 <span className="font-medium">{data.nextDue.label} payment {data.nextDue.status === "overdue" ? "was due" : "is due"} {fmtShortDate(data.nextDue.dueDate)}{data.nextDue.daysToDue >= 0 ? ` — in ${data.nextDue.daysToDue} day${data.nextDue.daysToDue === 1 ? "" : "s"}` : ""}.</span>
-                <span>{fmtMoney(data.nextDue.remaining)} still to pay.</span>
+                <span>{money(data.nextDue.remaining)} still to pay.</span>
                 <button onClick={() => setPaying(data.nextDue)} className="ml-auto rounded-md bg-white px-3 py-1 text-xs font-medium text-slate-800 shadow-sm hover:bg-slate-50">Record payment</button>
               </div>
             )}
             {data.projection && (
-              <p className="text-xs text-muted-foreground">Full-year projection at this pace: net profit ≈ <b className="text-slate-700">{fmtMoney(data.projection.net)}</b>, tax ≈ <b className="text-slate-700">{fmtMoney(data.projection.estimate)}</b>.</p>
+              <p className="text-xs text-muted-foreground">Full-year projection at this pace: net profit ≈ <b className="text-slate-700">{money(data.projection.net)}</b>, tax ≈ <b className="text-slate-700">{money(data.projection.estimate)}</b>.</p>
             )}
 
             <div className="grid gap-4 lg:grid-cols-2">
@@ -84,24 +88,24 @@ export function TaxPage() {
                       <span className="ml-auto text-xs text-muted-foreground">due {fmtShortDate(q.dueDate)}</span>
                     </div>
                     <div className="grid grid-cols-3 gap-2 px-4 py-3 text-xs">
-                      <div><p className="text-muted-foreground">Income</p><p className="tabular-nums text-slate-800">{fmtMoney(q.income)}</p></div>
-                      <div><p className="text-muted-foreground">Expenses</p><p className="tabular-nums text-slate-800">{fmtMoney(q.expenses)}</p></div>
-                      <div><p className="text-muted-foreground">{data.settings.basis === "net" ? "Net profit" : "Taxable income"}</p><p className={cn("tabular-nums font-medium", q.net < 0 ? "text-red-700" : "text-slate-900")}>{fmtMoney(data.settings.basis === "net" ? q.net : q.income)}</p></div>
+                      <div><p className="text-muted-foreground">Income</p><p className="tabular-nums text-slate-800">{money(q.income)}</p></div>
+                      <div><p className="text-muted-foreground">Expenses</p><p className="tabular-nums text-slate-800">{money(q.expenses)}</p></div>
+                      <div><p className="text-muted-foreground">{data.settings.basis === "net" ? "Net profit" : "Taxable income"}</p><p className={cn("tabular-nums font-medium", q.net < 0 ? "text-red-700" : "text-slate-900")}>{money(data.settings.basis === "net" ? q.net : q.income)}</p></div>
                     </div>
                     <ul className="border-t border-border px-4 py-2 text-xs">
                       {q.byJurisdiction.map((j) => (
-                        <li key={j.key} className="flex justify-between py-0.5 text-slate-600"><span>{j.label} <span className="text-muted-foreground">{j.ratePct}%</span></span><span className="tabular-nums">{fmtMoney(j.amount)}</span></li>
+                        <li key={j.key} className="flex justify-between py-0.5 text-slate-600"><span>{j.label} <span className="text-muted-foreground">{j.ratePct}%</span></span><span className="tabular-nums">{money(j.amount)}</span></li>
                       ))}
-                      <li className="mt-1 flex justify-between border-t border-border pt-1 font-semibold text-slate-900"><span>Estimated</span><span className="tabular-nums">{fmtMoney(q.estimate)}</span></li>
-                      {q.paid > 0 && <li className="flex justify-between text-emerald-700"><span>Paid</span><span className="tabular-nums">−{fmtMoney(q.paid)}</span></li>}
-                      {q.paid > 0 && <li className="flex justify-between font-semibold text-slate-900"><span>Remaining</span><span className="tabular-nums">{fmtMoney(q.remaining)}</span></li>}
+                      <li className="mt-1 flex justify-between border-t border-border pt-1 font-semibold text-slate-900"><span>Estimated</span><span className="tabular-nums">{money(q.estimate)}</span></li>
+                      {q.paid > 0 && <li className="flex justify-between text-emerald-700"><span>Paid</span><span className="tabular-nums">−{money(q.paid)}</span></li>}
+                      {q.paid > 0 && <li className="flex justify-between font-semibold text-slate-900"><span>Remaining</span><span className="tabular-nums">{money(q.remaining)}</span></li>}
                     </ul>
                     {q.payments.length > 0 && (
                       <ul className="border-t border-border px-4 py-2 text-[11px] text-muted-foreground">
                         {q.payments.map((p) => (
                           <li key={p.id} className="flex items-center gap-2 py-0.5">
                             <span>{fmtShortDate(p.paidAt)}</span>
-                            <span className="text-slate-700">{fmtMoney(p.amount)}</span>
+                            <span className="text-slate-700">{money(p.amount)}</span>
                             {p.jurisdiction && <span>{data.settings.jurisdictions.find((j) => j.key === p.jurisdiction)?.label ?? p.jurisdiction}</span>}
                             {p.reference && <span>· {p.reference}</span>}
                             <button onClick={() => unpay.mutate(p.id)} className="ml-auto text-slate-300 hover:text-red-600" title="Remove">✕</button>
@@ -124,7 +128,7 @@ export function TaxPage() {
       </div>
 
       {settings && data && <SettingsDialog cfg={data.settings} onClose={() => setSettings(false)} onSaved={() => { setSettings(false); refresh(); }} />}
-      {paying && data && <PayDialog year={data.year} q={paying} jurisdictions={data.settings.jurisdictions} onClose={() => setPaying(null)} onDone={() => { setPaying(null); refresh(); }} />}
+      {paying && data && <PayDialog currency={data.currency} year={data.year} q={paying} jurisdictions={data.settings.jurisdictions} onClose={() => setPaying(null)} onDone={() => { setPaying(null); refresh(); }} />}
     </div>
   );
 }
@@ -206,7 +210,8 @@ function SettingsDialog({ cfg, onClose, onSaved }: { cfg: TaxSettings; onClose: 
   );
 }
 
-function PayDialog({ year, q, jurisdictions, onClose, onDone }: { year: number; q: TaxQuarter; jurisdictions: TaxSettings["jurisdictions"]; onClose: () => void; onDone: () => void }) {
+function PayDialog({ year, q, jurisdictions, currency, onClose, onDone }: { currency: string; year: number; q: TaxQuarter; jurisdictions: TaxSettings["jurisdictions"]; onClose: () => void; onDone: () => void }) {
+  const money = (n: number) => fmtMoney(n, currency);
   useEscape(onClose);
   const [amount, setAmount] = useState(String(q.remaining || q.estimate));
   const [jurisdiction, setJurisdiction] = useState("");
@@ -219,7 +224,7 @@ function PayDialog({ year, q, jurisdictions, onClose, onDone }: { year: number; 
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
       <div className="dialog-panel fixed left-1/2 top-1/2 z-50 w-[420px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)] max-md:max-h-[90dvh] max-md:overflow-y-auto" {...dialogProps}>
         <h2 className="text-base font-semibold text-slate-900">Record {q.label} tax payment</h2>
-        <p className="mt-0.5 text-xs text-muted-foreground">Estimate {fmtMoney(q.estimate)}{q.paid ? `, paid ${fmtMoney(q.paid)}` : ""} — remaining {fmtMoney(q.remaining)}.</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">Estimate {money(q.estimate)}{q.paid ? `, paid ${money(q.paid)}` : ""} — remaining {money(q.remaining)}.</p>
         <div className="mt-4 grid grid-cols-2 gap-3">
           <CrmField label="Amount"><input autoFocus type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} className={input} /></CrmField>
           <CrmField label="Paid on"><input type="date" value={paidAt} onChange={(e) => setPaidAt(e.target.value)} className={input} /></CrmField>

@@ -66,6 +66,11 @@ export function webBase() {
 }
 
 interface PendingState { orgId: string; userId: string; provider: Provider; expires: number }
+/** The state we sealed in `start`; anything else (tampered, foreign, empty) is null. */
+function readState(state: string | undefined): PendingState | null {
+  const plain = state ? open(Buffer.from(state, "base64url").toString("utf8")) : null;
+  return plain ? (JSON.parse(plain) as PendingState) : null;
+}
 
 /**
  * Row 112: connect Google Drive / Dropbox once per workspace. Standard OAuth2
@@ -76,8 +81,8 @@ interface PendingState { orgId: string; userId: string; provider: Provider; expi
 export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(IntegrationsService.name);
   private timer: NodeJS.Timeout | null = null;
-  /** OAuth state nonces (single-process; fine for one API instance). */
-  private readonly pending = new Map<string, PendingState>();
+  /** Sign-in states already spent on this instance, with when they expire. */
+  private readonly used = new Map<string, number>();
 
   constructor(
     @Inject(DRIZZLE) private readonly db: DB,
@@ -187,9 +192,8 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     if (!PROVIDERS.includes(provider)) throw new BadRequestException("Unknown provider");
     const e = ENV[provider];
     if (!this.configured(provider)) throw new BadRequestException(`${e.label} isn't set up yet - add ${e.id} and ${e.secret} to the API .env`);
-    const state = randomBytes(18).toString("base64url");
-    this.pending.set(state, { orgId, userId, provider, expires: Date.now() + 10 * 60_000 });
-    for (const [k, v] of this.pending) if (v.expires < Date.now()) this.pending.delete(k);
+    const pending: PendingState = { orgId, userId, provider, expires: Date.now() + 10 * 60_000 };
+    const state = Buffer.from(seal(JSON.stringify(pending))!).toString("base64url");
     const redirect = this.redirectUri(provider);
     if (provider === "google_drive") {
       const q = new URLSearchParams({
@@ -218,9 +222,11 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
   /** Step 2: the provider sends the browser back here with a code. Returns where to send the browser next. */
   async callback(provider: Provider, code: string | undefined, state: string | undefined, error?: string, extra: { realmId?: string } = {}) {
     const back = (q: string) => (ENV[provider].kind === "accounting" ? `${webBase()}/finance/accounting?${q}` : `${webBase()}/settings?section=connections&${q}`);
-    const pend = state ? this.pending.get(state) : undefined;
-    if (!pend || pend.provider !== provider || pend.expires < Date.now()) return back(`error=${encodeURIComponent("Sign-in expired, try again")}`);
-    this.pending.delete(state!);
+    const pend = readState(state);
+    if (!pend || pend.provider !== provider || pend.expires < Date.now() || this.used.has(state!)) return back(`error=${encodeURIComponent("Sign-in expired, try again")}`);
+    // One use each (the provider's code is single-use too, which covers a replay on another instance).
+    for (const [k, expires] of this.used) if (expires < Date.now()) this.used.delete(k);
+    this.used.set(state!, pend.expires);
     if (error || !code) return back(`error=${encodeURIComponent(error || "No code returned")}`);
     try {
       const tokens = await this.exchange(provider, code);

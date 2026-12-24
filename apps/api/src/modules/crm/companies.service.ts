@@ -48,22 +48,26 @@ export class CompaniesService {
         .select({
           companyId: deals.companyId,
           open: sql<number>`count(*) filter (where coalesce(${dealStages.kind}, 'open') = 'open')::int`,
+          currency: deals.currency,
           wonValue: sql<number>`coalesce(sum(${deals.value}) filter (where ${dealStages.kind} = 'won'), 0)`,
         })
         .from(deals)
         .leftJoin(dealStages, eq(deals.stageId, dealStages.id))
         .where(and(inArray(deals.companyId, ids), isNull(deals.archivedAt)))
-        .groupBy(deals.companyId),
+        .groupBy(deals.companyId, deals.currency),
     ]);
     const cc = new Map(contactCounts.map((c) => [c.companyId, c.n]));
-    const ds = new Map(dealStats.map((d) => [d.companyId, d]));
+    const ds = (id: string) => dealStats.filter((d) => d.companyId === id);
 
     return rows.map((c) => ({
       ...c,
       owner: c.owner ? { id: c.owner.id, name: c.owner.name } : null,
       contactCount: cc.get(c.id) ?? 0,
-      openDeals: ds.get(c.id)?.open ?? 0,
-      wonValue: Number(ds.get(c.id)?.wonValue ?? 0),
+      openDeals: ds(c.id).reduce((a, d) => a + d.open, 0),
+      /** Won value per currency: different currencies are never added up. */
+      won: ds(c.id).filter((d) => Number(d.wonValue)).map((d) => ({ currency: d.currency, amount: Number(d.wonValue) })).sort((a, b) => a.currency.localeCompare(b.currency)),
+      /** One currency only; `won` has them all. */
+      wonValue: Number(ds(c.id).find((d) => Number(d.wonValue))?.wonValue ?? 0),
     }));
   }
 

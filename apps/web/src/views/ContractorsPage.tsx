@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, errorMessage, type Contractor, type ContractorDetail } from "../lib/api.js";
-import { fmtMoney, fmtShortDate } from "../lib/format.js";
+import { fmtMoney, fmtMoneySum, fmtTotal, fmtShortDate } from "../lib/format.js";
 import { useAuth } from "../lib/auth.js";
 import { useEscape } from "../lib/useEscape.js";
 import { CrmField, input } from "./CompaniesPage.js";
@@ -25,13 +25,15 @@ export function ContractorsPage() {
   const { data: rows = [], isLoading } = useQuery({ queryKey: ["contractors", showAll], queryFn: () => api.getContractors(showAll) });
   const refresh = () => qc.invalidateQueries({ queryKey: ["contractors"] });
   const archive = useMutation({ mutationFn: (id: string) => api.archiveContractor(id), onSuccess: refresh });
-  const totals = rows.reduce((a, r) => ({ invoiced: a.invoiced + r.invoiced, unpaid: a.unpaid + r.unpaid }), { invoiced: 0, unpaid: 0 });
+  const all = rows.flatMap((r) => [{ currency: r.currency, invoiced: r.invoiced, unpaid: r.unpaid }, ...(r.others ?? [])]);
+  const owes = (r: (typeof rows)[number]) => r.unpaid > 0 || r.others?.some((o) => o.unpaid > 0);
+  const sum = (key: "invoiced" | "unpaid") => fmtMoneySum(all.map((x) => ({ amount: x[key], currency: x.currency })));
 
   return (
     <div className="flex h-dvh flex-1 flex-col overflow-hidden" data-testid="contractors-page">
       <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">Freelancers</h1>
-        <span className="text-xs text-muted-foreground">{rows.length} people · invoiced {fmtMoney(totals.invoiced)}{totals.unpaid > 0 ? ` · ${fmtMoney(totals.unpaid)} unpaid` : ""}</span>
+        <span className="text-xs text-muted-foreground">{rows.length} people · invoiced {sum("invoiced")}{all.some((x) => x.unpaid > 0) ? ` · ${sum("unpaid")} unpaid` : ""}</span>
         <label className="ml-auto flex items-center gap-1.5 text-xs text-slate-600"><input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Show inactive</label>
         {admin && <button onClick={() => setAdding(true)} className="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700">Add freelancer</button>}
       </div>
@@ -61,8 +63,8 @@ export function ContractorsPage() {
                     <td className="px-3 py-2 text-xs text-muted-foreground">{[r.email, r.phone].filter(Boolean).join(" · ") || "—"}</td>
                     <td className="px-3 py-2 text-right tabular-nums text-slate-700">{r.defaultRate != null ? `${fmtMoney(r.defaultRate, r.currency)}/h` : "—"}</td>
                     <td className="px-3 py-2 text-right tabular-nums text-slate-700">{r.projectCount}</td>
-                    <td className="px-3 py-2 text-right tabular-nums text-slate-900">{fmtMoney(r.invoiced, r.currency)}</td>
-                    <td className={cn("px-3 py-2 text-right tabular-nums", r.unpaid > 0 ? "font-medium text-amber-700" : "text-muted-foreground")}>{r.unpaid > 0 ? fmtMoney(r.unpaid, r.currency) : "—"}</td>
+                    <td className="px-3 py-2 text-right tabular-nums text-slate-900">{fmtTotal(r, "invoiced")}</td>
+                    <td className={cn("px-3 py-2 text-right tabular-nums", owes(r) ? "font-medium text-amber-700" : "text-muted-foreground")}>{owes(r) ? fmtTotal(r, "unpaid") : "—"}</td>
                     <td className="px-2 text-right text-xs">
                       {admin && <button onClick={() => setEditing(r)} className="mr-2 text-slate-500 hover:text-slate-800">Edit</button>}
                       {admin && r.active && <button onClick={() => archive.mutate(r.id)} className="text-slate-300 hover:text-red-500" title="Archive">✕</button>}

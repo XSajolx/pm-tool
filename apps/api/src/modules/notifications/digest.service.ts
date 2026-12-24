@@ -1,13 +1,14 @@
 import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
-import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, lt } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, gt, gte, inArray, isNotNull, isNull, lt } from "drizzle-orm";
 import { DRIZZLE } from "../../db/drizzle.module.js";
 import type { DB } from "../../db/index.js";
-import { notificationPreferences, notifications, taskAssignees, tasks, users } from "../../db/schema.js";
+import { notificationPreferences, notifications, organizations, taskAssignees, tasks, users } from "../../db/schema.js";
 import { MailerService } from "./mailer.service.js";
 import { NotificationsService } from "./notifications.service.js";
 
 import { DEFAULT_DIGEST, resolveDigest, type DigestPrefs } from "./digest.prefs.js";
 import { backgroundJobsEnabled, registerJob } from "../../common/jobs.js";
+import { CATCH_UP_MS, lastOccurrence, localDate } from "../../common/workspace-time.js";
 export { DEFAULT_DIGEST, resolveDigest, type DigestPrefs };
 
 export interface DigestItem {
@@ -57,12 +58,23 @@ export class DigestService implements OnModuleInit, OnModuleDestroy {
   /** Everyone whose digest is on and due right now gets one. */
   async sweep() {
     try {
-      const rows = await this.db.select().from(notificationPreferences).where(isNotNull(notificationPreferences.digest));
+      const rows = await this.db
+        .select({ ...getTableColumns(notificationPreferences), timezone: organizations.timezone })
+        .from(notificationPreferences)
+        .innerJoin(organizations, eq(organizations.id, notificationPreferences.organizationId))
+        .where(isNotNull(notificationPreferences.digest));
       const now = new Date();
       let sent = 0;
       for (const row of rows) {
         const prefs = resolveDigest(row.digest);
-        if (!this.isDue(prefs, row.digestLastSentAt, now)) continue;
+        if (!isDigestDue(prefs, row.digestLastSentAt, row.updatedAt, now, row.timezone)) continue;
+        // Claim it first, so two runs at once cannot both send.
+        const mine = await this.db
+          .update(notificationPreferences)
+          .set({ digestLastSentAt: now })
+          .where(and(eq(notificationPreferences.id, row.id), row.digestLastSentAt ? lt(notificationPreferences.digestLastSentAt, new Date(row.digestLastSentAt.getTime() + 1)) : isNull(notificationPreferences.digestLastSentAt)))
+          .returning({ id: notificationPreferences.id });
+        if (!mine.length) continue;
         await this.send(row.organizationId, row.userId, prefs, row.digestLastSentAt);
         sent++;
       }
@@ -70,15 +82,6 @@ export class DigestService implements OnModuleInit, OnModuleDestroy {
     } catch (err) {
       this.logger.warn(`digest sweep failed: ${(err as Error).message}`);
     }
-  }
-
-  private isDue(prefs: DigestPrefs, last: Date | null, now: Date) {
-    if (prefs.frequency === "off") return false;
-    if (now.getHours() < prefs.hour) return false;
-    const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
-    if (prefs.frequency === "daily") return !last || !sameDay(last, now);
-    if (now.getDay() !== prefs.weekday) return false;
-    return !last || now.getTime() - last.getTime() > 6 * 24 * 3600 * 1000;
   }
 
   /** What the digest would say right now (settings popover preview). */
@@ -128,7 +131,7 @@ export class DigestService implements OnModuleInit, OnModuleDestroy {
     }
     if (prefs.email) {
       const [u] = await this.db.select({ email: users.email }).from(users).where(eq(users.id, userId));
-      if (u) void this.mailer.send({ to: u.email, subject: title, text, link: "/inbox" });
+      if (u) await this.mailer.send({ to: u.email, subject: title, text, link: "/inbox" });
     }
     return { sent: true, sections };
   }
@@ -186,4 +189,14 @@ function renderText(s: DigestSections) {
   const block = (label: string, items: DigestItem[]) => (items.length ? [`${label} (${items.length})`, ...items.map((i) => `  - ${i.title}${i.meta ? ` (${i.meta.length > 60 ? i.meta.slice(0, 57) + "..." : i.meta})` : ""}`), ""] : []);
   const lines = [...block("Due today", s.dueToday), ...block("Overdue", s.overdue), ...block("New assignments", s.assignments), ...block("Unread mentions", s.mentions)];
   return lines.length ? lines.join("\n") : "Nothing due, nothing overdue, no new assignments or mentions.";
+}
+
+/** Has the chosen hour come round, in the workspace's own time zone, since the last digest? `since`: when the settings were saved. */
+export function isDigestDue(prefs: DigestPrefs, last: Date | null, since: Date, now: Date, tz: string) {
+  if (prefs.frequency === "off") return false;
+  const at = lastOccurrence(now, tz, prefs.hour, prefs.frequency === "weekly" ? prefs.weekday : undefined);
+  if (now.getTime() - at.getTime() > CATCH_UP_MS) return false;
+  if (last) return last < at && localDate(last, tz).getTime() !== localDate(now, tz).getTime();
+  // Never sent: today's hour counts even if the digest was only just switched on, an earlier day's does not.
+  return since < at || localDate(at, tz).getTime() === localDate(now, tz).getTime();
 }

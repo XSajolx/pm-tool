@@ -30,7 +30,7 @@ export function UnbilledWorkDialog({ projectId: preset, onClose }: { projectId?:
   useEffect(() => {
     if (!data) return;
     setPickedEntries(new Set(data.hours.entries.map((e) => e.id)));
-    setPickedExpenses(new Set(data.expenses.items.map((e) => e.id)));
+    setPickedExpenses(new Set(data.expenses.items.filter((e) => e.currency === data.project.currency).map((e) => e.id)));
   }, [data]);
 
   const entries = data?.hours.entries ?? [];

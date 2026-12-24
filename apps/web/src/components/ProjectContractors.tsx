@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, errorMessage, type ContractorInvoice, type ProjectContractors as ProjectContractorsData } from "../lib/api.js";
-import { fmtMoney, fmtShortDate, isoDay } from "../lib/format.js";
+import { fmtMoney, fmtTotal, fmtShortDate, isoDay } from "../lib/format.js";
 import { useEscape } from "../lib/useEscape.js";
 import { CrmField, input } from "../views/CompaniesPage.js";
 import { cn } from "../lib/utils.js";
@@ -35,8 +35,8 @@ export function ProjectContractors({ projectId, canManage }: { projectId: string
         <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Freelancers & outside costs</h2>
         {data.engagements.length > 0 && (
           <span className="text-xs text-muted-foreground">
-            invoiced <b className="text-slate-800">{fmtMoney(t.invoiced, t.currency)}</b>
-            {t.unpaid > 0 && <> · <b className="text-amber-700">{fmtMoney(t.unpaid, t.currency)} unpaid</b></>}
+            invoiced <b className="text-slate-800">{fmtTotal(t, "invoiced")}</b>
+            {(t.unpaid > 0 || t.others?.some((o) => o.unpaid > 0)) && <> · <b className="text-amber-700">{fmtTotal(t, "unpaid")} unpaid</b></>}
             {t.billable > 0 && <> · re-bills for <b className="text-indigo-700">{fmtMoney(t.billable, t.currency)}</b></>}
             {t.pendingApproval > 0 && <> · <Link to="/finance/expenses" search={{ filter: "pending" } as never} className="text-amber-700 hover:underline">{t.pendingApproval} awaiting approval</Link></>}
           </span>
@@ -55,9 +55,9 @@ export function ProjectContractors({ projectId, canManage }: { projectId: string
                 {e.agreedRate != null && <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-700">{fmtMoney(e.agreedRate, t.currency)}/h</span>}
                 <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[11px] text-indigo-700" title="Applied when their invoices are re-billed">+{e.markupPct ?? t.categoryMarkupPct}% markup</span>
                 <span className="ml-auto text-xs tabular-nums text-slate-700">
-                  invoiced <b>{fmtMoney(e.invoiced, t.currency)}</b>
+                  invoiced <b>{fmtTotal({ ...e, currency: t.currency }, "invoiced")}</b>
                   {e.agreedAmount != null && e.invoiced > e.agreedAmount && <span className="ml-1 text-red-700">over agreed</span>}
-                  {e.unpaid > 0 && <span className="ml-2 text-amber-700">{fmtMoney(e.unpaid, t.currency)} unpaid</span>}
+                  {(e.unpaid > 0 || e.others?.some((o) => o.unpaid > 0)) && <span className="ml-2 text-amber-700">{fmtTotal({ ...e, currency: t.currency }, "unpaid")} unpaid</span>}
                 </span>
                 {canManage && (
                   <span className="flex gap-1">

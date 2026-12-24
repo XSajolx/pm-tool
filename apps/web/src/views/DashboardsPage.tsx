@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { FinanceDashboard } from "../components/FinanceDashboard.js";
 import { api } from "../lib/api.js";
-import { fmtDuration, fmtMoney, fmtShortDate } from "../lib/format.js";
+import { fmtDuration, fmtMoneySum, fmtShortDate, weightedWorth, worth } from "../lib/format.js";
 import { cn } from "../lib/utils.js";
 import { TeamWorkloadWidget } from "../components/TeamWorkloadWidget.js";
 import { PendingApprovalsWidget } from "../components/PendingApprovalsWidget.js";
@@ -31,8 +31,7 @@ export function DashboardsPage() {
   const active = projects.filter((p) => p.status === "active");
   const overBudget = active.filter((p) => p.budgetHours != null && p.stats.loggedSeconds / 3600 > p.budgetHours);
   const openCols = board.filter((c) => c.stage.kind === "open");
-  const pipeline = openCols.reduce((a, c) => a + c.value, 0);
-  const weighted = openCols.reduce((a, c) => a + c.weighted, 0);
+  const openDeals = openCols.flatMap((c) => c.deals);
   const wonThisMonth = board.filter((c) => c.stage.kind === "won").flatMap((c) => c.deals).filter((d) => d.closedAt && new Date(d.closedAt).getMonth() === new Date().getMonth()) ?? [];
   const weekSeconds = week.reduce((a, e) => a + e.durationSeconds, 0);
   const overdue = myTasks.filter((t) => t.dueDate && new Date(t.dueDate) < new Date());
@@ -52,7 +51,7 @@ export function DashboardsPage() {
         </div>
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           <Tile label="Active projects" value={String(active.length)} hint={overBudget.length ? `${overBudget.length} over budget` : "all within budget"} warn={overBudget.length > 0} to="/projects" />
-          <Tile label="Open pipeline" value={fmtMoney(pipeline)} hint={`${fmtMoney(weighted)} weighted`} to="/crm/deals" />
+          <Tile label="Open pipeline" value={fmtMoneySum(openDeals.map(worth))} hint={`${fmtMoneySum(openDeals.map(weightedWorth))} weighted`} to="/crm/deals" />
           <Tile label="Logged this week" value={fmtDuration(weekSeconds)} hint={`${week.length} entries`} to="/time" />
           <Tile label="My open tasks" value={String(myTasks.length)} hint={overdue.length ? `${overdue.length} overdue` : "nothing overdue"} warn={overdue.length > 0} to="/inbox" />
         </div>
@@ -64,15 +63,19 @@ export function DashboardsPage() {
             {board.length ? (
               <ul className="space-y-2">
                 {board.map((c) => {
-                  const max = Math.max(1, ...board.map((x) => x.value));
+                  // Bars compare like with like: only the currency most deals are in.
+                  const all = board.flatMap((x) => x.deals);
+                  const lead = mostCommon(all.map((x) => x.currency));
+                  const size = (x: (typeof board)[number]) => x.deals.reduce((a, y) => a + (y.currency === lead ? y.value : 0), 0);
+                  const max = Math.max(1, ...board.map(size));
                   return (
                     <li key={c.stage.id} className="text-sm">
                       <div className="flex justify-between text-xs text-slate-600">
                         <span>{c.stage.name} <span className="text-muted-foreground">({c.count})</span></span>
-                        <span className="tabular-nums">{fmtMoney(c.value)}</span>
+                        <span className="tabular-nums">{fmtMoneySum(c.deals.map(worth))}</span>
                       </div>
                       <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100">
-                        <div className="h-full rounded-full" style={{ width: `${(c.value / max) * 100}%`, background: c.stage.color }} />
+                        <div className="h-full rounded-full" style={{ width: `${(size(c) / max) * 100}%`, background: c.stage.color }} />
                       </div>
                     </li>
                   );
@@ -83,7 +86,7 @@ export function DashboardsPage() {
             )}
             {wonThisMonth.length > 0 && (
               <p className="mt-3 text-xs text-emerald-700">
-                Won this month: {fmtMoney(wonThisMonth.reduce((a, d) => a + d.value, 0))} across {wonThisMonth.length}
+                Won this month: {fmtMoneySum(wonThisMonth.map(worth))} across {wonThisMonth.length}
               </p>
             )}
           </Panel>
@@ -134,7 +137,7 @@ export function DashboardsPage() {
             )}
             {awaiting.length > 0 && (
               <p className="mt-3 text-xs text-sky-700">
-                {awaiting.length} estimate{awaiting.length > 1 ? "s" : ""} awaiting a reply · {fmtMoney(awaiting.reduce((a, e) => a + e.total, 0))}
+                {awaiting.length} estimate{awaiting.length > 1 ? "s" : ""} awaiting a reply · {fmtMoneySum(awaiting.map((e) => ({ amount: e.total, currency: e.currency })))}
               </p>
             )}
           </Panel>
@@ -189,4 +192,9 @@ function Panel({ title, to, children }: { title: string; to: string; children: R
 
 function Empty({ text }: { text: string }) {
   return <p className="text-sm text-muted-foreground">{text}</p>;
+}
+
+function mostCommon(list: string[]) {
+  const n = (c: string) => list.filter((x) => x === c).length;
+  return [...new Set(list)].sort((a, b) => n(b) - n(a) || a.localeCompare(b))[0];
 }

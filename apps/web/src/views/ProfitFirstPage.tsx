@@ -44,6 +44,7 @@ export function ProfitFirstPage() {
   if (!admin) return <div className="flex flex-1 items-center justify-center p-8 text-sm text-muted-foreground">Profit First is for owners and admins.</div>;
   if (isLoading || !data) return <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">Loading…</div>;
   const cfg = data.config;
+  const money = (n: number) => fmtMoney(n, data.currency);
 
   return (
     <div className="flex h-dvh flex-1 flex-col overflow-hidden">
@@ -56,7 +57,7 @@ export function ProfitFirstPage() {
         <div className="ml-auto flex items-center gap-2">
           {cfg.enabled && data.unallocated.count > 0 && (
             <button onClick={() => backfill.mutate()} disabled={backfill.isPending} className="rounded-md border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-100">
-              Split {data.unallocated.count} earlier payment{data.unallocated.count === 1 ? "" : "s"} ({fmtMoney(data.unallocated.amount)})
+              Split {data.unallocated.count} earlier payment{data.unallocated.count === 1 ? "" : "s"} ({money(data.unallocated.amount)})
             </button>
           )}
           {cfg.enabled && <button onClick={() => setManual(true)} className="rounded-md border border-border px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-muted">Split other income</button>}
@@ -69,6 +70,9 @@ export function ProfitFirstPage() {
 
       <div className="flex-1 overflow-y-auto p-6">
         <div className="mx-auto max-w-6xl space-y-5">
+          {data.unallocated.otherCurrencies?.length > 0 && (
+            <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">Payments in {data.unallocated.otherCurrencies.join(", ")} are not split: the buckets are in {data.currency}. Convert them and use “Split other income”.</p>
+          )}
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             {data.buckets.map((b) => (
               <div key={b.key} className="rounded-lg border border-border bg-white p-4">
@@ -77,9 +81,9 @@ export function ProfitFirstPage() {
                   <p className="text-sm font-semibold text-slate-800">{b.label}</p>
                   <span className="ml-auto text-xs text-muted-foreground" title={`Target ${b.targetPct}%`}>{b.currentPct}%{b.currentPct !== b.targetPct ? <span className="text-slate-400"> → {b.targetPct}%</span> : null}</span>
                 </div>
-                <p className={cn("mt-2 text-2xl font-semibold tabular-nums", b.balance < 0 ? "text-red-700" : "text-slate-900")}>{fmtMoney(b.balance)}</p>
-                <p className="text-[11px] text-muted-foreground">allocated {fmtMoney(b.allocated)}{b.distributed ? ` · taken out ${fmtMoney(b.distributed)}` : ""}</p>
-                {b.untransferred > 0 && <p className="mt-1 text-[11px] text-amber-700">{fmtMoney(b.untransferred)} not yet moved to the bank</p>}
+                <p className={cn("mt-2 text-2xl font-semibold tabular-nums", b.balance < 0 ? "text-red-700" : "text-slate-900")}>{money(b.balance)}</p>
+                <p className="text-[11px] text-muted-foreground">allocated {money(b.allocated)}{b.distributed ? ` · taken out ${money(b.distributed)}` : ""}</p>
+                {b.untransferred > 0 && <p className="mt-1 text-[11px] text-amber-700">{money(b.untransferred)} not yet moved to the bank</p>}
                 <p className="mt-2 text-[11px] leading-snug text-muted-foreground">{BUCKET_HINT[b.key]}</p>
                 <div className="mt-3 flex gap-1">
                   <button onClick={() => setMoving({ bucket: b.key, kind: "distribution" })} className="rounded border border-border px-2 py-0.5 text-[11px] text-slate-700 hover:bg-muted">{b.key === "tax" ? "Pay tax" : b.key === "owner_pay" ? "Pay owner" : b.key === "profit" ? "Distribute" : "Spend"}</button>
@@ -90,12 +94,12 @@ export function ProfitFirstPage() {
           </div>
 
           <div className="grid gap-3 lg:grid-cols-3">
-            <Stat label="Income split so far" value={fmtMoney(data.totals.allocated)} />
-            <Stat label="Sitting in buckets" value={fmtMoney(data.totals.balance)} />
-            <Stat label="Still to move to the bank" value={fmtMoney(data.totals.untransferred)} tone={data.totals.untransferred > 0 ? "text-amber-700" : "text-emerald-700"} action={data.totals.untransferred > 0 ? <button onClick={() => transferAll.mutate()} className="text-[11px] text-indigo-600 hover:underline">Mark all transferred</button> : undefined} />
+            <Stat label="Income split so far" value={money(data.totals.allocated)} />
+            <Stat label="Sitting in buckets" value={money(data.totals.balance)} />
+            <Stat label="Still to move to the bank" value={money(data.totals.untransferred)} tone={data.totals.untransferred > 0 ? "text-amber-700" : "text-emerald-700"} action={data.totals.untransferred > 0 ? <button onClick={() => transferAll.mutate()} className="text-[11px] text-indigo-600 hover:underline">Mark all transferred</button> : undefined} />
           </div>
 
-          <SplitBar buckets={data.buckets} />
+          <SplitBar currency={data.currency} buckets={data.buckets} />
 
           <section className="rounded-lg border border-border bg-white">
             <div className="flex items-center gap-2 border-b border-border px-4 py-2.5">
@@ -118,10 +122,10 @@ export function ProfitFirstPage() {
                     <tr key={a.id} className="border-t border-border">
                       <td className="px-4 py-1.5 text-muted-foreground">{fmtShortDate(a.date)}</td>
                       <td className="px-2 py-1.5">{a.source.invoiceId ? <Link to="/finance/invoices/$invoiceId" params={{ invoiceId: a.source.invoiceId }} className="text-indigo-600 hover:underline">{a.source.number}</Link> : <span className="text-slate-700">{a.source.note ?? "Other income"}</span>}{a.source.title && <span className="ml-1 text-muted-foreground">{a.source.title}</span>}</td>
-                      <td className="px-2 py-1.5 text-right tabular-nums font-medium text-slate-800">{fmtMoney(a.income)}</td>
+                      <td className="px-2 py-1.5 text-right tabular-nums font-medium text-slate-800">{money(a.income)}</td>
                       {data.buckets.map((b) => {
                         const l = a.lines.find((x) => x.bucket === b.key);
-                        return <td key={b.key} className="px-2 py-1.5 text-right tabular-nums text-slate-700">{l ? fmtMoney(l.amount) : "—"}</td>;
+                        return <td key={b.key} className="px-2 py-1.5 text-right tabular-nums text-slate-700">{l ? money(l.amount) : "—"}</td>;
                       })}
                       <td className="px-4 py-1.5 text-center">
                         <input type="checkbox" checked={a.transferred} onChange={(e) => transfer.mutate({ id: a.id, transferred: e.target.checked })} title={a.transferred ? "Moved to the bucket accounts" : "Not yet moved"} />
@@ -147,7 +151,7 @@ export function ProfitFirstPage() {
                     <span className="text-slate-700">{data.buckets.find((b) => b.key === m.bucket)?.label}</span>
                     <span className="rounded bg-slate-100 px-1 text-[10px] text-slate-600">{m.kind}</span>
                     <span className="min-w-0 flex-1 truncate text-muted-foreground">{m.note}</span>
-                    <span className={cn("tabular-nums", m.amount < 0 ? "text-red-700" : "text-emerald-700")}>{m.amount < 0 ? "−" : "+"}{fmtMoney(Math.abs(m.amount))}</span>
+                    <span className={cn("tabular-nums", m.amount < 0 ? "text-red-700" : "text-emerald-700")}>{m.amount < 0 ? "−" : "+"}{money(Math.abs(m.amount))}</span>
                     <button onClick={() => removeMove.mutate(m.id)} className="text-slate-300 hover:text-red-600" title="Remove">✕</button>
                   </li>
                 ))}
@@ -159,8 +163,8 @@ export function ProfitFirstPage() {
       </div>
 
       {settings && <SettingsDialog cfg={cfg} onClose={() => setSettings(false)} onSaved={() => { setSettings(false); refresh(); }} />}
-      {moving && <MoveDialog bucket={moving.bucket} kind={moving.kind} label={data.buckets.find((b) => b.key === moving.bucket)?.label ?? moving.bucket} balance={data.buckets.find((b) => b.key === moving.bucket)?.balance ?? 0} onClose={() => setMoving(null)} onDone={() => { setMoving(null); refresh(); }} />}
-      {manual && <ManualDialog cfg={cfg} onClose={() => setManual(false)} onDone={() => { setManual(false); refresh(); }} />}
+      {moving && <MoveDialog currency={data.currency} bucket={moving.bucket} kind={moving.kind} label={data.buckets.find((b) => b.key === moving.bucket)?.label ?? moving.bucket} balance={data.buckets.find((b) => b.key === moving.bucket)?.balance ?? 0} onClose={() => setMoving(null)} onDone={() => { setMoving(null); refresh(); }} />}
+      {manual && <ManualDialog currency={data.currency} cfg={cfg} onClose={() => setManual(false)} onDone={() => { setManual(false); refresh(); }} />}
     </div>
   );
 }
@@ -175,10 +179,11 @@ function Stat({ label, value, tone, action }: { label: string; value: string; to
 }
 
 /** One stacked bar of the current split — the four buckets in fixed order with 2px gaps and direct labels. */
-function SplitBar({ buckets }: { buckets: ProfitFirstOverview["buckets"] }) {
+function SplitBar({ buckets, currency }: { buckets: ProfitFirstOverview["buckets"]; currency: string }) {
+  const money = (n: number) => fmtMoney(n, currency);
   return (
     <div className="rounded-lg border border-border bg-white p-4">
-      <p className="mb-2 text-xs font-medium text-slate-700">Every {fmtMoney(100)} that comes in is split like this</p>
+      <p className="mb-2 text-xs font-medium text-slate-700">Every {money(100)} that comes in is split like this</p>
       <div className="flex h-8 w-full gap-[2px] overflow-hidden rounded-md">
         {buckets.map((b) => (
           <div key={b.key} className="flex items-center justify-center text-[11px] font-medium text-white" style={{ width: `${b.currentPct}%`, background: BUCKET_COLOR[b.key], minWidth: b.currentPct > 0 ? 2 : 0 }} title={`${b.label} ${b.currentPct}%`}>
@@ -245,7 +250,8 @@ function SettingsDialog({ cfg, onClose, onSaved }: { cfg: ProfitFirstOverview["c
   );
 }
 
-function MoveDialog({ bucket, kind, label, balance, onClose, onDone }: { bucket: ProfitBucket; kind: "distribution" | "adjustment"; label: string; balance: number; onClose: () => void; onDone: () => void }) {
+function MoveDialog({ bucket, kind, label, balance, currency, onClose, onDone }: { currency: string; bucket: ProfitBucket; kind: "distribution" | "adjustment"; label: string; balance: number; onClose: () => void; onDone: () => void }) {
+  const money = (n: number) => fmtMoney(n, currency);
   useEscape(onClose);
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(isoDay(new Date()));
@@ -259,7 +265,7 @@ function MoveDialog({ bucket, kind, label, balance, onClose, onDone }: { bucket:
       <div className="fixed inset-0 z-40 bg-black/20" onClick={onClose} />
       <div className="dialog-panel fixed left-1/2 top-1/2 z-50 w-[420px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-white p-5 shadow-xl max-w-[calc(100vw-1.5rem)] max-md:max-h-[90dvh] max-md:overflow-y-auto" {...dialogProps}>
         <h2 className="text-base font-semibold text-slate-900">{title}</h2>
-        <p className="mt-0.5 text-xs text-muted-foreground">Balance {fmtMoney(balance)}. {kind === "distribution" ? "Records money leaving the bucket." : "A correction in either direction (opening balance, bank interest, a mistake)."}</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">Balance {money(balance)}. {kind === "distribution" ? "Records money leaving the bucket." : "A correction in either direction (opening balance, bank interest, a mistake)."}</p>
         <div className="mt-4 grid grid-cols-2 gap-3">
           <CrmField label="Amount"><input autoFocus type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} className={input} /></CrmField>
           <CrmField label="Date"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={input} /></CrmField>
@@ -280,7 +286,8 @@ function MoveDialog({ bucket, kind, label, balance, onClose, onDone }: { bucket:
   );
 }
 
-function ManualDialog({ cfg, onClose, onDone }: { cfg: ProfitFirstOverview["config"]; onClose: () => void; onDone: () => void }) {
+function ManualDialog({ cfg, currency, onClose, onDone }: { cfg: ProfitFirstOverview["config"]; currency: string; onClose: () => void; onDone: () => void }) {
+  const money = (n: number) => fmtMoney(n, currency);
   useEscape(onClose);
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(isoDay(new Date()));
@@ -301,7 +308,7 @@ function ManualDialog({ cfg, onClose, onDone }: { cfg: ProfitFirstOverview["conf
         </div>
         {n > 0 && (
           <ul className="mt-3 grid grid-cols-4 gap-1 text-[11px]">
-            {cfg.buckets.map((b) => <li key={b.key} className="rounded border border-border px-2 py-1"><span className="block text-muted-foreground">{b.label}</span><span className="tabular-nums text-slate-800">{fmtMoney((n * b.currentPct) / 100)}</span></li>)}
+            {cfg.buckets.map((b) => <li key={b.key} className="rounded border border-border px-2 py-1"><span className="block text-muted-foreground">{b.label}</span><span className="tabular-nums text-slate-800">{money((n * b.currentPct) / 100)}</span></li>)}
           </ul>
         )}
         {error && <p className="mt-2 text-xs text-red-600">{error}</p>}

@@ -20,6 +20,7 @@ import {
 import { ChatEventsService } from "../chat/chat-events.service.js";
 import { ChatGateway } from "../chat/chat.gateway.js";
 import { MailerService } from "./mailer.service.js";
+import { afterResponse } from "../../common/after-response.js";
 import { resolveDigest, type DigestPrefs } from "./digest.prefs.js";
 import type { FieldChange } from "../activity/activity.service.js";
 
@@ -469,7 +470,7 @@ export class NotificationsService {
       const emailOf = new Map(people.map((u) => [u.id, u.email]));
       for (const v of wantEmail) {
         const to = emailOf.get(v.receiverId);
-        if (to) void this.mailer.send({ to, subject: v.title, text: v.body ?? v.title, link: linkFor(v) });
+        if (to) afterResponse(this.mailer.send({ to, subject: v.title, text: v.body ?? v.title, link: linkFor(v) }));
       }
     }
     for (const v of wantPush) {

@@ -43,7 +43,7 @@ export function ClientAccessCard({ projectId, canManage }: { projectId: string; 
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-slate-800">{a.name ? `${a.name} · ` : ""}{a.email}</p>
                   <p className="text-[11px] text-muted-foreground">
-                    {a.expiresAt ? `until ${new Date(a.expiresAt).toLocaleDateString()}` : "no expiry"}
+                    {a.expiresAt ? `until ${new Date(a.expiresAt).toLocaleDateString(undefined, { timeZone: "UTC" })}` : "no expiry"}
                     {a.lastOpenedAt ? ` · last opened ${new Date(a.lastOpenedAt).toLocaleString()}` : " · never opened"}
                     {a.lastSentAt ? ` · sent ${new Date(a.lastSentAt).toLocaleDateString()}` : ""}
                   </p>

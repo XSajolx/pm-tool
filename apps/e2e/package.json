@@ -6,6 +6,7 @@
   "scripts": {
     "stack": "bash scripts/stack.sh",
     "e2e": "playwright test",
+    "e2e:providers": "E2E_PROVIDERS=1 playwright test",
     "results": "tsx scripts/results.ts",
     "seed": "tsx src/seed.ts"
   },

@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type InvoiceSchedule, type ScheduleFrequency, type ScheduleKind, type ScheduleStatus } from "../lib/api.js";
-import { fmtMoney, fmtShortDate, isoDay } from "../lib/format.js";
+import { fmtMoney, fmtMoneySum, fmtShortDate, isoDay } from "../lib/format.js";
 import { CrmField, input } from "./CompaniesPage.js";
 import { useEscape } from "../lib/useEscape.js";
 import { cn } from "../lib/utils.js";
@@ -41,14 +41,14 @@ export function SchedulesPage() {
   const [filter, setFilter] = useState<"all" | ScheduleStatus>("all");
   const { data: schedules = [], isLoading } = useQuery({ queryKey: ["schedules", filter], queryFn: () => api.getSchedules({ status: filter }) });
   const { data: totals } = useQuery({ queryKey: ["schedule-totals"], queryFn: api.getScheduleTotals });
-  const monthly = schedules.filter((s) => s.status === "active").reduce((a, s) => a + perMonth(s), 0);
+  const monthly = fmtMoneySum(schedules.filter((s) => s.status === "active").map((s) => ({ amount: perMonth(s), currency: s.currency })));
 
   return (
     <div className="flex h-dvh flex-1 flex-col overflow-hidden">
       <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">Recurring & subscriptions</h1>
         <span className="text-xs text-muted-foreground">
-          {totals?.active ?? 0} active · ≈ <span className="font-medium text-slate-700">{fmtMoney(monthly)}</span>/month
+          {totals?.active ?? 0} active · ≈ <span className="font-medium text-slate-700">{monthly}</span>/month
           {totals?.nextRunAt && <> · next {fmtShortDate(totals.nextRunAt)}</>} · {totals?.generated ?? 0} invoices generated
         </span>
         <button onClick={() => setCreating(true)} className="ml-auto rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white transition hover:bg-indigo-700">

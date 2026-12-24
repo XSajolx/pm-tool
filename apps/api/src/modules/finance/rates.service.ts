@@ -10,7 +10,10 @@ export interface RateLookup {
   costRate: number;
   /** Where the bill rate came from. */
   source: "project_override" | "member" | "project_default" | "none";
+  /** The project's currency when there is a project; both rates are in it. */
   currency: string;
+  /** The person's card is in another currency, so it cannot be used on this project as is. */
+  otherCurrency: { currency: string; billRate: number; costRate: number } | null;
 }
 
 /**
@@ -41,12 +44,14 @@ export class RatesService {
       const ov = projectId ? overrides.find((o) => o.projectId === projectId && o.userId === userId && o.effectiveFrom.getTime() <= t) : undefined;
       const card = cards.find((c) => c.userId === userId && c.effectiveFrom.getTime() <= t);
       const proj = projectId ? projBy.get(projectId) : undefined;
-      const currency = card?.currency ?? proj?.currency ?? "USD";
-      const costRate = card?.costRate ?? 0;
-      if (ov) return { billRate: ov.billRate, costRate, source: "project_override", currency };
-      if (card) return { billRate: card.billRate, costRate, source: "member", currency };
-      if (proj?.hourlyRate) return { billRate: proj.hourlyRate, costRate, source: "project_default", currency };
-      return { billRate: 0, costRate, source: "none", currency };
+      const currency = proj?.currency ?? card?.currency ?? "USD";
+      const usable = card && card.currency === currency ? card : undefined;
+      const otherCurrency = card && !usable ? { currency: card.currency, billRate: card.billRate, costRate: card.costRate } : null;
+      const costRate = usable?.costRate ?? 0;
+      if (ov) return { billRate: ov.billRate, costRate, source: "project_override", currency, otherCurrency };
+      if (usable) return { billRate: usable.billRate, costRate, source: "member", currency, otherCurrency };
+      if (proj?.hourlyRate) return { billRate: proj.hourlyRate, costRate, source: "project_default", currency, otherCurrency };
+      return { billRate: 0, costRate, source: "none", currency, otherCurrency };
     };
   }
 

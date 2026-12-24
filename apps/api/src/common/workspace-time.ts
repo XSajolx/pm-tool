@@ -101,6 +101,26 @@ export function dayAnchor(date: Date, tz: string): Date {
   return new Date(zonedStart(date, tz).getTime() + 9 * 3_600_000);
 }
 
+/**
+ * The latest moment, at or before `now`, that a daily (or weekly, with `weekday`: 0 = Sunday) `hour` came round in `tz`.
+ * Jobs ask "has it passed since the last run?" instead of "is it that hour right now?": the live site's scheduler
+ * runs once a day, so an exact-hour check would never match.
+ */
+export function lastOccurrence(now: Date, tz: string, hour: number, weekday?: number): Date {
+  const today = localDate(now, tz);
+  for (let back = 0; back <= 7; back++) {
+    const day = new Date(today.getTime() - back * DAY_MS);
+    if (weekday !== undefined && day.getUTCDay() !== weekday) continue;
+    const wall = day.getTime() + hour * 3_600_000;
+    const at = new Date(wall - offsetAt(new Date(wall - offsetAt(new Date(wall), tz)), tz));
+    if (at <= now) return at;
+  }
+  throw new RangeError("no occurrence in the last week");
+}
+
+/** How late a scheduled reminder may still go out: one daily run, plus slack for a late start. */
+export const CATCH_UP_MS = 26 * 3_600_000;
+
 /** Whole calendar days from `start` (UTC midnight) to the day `instant` falls on in `tz`. */
 export function dayIndex(start: Date, instant: Date, tz: string): number {
   return Math.round((localDate(instant, tz).getTime() - start.getTime()) / DAY_MS);

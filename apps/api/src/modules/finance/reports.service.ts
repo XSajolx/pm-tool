@@ -2,6 +2,7 @@ import { BadRequestException, Inject, Injectable } from "@nestjs/common";
 import { and, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import { DRIZZLE } from "../../db/drizzle.module.js";
 import type { DB } from "../../db/index.js";
+import { mainCurrency, splitMoney } from "./currency.js";
 import { companies, expenses, invoicePayments, invoices, projects } from "../../db/schema.js";
 
 export type Granularity = "month" | "quarter" | "year";
@@ -12,6 +13,8 @@ export interface PnlQuery {
   to?: string;
   granularity?: Granularity;
   basis?: Basis;
+  /** One report = one currency; the workspace's main one unless asked otherwise. */
+  currency?: string;
 }
 
 /**
@@ -37,7 +40,7 @@ export class ReportsService {
     if (to.getTime() - from.getTime() > 5 * 366 * 86_400_000) throw new BadRequestException("Range is too long (5 years max)");
 
     // ---- income rows: {date, amount, invoiceId, projectId, companyId}
-    const income =
+    const allIncome =
       basis === "cash"
         ? await this.db
             .select({ date: invoicePayments.paidAt, amount: invoicePayments.amount, invoiceId: invoicePayments.invoiceId, projectId: invoices.projectId, companyId: invoices.companyId, currency: invoices.currency })
@@ -49,11 +52,18 @@ export class ReportsService {
             .from(invoices)
             .where(and(eq(invoices.organizationId, orgId), isNull(invoices.archivedAt), gte(invoices.issueDate, from), lt(invoices.issueDate, to), inArray(invoices.status, ["sent", "viewed", "partially_paid", "paid"])));
 
-    const spend = await this.db
-      .select({ date: expenses.date, amount: expenses.amount, kind: expenses.kind, category: expenses.category, projectId: expenses.projectId, vendor: expenses.vendor })
+    const allSpend = await this.db
+      .select({ date: expenses.date, currency: expenses.currency, amount: expenses.amount, kind: expenses.kind, category: expenses.category, projectId: expenses.projectId, vendor: expenses.vendor })
       .from(expenses)
       // Rows 133/161: only approved expenses count; a pending claim is not yet a cost, a rejected one never is.
       .where(and(eq(expenses.organizationId, orgId), isNull(expenses.archivedAt), eq(expenses.personal, false), eq(expenses.approvalStatus, "approved"), gte(expenses.date, from), lt(expenses.date, to)));
+
+    // ---- one currency per report: amounts in different currencies are never added up
+    const currency = q.currency?.toUpperCase() || (await mainCurrency(this.db, orgId));
+    const income = allIncome.filter((r) => r.currency === currency);
+    const spend = allSpend.filter((r) => r.currency === currency);
+    const split = splitMoney([...allIncome.map((r) => ({ currency: r.currency, income: r.amount })), ...allSpend.map((r) => ({ currency: r.currency, expenses: r.kind === "refund" ? -r.amount : r.amount }))], ["income", "expenses"], currency);
+    const others = split.others.map((o) => ({ ...o, net: round2(o.income - o.expenses) }));
 
     // ---- buckets
     const keys = bucketKeys(from, to, granularity);
@@ -111,13 +121,14 @@ export class ReportsService {
     for (const r of income) proj(r.projectId).income += r.amount;
     for (const r of spend) proj(r.projectId).expenses += r.kind === "refund" ? -r.amount : r.amount;
 
-    const currency = income[0]?.currency ?? "USD";
     return {
       basis,
       granularity,
       from: from.toISOString().slice(0, 10),
       to: to.toISOString().slice(0, 10),
       currency,
+      /** What the same period holds in other currencies. */
+      others,
       totals: { income: totalIncome, expenses: totalExpenses, net, margin: totalIncome > 0 ? round2((net / totalIncome) * 100) : null, invoices: new Set(income.map((r) => r.invoiceId)).size, expenseCount: spend.length },
       buckets: [...buckets.values()].map((b) => ({ ...b, income: round2(b.income), expenses: round2(b.expenses), net: round2(b.income - b.expenses), byCategory: Object.fromEntries(Object.entries(b.byCategory).map(([k, v]) => [k, round2(v)])) })),
       categories: [...categoryTotals.entries()]
@@ -144,6 +155,7 @@ export class ReportsService {
     };
     const lines: string[] = [];
     lines.push(`Profit & Loss (${r.basis} basis),${r.from} to ${r.to},${r.currency}`);
+    if (r.others.length) lines.push(`Not included (other currencies),${r.others.map((o) => o.currency).join(" ")}`);
     lines.push("");
     lines.push(["Period", "Income", "Expenses", "Net", ...cats].map(esc).join(","));
     for (const b of r.buckets) lines.push([b.label, b.income.toFixed(2), b.expenses.toFixed(2), b.net.toFixed(2), ...cats.map((c) => (b.byCategory[c] ?? 0).toFixed(2))].map(esc).join(","));

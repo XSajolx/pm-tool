@@ -14,7 +14,7 @@ import {
 } from "@dnd-kit/core";
 import { api, type Deal, type DealStageRow } from "../lib/api.js";
 import { useAuth } from "../lib/auth.js";
-import { fmtMoney, fmtShortDate } from "../lib/format.js";
+import { fmtMoney, fmtMoneySum, fmtShortDate, weightedWorth, worth } from "../lib/format.js";
 import { NotesPanel } from "../components/NotesPanel.js";
 import { CrmTasks } from "../components/CrmTasks.js";
 import { NewProposalDialog, PROPOSAL_STATUS } from "./ProposalsPage.js";
@@ -100,16 +100,15 @@ export function DealsPage() {
     move.mutate({ id: deal.id, stageId, position });
   }
 
-  const openTotal = columns.filter((c) => c.stage.kind === "open").reduce((a, c) => a + c.value, 0);
-  const weighted = columns.filter((c) => c.stage.kind === "open").reduce((a, c) => a + c.weighted, 0);
+  const openDeals = columns.filter((c) => c.stage.kind === "open").flatMap((c) => c.deals);
 
   return (
     <div className="flex h-dvh flex-1 flex-col overflow-hidden">
       <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
         <h1 className="text-sm font-semibold text-slate-800">Deals</h1>
         <span className="text-xs text-muted-foreground">
-          Open pipeline <span className="font-medium text-slate-700">{fmtMoney(openTotal)}</span> · weighted{" "}
-          <span className="font-medium text-slate-700">{fmtMoney(weighted)}</span>
+          Open pipeline <span className="font-medium text-slate-700">{fmtMoneySum(openDeals.map(worth))}</span> · weighted{" "}
+          <span className="font-medium text-slate-700">{fmtMoneySum(openDeals.map(weightedWorth))}</span>
         </span>
         {(staleCount > 0 || dueCount > 0) && (
           <span className="text-xs">
@@ -133,7 +132,7 @@ export function DealsPage() {
       <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd}>
         <div className="flex flex-1 gap-3 overflow-x-auto p-4">
           {columns.map((col) => (
-            <Column key={col.stage.id} stage={col.stage} count={col.count} value={col.value} weighted={col.weighted}>
+            <Column key={col.stage.id} stage={col.stage} count={col.count} value={fmtMoneySum(col.deals.map(worth))} weighted={fmtMoneySum(col.deals.map(weightedWorth))}>
               {col.deals.map((d) => (
                 <DealCard key={d.id} deal={d} onOpen={() => setOpenId(d.id)} />
               ))}
@@ -157,7 +156,7 @@ export function DealsPage() {
   );
 }
 
-function Column({ stage, count, value, weighted, children }: { stage: DealStageRow; count: number; value: number; weighted: number; children: React.ReactNode }) {
+function Column({ stage, count, value, weighted, children }: { stage: DealStageRow; count: number; value: string; weighted: string; children: React.ReactNode }) {
   const { setNodeRef, isOver } = useDroppable({ id: stage.id });
   return (
     <div
@@ -175,8 +174,8 @@ function Column({ stage, count, value, weighted, children }: { stage: DealStageR
           <span className="ml-auto text-xs tabular-nums text-muted-foreground">{count}</span>
         </div>
         <p className="mt-0.5 text-[11px] tabular-nums text-muted-foreground">
-          {fmtMoney(value)}
-          {stage.kind === "open" ? ` · ${fmtMoney(weighted)} weighted` : ""}
+          {value}
+          {stage.kind === "open" ? ` · ${weighted} weighted` : ""}
         </p>
       </div>
       <div className="flex-1 space-y-2 overflow-y-auto p-2">{children}</div>

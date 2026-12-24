@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { DRIZZLE } from "../../db/drizzle.module.js";
 import type { DB } from "../../db/index.js";
 import { invoicePayments, invoices, organizations, profitMovements, type ProfitFirstConfig } from "../../db/schema.js";
+import { mainCurrency } from "./currency.js";
 import { ActivityService } from "../activity/activity.service.js";
 
 export type Bucket = "profit" | "owner_pay" | "tax" | "opex";
@@ -113,8 +114,10 @@ export class ProfitFirstService implements OnModuleInit {
       g.lines.push({ id: m.id, bucket: m.bucket, pct: m.pct, amount: m.amount, transferredAt: m.transferredAt });
       if (!m.transferredAt) g.transferred = false;
     }
-    const unallocated = cfg.enabled ? await this.unallocatedPayments(orgId, cfg) : { count: 0, amount: 0 };
+    const currency = await mainCurrency(this.db, orgId);
+    const unallocated = cfg.enabled ? await this.unallocatedPayments(orgId, cfg, currency) : { count: 0, amount: 0, otherCurrencies: [] };
     return {
+      currency,
       config: cfg,
       buckets: BUCKETS.map((k) => ({ key: k, label: cfg.buckets.find((b) => b.key === k)?.label ?? k, currentPct: cfg.buckets.find((b) => b.key === k)?.currentPct ?? 0, targetPct: cfg.buckets.find((b) => b.key === k)?.targetPct ?? 0, ...round(balances[k]) })),
       totals: { allocated: round2(BUCKETS.reduce((a, k) => a + balances[k].allocated, 0)), balance: round2(BUCKETS.reduce((a, k) => a + balances[k].balance, 0)), untransferred: round2(BUCKETS.reduce((a, k) => a + balances[k].untransferred, 0)) },
@@ -133,6 +136,9 @@ export class ProfitFirstService implements OnModuleInit {
     if (cfg.startedAt && payment.paidAt < new Date(cfg.startedAt)) return null;
     const existing = await this.db.query.profitMovements.findFirst({ where: eq(profitMovements.paymentId, payment.id), columns: { id: true } });
     if (existing) return null;
+    // The buckets hold one currency; money in another one is left for the owner to convert and add by hand.
+    const inv = await this.db.query.invoices.findFirst({ where: eq(invoices.id, payment.invoiceId), columns: { currency: true } });
+    if (inv?.currency !== (await mainCurrency(this.db, orgId))) return null;
     await this.db.insert(profitMovements).values(splitLines(cfg, payment.amount).map((l) => ({ organizationId: orgId, groupId: payment.id, bucket: l.bucket, kind: "allocation" as const, amount: l.amount, paymentId: payment.id, invoiceId: payment.invoiceId, incomeAmount: payment.amount, pct: l.pct, date: payment.paidAt, createdById: userId })));
     return true;
   }
@@ -223,7 +229,7 @@ export class ProfitFirstService implements OnModuleInit {
 
   private async pendingPayments(orgId: string, cfg: ProfitFirstConfig) {
     const rows = await this.db
-      .select({ id: invoicePayments.id, invoiceId: invoicePayments.invoiceId, amount: invoicePayments.amount, paidAt: invoicePayments.paidAt })
+      .select({ id: invoicePayments.id, invoiceId: invoicePayments.invoiceId, amount: invoicePayments.amount, paidAt: invoicePayments.paidAt, currency: invoices.currency })
       .from(invoicePayments)
       .innerJoin(invoices, eq(invoices.id, invoicePayments.invoiceId))
       .leftJoin(profitMovements, eq(profitMovements.paymentId, invoicePayments.id))
@@ -231,9 +237,10 @@ export class ProfitFirstService implements OnModuleInit {
     return rows;
   }
 
-  private async unallocatedPayments(orgId: string, cfg: ProfitFirstConfig) {
-    const rows = await this.pendingPayments(orgId, cfg);
-    return { count: rows.length, amount: round2(rows.reduce((a, r) => a + r.amount, 0)) };
+  private async unallocatedPayments(orgId: string, cfg: ProfitFirstConfig, currency: string) {
+    const all = await this.pendingPayments(orgId, cfg);
+    const rows = all.filter((r) => r.currency === currency);
+    return { count: rows.length, amount: round2(rows.reduce((a, r) => a + r.amount, 0)), otherCurrencies: [...new Set(all.filter((r) => r.currency !== currency).map((r) => r.currency))].sort() };
   }
 }
 

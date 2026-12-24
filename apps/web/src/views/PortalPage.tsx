@@ -80,7 +80,7 @@ function GuestProject({ token, projectId, multi, onBack, expiresAt }: { token: s
         (multi || expiresAt) ? (
           <div className="border-b border-slate-200 bg-white px-6 py-2 text-xs text-slate-600">
             {multi && <button type="button" onClick={onBack} className="mr-3 font-medium text-slate-800 underline">← All projects</button>}
-            {expiresAt && <span>Link valid until {new Date(expiresAt).toLocaleDateString()}</span>}
+            {expiresAt && <span>Link valid until {new Date(expiresAt).toLocaleDateString(undefined, { timeZone: "UTC" })}</span>}
           </div>
         ) : undefined
       }

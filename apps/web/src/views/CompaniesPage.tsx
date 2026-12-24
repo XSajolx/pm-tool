@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api.js";
-import { fmtMoney } from "../lib/format.js";
+import { fmtMoneySum } from "../lib/format.js";
 import { dialogProps } from "../lib/dialog.js";
 import { useEscape } from "../lib/useEscape.js";
 
@@ -75,7 +75,7 @@ export function CompaniesPage() {
                     <td className="px-4 py-2.5 text-right tabular-nums text-slate-600">{c.contactCount ?? 0}</td>
                     <td className="px-4 py-2.5 text-right tabular-nums text-slate-600">{c.openDeals ?? 0}</td>
                     <td className="px-4 py-2.5 text-right tabular-nums text-slate-600">
-                      {c.wonValue ? fmtMoney(c.wonValue) : "—"}
+                      {c.won?.length ? fmtMoneySum(c.won) : "—"}
                     </td>
                   </tr>
                 ))}

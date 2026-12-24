@@ -184,3 +184,44 @@ test("TC-95-05 Portal never exposes estimate or logged time", async ({ browser, 
   expect(row).not.toMatch(/\d+\s*h\b|\d+\s*m\b|\d+%/);
   await ctx.close();
 });
+
+test("text typed while an earlier change is still saving is kept", async ({ browser, baseline }) => {
+  const { rafi, task } = await setup(baseline, "Est Typing Co");
+  const { page, ctx } = await signedInAt(browser, rafi.acct);
+  await page.goto(`/t/${task.id}`);
+  const description = panel(page).getByPlaceholder("Add a description…");
+  const title = panel(page).getByLabel("Task title");
+  const isTask = (url: string) => new URL(url).pathname === `/api/tasks/${task.id}`;
+  let release = () => {};
+  await page.route((url) => isTask(url.href), async (route) => {
+    if (route.request().method() === "PATCH") await new Promise<void>((r) => (release = r));
+    await route.continue();
+  });
+  // Change the priority; while that is on its way, type; then let it finish and the task be read again.
+  const typeDuringSave = async (priority: string, type: () => Promise<void>) => {
+    const select = panel(page).getByRole("combobox").nth(1);
+    const sent = page.waitForRequest((r) => r.method() === "PATCH" && isTask(r.url()));
+    await select.selectOption(priority);
+    await sent;
+    await type();
+    const read = page.waitForResponse((r) => r.request().method() === "GET" && isTask(r.url()));
+    release();
+    await read;
+    await expect(select).toHaveValue(priority);
+  };
+  await typeDuringSave("high", () => description.fill("Half a senten"));
+  await expect(description).toHaveValue("Half a senten");
+  await page.unrouteAll();
+  await description.blur();
+  await expect.poll(async () => (await json(await rafi.api.get(`tasks/${task.id}`), "task")).description).toBe("Half a senten");
+  await page.route((url) => isTask(url.href), async (route) => {
+    if (route.request().method() === "PATCH") await new Promise<void>((r) => (release = r));
+    await route.continue();
+  });
+  await typeDuringSave("low", () => title.fill("RIV-12 homepage copy, final"));
+  await expect(title).toHaveValue("RIV-12 homepage copy, final");
+  await page.unrouteAll();
+  await title.blur();
+  await expect.poll(async () => json(await rafi.api.get(`tasks/${task.id}`), "task")).toMatchObject({ title: "RIV-12 homepage copy, final", description: "Half a senten" });
+  await ctx.close();
+});
