@@ -1,4 +1,4 @@
-import type { APIRequestContext, Page } from "@playwright/test";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { test, expect } from "../../src/fixtures.js";
 import {
   MESSAGE_403_ROLE,
@@ -21,7 +21,7 @@ import {
 
 type Superseding = Doc & { supersededById: string | null; supersededAt: string | null; effectiveFrom: string | null; supersededBy: { id: string; title: string; icon: string | null } | null; supersedes: { id: string; title: string; icon: string | null; effectiveFrom: string | null }[] };
 const read = async (api: APIRequestContext, id: string) => json<Superseding>(await api.get(`documents/${id}`), "doc");
-const versioning = (page: Page) => page.getByText("Versioning", { exact: true }).locator("..");
+const versioning = (scope: Page | Locator) => scope.getByText("Versioning", { exact: true }).locator("..");
 const dateText = (page: Page, iso: string) => page.evaluate((v) => new Date(v).toLocaleDateString(), iso);
 
 /** Throwaway project "Riverside" (Rafi a member) with docs "SOW v1" and "SOW v2" (tagged), authored by Sajol. */

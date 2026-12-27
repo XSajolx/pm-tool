@@ -28,6 +28,8 @@ export type Doc = {
   updatedBy: { id: string; name: string } | null;
   children: { id: string; title: string }[];
   parent: { id: string; title: string } | null;
+  reviewStatus: "draft" | "in_review" | "approved";
+  approverId: string | null;
   access?: string;
   accessUsers?: { id: string; name: string }[];
   accessRoles?: string[];
