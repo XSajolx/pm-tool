@@ -46,9 +46,15 @@ function buildTree(docs: DocSummary[]) {
   return { roots: sortByTitle(children.get(null) ?? []), childrenOf: (id: string) => sortByTitle(children.get(id) ?? []) };
 }
 
+const MENU_WIDTH = 176; // w-44
+
 /** Small "⋯" popover menu. */
 function ActionMenu({ items, label = "More actions" }: { items: { label: string; onClick: () => void; danger?: boolean; disabled?: boolean }[]; label?: string }) {
   const [open, setOpen] = useState(false);
+  // Opens leftwards from the button; when the button sits near the left edge of the
+  // clipping pane (e.g. the doc header wrapped it onto a new line beside the sidebar),
+  // that would hide the menu under the sidebar, so it opens rightwards instead.
+  const [alignLeft, setAlignLeft] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -66,6 +72,9 @@ function ActionMenu({ items, label = "More actions" }: { items: { label: string;
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
+          const r = ref.current?.getBoundingClientRect();
+          const paneLeft = ref.current?.closest(".overflow-hidden")?.getBoundingClientRect().left ?? 0;
+          setAlignLeft(!!r && r.right - MENU_WIDTH < paneLeft + 8);
           setOpen((o) => !o);
         }}
         className="rounded-md px-2 py-1 text-sm leading-none text-slate-500 hover:bg-muted hover:text-slate-800"
@@ -73,7 +82,7 @@ function ActionMenu({ items, label = "More actions" }: { items: { label: string;
         ⋯
       </button>
       {open && (
-        <div className="absolute right-0 z-20 mt-1 w-44 rounded-md border border-border bg-white py-1 shadow-lg">
+        <div className={`absolute ${alignLeft ? "left-0" : "right-0"} z-20 mt-1 w-44 rounded-md border border-border bg-white py-1 shadow-lg`}>
           {items.map((it) => (
             <button
               key={it.label}
