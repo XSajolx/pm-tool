@@ -315,7 +315,9 @@ export class ProposalsService {
       .update(proposalRecipients)
       .set({ viewedAt: rc.viewedAt ?? now, lastViewedAt: now, viewCount: rc.viewCount + 1 })
       .where(eq(proposalRecipients.id, rc.id));
-    if (rc.proposal.status === "sent") await this.db.update(proposals).set({ status: "viewed", updatedAt: now }).where(eq(proposals.id, rc.proposalId));
+    // Conditional in SQL, not on the status read above: a view that races an accept
+    // (the losing request of a double-click lands here) must never turn "accepted" back into "viewed".
+    if (rc.proposal.status === "sent") await this.db.update(proposals).set({ status: "viewed", updatedAt: now }).where(and(eq(proposals.id, rc.proposalId), eq(proposals.status, "sent")));
     if (first) await this.notifyOwner(rc, "proposal_viewed", `${rc.name} viewed proposal ${rc.proposal.number} v${rc.version.version}`, rc.proposal.title);
     const latest = rc.version.version === rc.proposal.currentVersion;
     return {
