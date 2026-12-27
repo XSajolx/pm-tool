@@ -1,5 +1,5 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { DRIZZLE } from "../../db/drizzle.module.js";
 import type { DB } from "../../db/index.js";
@@ -389,8 +389,15 @@ export class ProposalsService {
     const rc = await this.recipientByToken(token);
     if (rc.acceptedAt) throw new BadRequestException("Already accepted");
     const now = new Date();
-    await this.db.update(proposalRecipients).set({ declinedAt: now, declineReason: reason?.trim() || null }).where(eq(proposalRecipients.id, rc.id));
-    if (rc.proposal.status !== "accepted") await this.db.update(proposals).set({ status: "declined", declinedAt: now, updatedAt: now }).where(eq(proposals.id, rc.proposalId));
+    // Both writes are conditional in SQL, not on the reads above: an accept that lands
+    // in between (same recipient or another one) must win, never be overwritten.
+    const declined = await this.db
+      .update(proposalRecipients)
+      .set({ declinedAt: now, declineReason: reason?.trim() || null })
+      .where(and(eq(proposalRecipients.id, rc.id), isNull(proposalRecipients.acceptedAt)))
+      .returning({ id: proposalRecipients.id });
+    if (!declined.length) throw new BadRequestException("Already accepted");
+    if (rc.proposal.status !== "accepted") await this.db.update(proposals).set({ status: "declined", declinedAt: now, updatedAt: now }).where(and(eq(proposals.id, rc.proposalId), ne(proposals.status, "accepted")));
     await this.notifyOwner(rc, "proposal_declined", `${rc.name} declined proposal ${rc.proposal.number} v${rc.version.version}`, reason?.trim() || rc.proposal.title);
     return this.view(token);
   }
