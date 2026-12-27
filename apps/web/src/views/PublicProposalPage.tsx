@@ -111,7 +111,7 @@ export function PublicProposalPage() {
                 Decline
               </button>
             ) : (
-              <div className="flex flex-1 items-center gap-2">
+              <div className="flex min-w-0 flex-1 items-center gap-2">
                 <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason (optional)" className="min-w-0 flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm outline-none" />
                 <button type="button" onClick={() => decline.mutate()} disabled={decline.isPending} className="rounded-md bg-red-600 px-3 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50">
                   Confirm decline
